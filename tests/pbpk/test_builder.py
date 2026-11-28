@@ -10,10 +10,18 @@ from pathlib import Path
 import libsbml
 import pytest
 import roadrunner
-from sbmlutils.factory import Creator, create_model
+from sbmlutils.factory import (
+    Creator,
+    Uncertainty,
+    UncertParameter,
+    UncertSpan,
+    create_model,
+)
 from sbmlutils.io import read_sbml
 
 from pkpdsim.pbpk import (
+    NONNEGATIVE,
+    CustomReaction,
     Direction,
     Erythrocytes,
     Excretion,
@@ -23,6 +31,7 @@ from pkpdsim.pbpk import (
     Kp,
     Membrane,
     Mode,
+    ModelParameter,
     Organ,
     Part,
     PBPKDefinition,
@@ -31,9 +40,11 @@ from pkpdsim.pbpk import (
     StandardOrgan,
     Substance,
     Transport,
+    U,
     Variants,
     WeibullDissolution,
     builder,
+    fitted,
     ids,
 )
 from pkpdsim.pbpk.builder import (
@@ -380,10 +391,55 @@ def test_build_logs_no_sbmlutils_warning(
     The definition has the variants (zonated liver, nephron kidney, segmented
     intestine with a Weibull tablet and an intravenous route) and a
     mechanism-based inhibitor (a turnover rate rule), so the elements of every
-    builder are created. A definition with a `dynamic` parameter gets the hint
-    of sbmlutils that nothing in the model changes the variable parameter: the
-    experiment changes it during the simulation, the hint is expected there.
+    builder are created, a named custom reaction with a fitted constant (the
+    `distrib` uncertainty of an adopted fit, a confidence interval, a standard
+    error and the distribution of the draws, as sbmlsim writes it) as well. A
+    definition with a `dynamic` parameter gets the hint of sbmlutils that
+    nothing in the model changes the variable parameter: the experiment
+    changes it during the simulation, the hint is expected there.
     """
+    fit = Uncertainty(
+        name="fit PK_1",
+        uncertParameters=[
+            UncertSpan(
+                type=libsbml.DISTRIB_UNCERTTYPE_CONFIDENCEINTERVAL,
+                valueLower=0.5e-4,
+                valueUpper=2e-4,
+                unit=U.mmole_per_min,
+                name="95 % confidence interval (profile likelihood)",
+            ),
+            UncertParameter(
+                type=libsbml.DISTRIB_UNCERTTYPE_STANDARDERROR,
+                value=0.4e-4,
+                unit=U.mmole_per_min,
+                name="standard error (Fisher information)",
+            ),
+            UncertParameter(
+                type=libsbml.DISTRIB_UNCERTTYPE_DISTRIBUTION,
+                math="lognormal(-9.2, 0.3)",
+                name="distribution of the draws",
+            ),
+        ],
+    )
+    synthesis = CustomReaction(
+        "DRGSYN",
+        Organ.MUSCLE,
+        Part.PLASMA,
+        "-> Cpl_drg",
+        "DRGSYN_k",
+        parameters=[
+            ModelParameter(
+                "DRGSYN_k",
+                fitted(
+                    {"value": 1e-4, "unit": U.mmole_per_min, "uncertainties": [fit]}
+                ),
+                U.mmole_per_min,
+                name="synthesis rate of the drug",
+                domain=NONNEGATIVE,
+            )
+        ],
+        name="synthesis of the drug",
+    )
     inhibitor = Substance(
         "inh",
         name="inhibitor",
@@ -403,12 +459,20 @@ def test_build_logs_no_sbmlutils_warning(
             Route.oral("drg", WeibullDissolution(t50=30.0, shape=1.5)),
         ],
     )
+    d = dataclasses.replace(d, chemistry=[*d.chemistry, synthesis])
     with caplog.at_level(logging.WARNING, logger="sbmlutils"):
-        build(d, tmp_path)
+        result = build(d, tmp_path)
     warnings = [
         r.getMessage() for r in caplog.records if r.name.startswith("sbmlutils")
     ]
     assert warnings == []
+    flat = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert flat.getReaction("MU__DRGSYN").getName() == "synthesis of the drug"
+    uncertainties = flat.getParameter("MU__DRGSYN_k").getPlugin("distrib")
+    assert "fit PK_1" in {
+        uncertainties.getUncertainty(k).getName()
+        for k in range(uncertainties.getNumUncertainties())
+    }
 
 
 @pytest.mark.uncached_build

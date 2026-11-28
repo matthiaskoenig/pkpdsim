@@ -530,7 +530,8 @@ def test_a_bound_port_is_the_species_of_its_layer(tmp_path: Path) -> None:
             r = found[f"{port}{PORT_SUFFIX}"]
             element = ids.species("drg", layer, zone)
             assert r.elementRef == element
-            assert r.sid == r.metaId == f"{sm}_{element}_{port}_RE"
+            assert r.sid is None
+            assert r.metaId == f"{sm}_{element}_{port}_RE"
         # the external line stays automatic
         assert found[f"drg_ext{PORT_SUFFIX}"].elementRef == ids.species(
             "drg", Layer.DISSE, zone

@@ -138,8 +138,10 @@ def _replace(
 ) -> None:
     """Replace the port of a submodel by an element of the liver.
 
-    The one place which forms the replaced element of a port, the metaId and the id
-    (`<submodel>_<element>_<port>_RE`).
+    The one place which forms the replaced element of a port and its metaId
+    (`<submodel>_<element>_<port>_RE`). A replaced element has no id: libsbml
+    writes no id on it at any level of SBML, so one given would be lost (and
+    reported as lost by sbmlutils).
 
     Args:
         model: the composed model, which gets the replaced element.
@@ -155,7 +157,6 @@ def _replace(
     rid = f"{sm}_{element}_{port}_RE"
     model.replaced_elements.append(
         ReplacedElement(
-            sid=rid,
             metaId=rid,
             elementRef=element,
             submodelRef=sm,

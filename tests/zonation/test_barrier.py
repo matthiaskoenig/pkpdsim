@@ -8,6 +8,7 @@ radial reactions are read at the start.
 import dataclasses
 from pathlib import Path
 
+import libsbml
 import numpy as np
 import pytest
 import roadrunner
@@ -321,6 +322,28 @@ def test_the_lateral_areas_by_hand(tmp_path: Path) -> None:
     assert r["A_pd_z1"] == pytest.approx(11.4719, rel=1e-4)
     assert r["A_pe_z1"] == pytest.approx(11.9021, rel=1e-4)
     assert r["A_dh_z1"] == pytest.approx(14.5093, rel=1e-4)
+
+
+def test_the_lateral_areas_are_constants_of_their_initial_assignments(
+    tmp_path: Path,
+) -> None:
+    """The lateral areas follow the lumen at the start, nothing changes them after.
+
+    An initial assignment sets a constant: a parameter which is not constant
+    and which no rule changes is hinted by sbmlutils as an error of the model.
+    """
+    builder = _builder(n=2)
+    path = tmp_path / "areas.xml"
+    create_model(
+        builder.build(), filepath=path, sbml_level=3, sbml_version=2, validate=False
+    )
+    model = libsbml.readSBMLFromFile(str(path)).getModel()
+    assigned = {a.getSymbol() for a in model.getListOfInitialAssignments()}
+    for zone in ("z1", "z2"):
+        for interface in ("pd", "pe", "dh"):
+            pid = ids.area(interface, zone)
+            assert pid in assigned
+            assert model.getParameter(pid).getConstant(), pid
 
 
 def test_the_lateral_area_follows_the_mass(tmp_path: Path) -> None:

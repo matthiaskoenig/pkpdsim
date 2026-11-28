@@ -1468,6 +1468,7 @@ def _custom(
     return annotate(
         Reaction(
             sid=ids.segment_process(process.sid, zone),
+            name=None if process.name is None else in_zone(process.name, zone),
             equation=_in_zone(process.equation, mapping),
             formula=(_in_zone(process.formula, mapping), U.mmole_per_min),
             pars=[

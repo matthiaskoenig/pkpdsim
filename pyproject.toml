@@ -40,8 +40,10 @@ dependencies = [
     # re-exports module for module, see the floor of sbmlsim below; 0.18.0
     # drops the integrations which are not about SBML, none of which pkpdsim
     # uses, and prints its output on a rich console; 0.19.0 writes the ODEs of a model
-    # with the generator of sbmlsim-core and no longer depends on sbmlode)
-    "sbmlutils>=0.19.0",
+    # with the generator of sbmlsim-core and no longer depends on sbmlode;
+    # 0.19.1 hints no sboTerm on an uncertainty and no name or sboTerm on an
+    # initial assignment, a rule or a deletion)
+    "sbmlutils>=0.19.1",
     # the PBPKO terms of the annotations of a library model (`pkpdsim.pbpk.annotation`);
     # its `pymetadata.omex` also writes the COMBINE archive of a model, which
     # pkpdsim reaches through `sbmlsim.release.archive`. 0.9.0 reads and writes
@@ -49,8 +51,9 @@ dependencies = [
     # pure python: a platform without an abi3 wheel of the core needs a Rust
     # toolchain, see the installation page and the release notes of 0.36.0;
     # 0.9.1 writes an ontology term as the url which resolves it
-    # (`OntologyTerm.url`, a bioregistry.io url for PBPKO)
-    "pymetadata>=0.9.1",
+    # (`OntologyTerm.url`, a bioregistry.io url for PBPKO); 0.9.2 writes over
+    # an existing archive without a warning
+    "pymetadata>=0.9.2",
     # the simulator, the initial values are selections of a roadrunner model.
     # sbmlsim simulates with a build of the branch `develop` of libroadrunner,
     # which is not on PyPI, so every install names the index of its wheels, see

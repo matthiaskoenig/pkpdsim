@@ -1471,7 +1471,7 @@ requires-dist = [
     { name = "pkdb", specifier = ">=0.12.20" },
     { name = "pkpdutils", specifier = ">=2.0.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2" },
-    { name = "pymetadata", specifier = ">=0.9.1" },
+    { name = "pymetadata", specifier = ">=0.9.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.1.1" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.8.0" },
@@ -1482,7 +1482,7 @@ requires-dist = [
     { name = "sbmlsim", specifier = ">=0.54.0" },
     { name = "sbmlsim", extras = ["amici"], marker = "extra == 'amici'" },
     { name = "sbmlsim-core", specifier = ">=0.42.0" },
-    { name = "sbmlutils", specifier = ">=0.19.0" },
+    { name = "sbmlutils", specifier = ">=0.19.1" },
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "tox", marker = "extra == 'dev'", specifier = ">=4.65.0,!=4.67.5" },
     { name = "tox-uv", marker = "extra == 'dev'", specifier = ">=1.35.0" },
@@ -1736,7 +1736,7 @@ wheels = [
 
 [[package]]
 name = "pymetadata"
-version = "0.9.1"
+version = "0.9.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -1746,9 +1746,9 @@ dependencies = [
     { name = "rich" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/9f/063e0e208fa07f7ebffd4b3c3f8875aa1cc705089ced144716286f950bbe/pymetadata-0.9.1.tar.gz", hash = "sha256:f2974dc4ad0def4669e1327853b46652733ba35007f22c95be71aeadced7a445", size = 5929765, upload-time = "2026-11-28T12:20:37.983Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e5/97/9fa9c55c38929fdbfc814239ad325ecc6eb72c78f197a9c375553bb24c21/pymetadata-0.9.2.tar.gz", hash = "sha256:bfa1ce153a181783329b2ada9edc6ef3e2e4efd8cd88db22bf21a6859c8ab1dc", size = 5930036, upload-time = "2026-11-28T15:12:28.583Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/ab/501f9e38222080cba52f4f3078f78147c3211ab9defdc37194bf4d7b28f4/pymetadata-0.9.1-py3-none-any.whl", hash = "sha256:625639347469c33d01dd4df601ceadea6d7987af768f915b5a6e6b66a902d753", size = 343833, upload-time = "2026-11-28T12:20:36.353Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/3d/99e5d891d711f88faeb667e7d20542357ee227c743a034adec8b8195512a/pymetadata-0.9.2-py3-none-any.whl", hash = "sha256:2fd934c808e992229f54c117ec3331d79cf24ac317e833614495499efce95ee1", size = 343898, upload-time = "2026-11-28T15:12:27.134Z" },
 ]
 
 [[package]]
@@ -2142,7 +2142,7 @@ wheels = [
 
 [[package]]
 name = "sbmlutils"
-version = "0.19.0"
+version = "0.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "antimony" },
@@ -2161,9 +2161,9 @@ dependencies = [
     { name = "sbmlsim-core" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/3e/3b57060868e2dbdcf79e499fcb5540d710fe4b8091c2d4fcd7a59068fa88/sbmlutils-0.19.0.tar.gz", hash = "sha256:0d6e588a38549987927884affca7cba0b663ad83fc2bc637780dcb08119250a6", size = 3672172, upload-time = "2026-11-27T11:30:11.256Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/35/6f47e6e6d3a3e5f8df567081f57ba7c4e94a3fe9142bc581c3ac48a60f04/sbmlutils-0.19.1.tar.gz", hash = "sha256:edb4f326c430810479368292bfbac8ab0059da84d31bfb8df45c7726081a92ad", size = 3673054, upload-time = "2026-11-28T14:58:30.724Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/f6/1fd1ab9045e72e473349c287a88deebe49df90686dbc635f552c3e1b2cf2/sbmlutils-0.19.0-py3-none-any.whl", hash = "sha256:8cab8f5e9f9027c4bfb6bf2be9629a7e9e5e0d5636667e153574ae82cc93fe68", size = 3561900, upload-time = "2026-11-27T11:30:09.272Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/c7/05da3980a3a41936209306adfdc4e0e080eda5e390844ab1909504908502/sbmlutils-0.19.1-py3-none-any.whl", hash = "sha256:030f78c010c9bf05e1a2f627f32d1856651f98f2ecef4a99be80e795762a7e2c", size = 3562108, upload-time = "2026-11-28T14:58:28.681Z" },
 ]
 
 [[package]]

@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Literal
 from xml.sax.saxutils import escape
 
+import libsbml
+
 from pkpdsim import __version__
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import SEGMENTS
@@ -55,11 +57,13 @@ __all__ = [
     "Readout",
     "ReadoutGroup",
     "cards",
+    "entity_ids",
     "figure_credit",
     "html_page",
     "html_snippet",
     "interactive_figure",
     "readouts",
+    "selections",
     "write_readouts",
 ]
 
@@ -443,7 +447,57 @@ CONTRACT = "figurereadouts/1"
 """The version of the payload of the sidecar `write_readouts` writes."""
 
 
-def write_readouts(content: ModelContent, svg: Path, *, vein: str = "arm vein") -> Path:
+def selections(sbml: Path) -> frozenset[str]:
+    """The ids a readout can select in a build: its entities and reactions.
+
+    The ids of the parameters, compartments, species and reactions of the
+    model, with the concentration `[S]` of every species beside its amount;
+    a reaction selects its rate.
+
+    Args:
+        sbml: the flat build of a model.
+
+    Returns:
+        The ids a readout of the build may name.
+
+    Raises:
+        ValueError: for a file which holds no model.
+    """
+    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
+    model: libsbml.Model | None = doc.getModel()
+    if model is None:
+        msg = f"no model in the build '{sbml}'"
+        raise ValueError(msg)
+    return entity_ids(model) | {r.getId() for r in model.getListOfReactions()}
+
+
+def entity_ids(model: libsbml.Model) -> frozenset[str]:
+    """The ids of the entities of a model and the `[S]` of its species.
+
+    What a knob of an app sets and, with the reactions, what a readout
+    selects (`selections`).
+
+    Args:
+        model: the model of a build.
+
+    Returns:
+        The ids of its parameters, compartments and species, with the
+        concentration of every species beside its amount.
+    """
+    out = {p.getId() for p in model.getListOfParameters()}
+    out |= {c.getId() for c in model.getListOfCompartments()}
+    for species in model.getListOfSpecies():
+        out |= {species.getId(), f"[{species.getId()}]"}
+    return frozenset(out)
+
+
+def write_readouts(
+    content: ModelContent,
+    svg: Path,
+    *,
+    vein: str = "arm vein",
+    builds: Sequence[Path] = (),
+) -> Path:
     """Write the readouts of the keys of a figure beside it, for other tools.
 
     The sidecar `<svg stem>.readouts.json` is `{"contract": "figurereadouts/1",
@@ -454,19 +508,33 @@ def write_readouts(content: ModelContent, svg: Path, *, vein: str = "arm vein") 
     anatomical drawing draws is a key (a decoration has no readouts). That
     does not hold for the schematic figure (`pkpdsim.pbpk.figure`), which draws
     paths `readouts` does not return yet (`gu`, `gu/sub:*`, `ki/urine/*`,
-    `lumen/feces/*`), so do not write its sidecar. The ids are those of
-    the id scheme and are not checked against a compiled model, the reader
-    filters the ones its model lacks.
+    `lumen/feces/*`), so do not write its sidecar.
+
+    The ids of `readouts` are those of the id scheme, which promises more than
+    a build has: the drawing shows every organ of the library (the large
+    intestine of a model whose intestine replaces small and large intestine
+    with the gut `GU`), and a readout of the library is in a build only if the
+    model requests it (`Rfeces_<s>`). With `builds` only the readouts every
+    build selects are written (`selections`), so a key whose ids no build has
+    is a decoration and a reader of the sidecar finds no id its model lacks;
+    `create_archive` passes the flat models it built. Without `builds` the
+    ids are not checked and the reader filters the ones its model lacks.
 
     Args:
         content: the content of the model the figure shows.
         svg: the SVG file of the figure.
         vein: the sampling site named in the figure (`readouts`), the vein of
             the animal of an animal figure.
+        builds: the flat models of the builds the figure documents.
 
     Returns:
         The path of the sidecar.
     """
+    selectable = [selections(b) for b in builds]
+
+    def kept(readout: Readout) -> bool:
+        return all(readout.id in s for s in selectable)
+
     payload = {
         "contract": CONTRACT,
         "model": content.sid,
@@ -476,6 +544,7 @@ def write_readouts(content: ModelContent, svg: Path, *, vein: str = "arm vein") 
                 "readouts": [
                     {"id": r.id, "label": r.label, "unit": r.unit, "kind": r.kind}
                     for r in group.readouts
+                    if kept(r)
                 ],
             }
             for key, group in readouts(content, vein=vein).items()
