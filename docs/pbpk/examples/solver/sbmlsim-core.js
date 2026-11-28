@@ -1,4 +1,4 @@
-// sbmlsim-core 0.42.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.45.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -30,12 +30,14 @@ var sbmlsimCore = (() => {
     PetabError: () => PetabError,
     Plot: () => Plot,
     PlotError: () => PlotError,
+    StatsError: () => StatsError,
     WORKER_SOURCE: () => WORKER_SOURCE,
     attachFigure: () => attachFigure,
     blobWorkers: () => blobWorkers,
     createCompiler: () => createCompiler,
     createInlineEndpoint: () => createInlineEndpoint,
     createRuntime: () => createRuntime,
+    createStats: () => createStats,
     formatValue: () => formatValue,
     hydrateFigures: () => hydrateFigures,
     loadPlot: () => loadPlot,
@@ -1000,7 +1002,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.42.0";
+  var CORE_VERSION = "0.45.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/1";
   var PANEL_CONTRACT = "panel/1";
@@ -2828,8 +2830,136 @@ var sbmlsimCore = (() => {
   }
 
   // compile.mjs
-  var COMPILER_EXPORTS = ["allocate", "compile", "deallocate", "memory"];
-  var JACOBIAN = { auto: 0, "difference-quotient": 1, analytic: 2 };
+  var WORD = 4;
+  var Buffers = class {
+    /** The exports of the module: `memory`, `allocate` and `deallocate`. */
+    #exports;
+    /** The name of the module in a message. */
+    #name;
+    /** The buffers to free, `[pointer, length]`. */
+    #owned = [];
+    /**
+     * @param {{memory: WebAssembly.Memory, allocate: (length: number) => number,
+     *   deallocate: (pointer: number, length: number) => void}} exports the exports of the module
+     * @param {string} name the name of the module, e.g. `compiler.wasm`
+     */
+    constructor(exports, name) {
+      this.#exports = exports;
+      this.#name = name;
+    }
+    /** The bytes of the memory of the module, read again for every view: the memory grows. */
+    #memory() {
+      return this.#exports.memory.buffer;
+    }
+    /**
+     * A new buffer of `length` bytes, freed with the others; 0 for a length of 0.
+     *
+     * @param {number} length the length in bytes
+     * @returns {number} the address of the buffer
+     * @throws {Error} when the module cannot allocate the buffer
+     */
+    allocate(length) {
+      if (length === 0) return 0;
+      const pointer = this.#exports.allocate(length) >>> 0;
+      if (pointer === 0) {
+        throw new Error(`${this.#name} could not allocate ${length} bytes`);
+      }
+      this.#owned.push([pointer, length]);
+      return pointer;
+    }
+    /**
+     * Copies bytes into a new buffer, freed with the others.
+     *
+     * @param {ArrayBufferView|ArrayBuffer} bytes the bytes: of a typed array its bytes, not its
+     *   elements (a `Float64Array` of 2 values is 16 bytes)
+     * @returns {[number, number]} the address and the length of the buffer, `[0, 0]` for no bytes
+     */
+    put(bytes) {
+      const source = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+      const pointer = this.allocate(source.length);
+      if (source.length > 0) new Uint8Array(this.#memory(), pointer, source.length).set(source);
+      return [pointer, source.length];
+    }
+    /**
+     * Takes a buffer the module gave to the caller, so it is freed with the others; the null
+     * pointer and a length of 0 are no buffer.
+     *
+     * @param {number} pointer the address of the buffer
+     * @param {number} length its length in bytes
+     */
+    adopt(pointer, length) {
+      if (pointer !== 0 && length !== 0) this.#owned.push([pointer >>> 0, length]);
+    }
+    /**
+     * The buffers of a result, which a call wrote as pairs of words (the address and the length of
+     * each) to `out`: the buffers are freed with the others, their bytes are copied.
+     *
+     * @param {number} out the address of the words, a buffer of `allocate` of `2 * pairs` words
+     * @param {number} pairs the number of the buffers
+     * @returns {Uint8Array[]} the bytes of each buffer, empty for a buffer the call left empty
+     */
+    results(out, pairs) {
+      const words = this.words(out, 2 * pairs);
+      const buffers = [];
+      for (let k = 0; k < words.length; k += 2) buffers.push([words[k], words[k + 1]]);
+      for (const [pointer, length] of buffers) this.adopt(pointer, length);
+      return buffers.map(
+        ([pointer, length]) => pointer === 0 || length === 0 ? new Uint8Array(0) : new Uint8Array(this.#memory(), pointer, length).slice()
+      );
+    }
+    /**
+     * The words of `wasm32` at an address, little-endian at any alignment.
+     *
+     * @param {number} pointer the address of the first word
+     * @param {number} count the number of the words
+     * @returns {number[]} the words, unsigned
+     */
+    words(pointer, count) {
+      const view = new DataView(this.#memory(), pointer, WORD * count);
+      return Array.from({ length: count }, (_, k) => view.getUint32(WORD * k, true));
+    }
+    /**
+     * Frees every buffer, the last first; a buffer is freed once, whatever a free throws.
+     *
+     * @returns {unknown} the first error a free threw, `undefined` when none did
+     */
+    free() {
+      let failure;
+      for (const [pointer, length] of this.#owned.splice(0).reverse()) {
+        try {
+          this.#exports.deallocate(pointer, length);
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      return failure;
+    }
+  };
+  function withBuffers(exports, name, body) {
+    const buffers = new Buffers(exports, name);
+    let result;
+    try {
+      result = body(buffers);
+    } catch (error) {
+      buffers.free();
+      throw error;
+    }
+    const failure = buffers.free();
+    if (failure !== void 0) throw failure;
+    return result;
+  }
+  var COMPILER_EXPORTS = ["allocate", "compile", "compile_kernel", "deallocate", "memory"];
+  var JACOBIAN = {
+    auto: "auto",
+    "difference-quotient": "difference_quotient",
+    analytic: "analytic"
+  };
+  function drivenIds(driven) {
+    if (!Array.isArray(driven) || driven.some((id) => typeof id !== "string")) {
+      throw new TypeError("driven must be an array of the SBML ids of species");
+    }
+    return driven;
+  }
   var CompileError = class extends Error {
     constructor(message) {
       super(message);
@@ -2857,22 +2987,22 @@ var sbmlsimCore = (() => {
       this.module = module;
       this.exports = instance.exports;
     }
-    /** The memory of the module, read again after every call: it grows while a model compiles. */
-    bytes() {
-      return new Uint8Array(this.exports.memory.buffer);
-    }
     /**
      * Compiles an SBML Level 3 Version 2 document.
      *
      * @param {string} sbml the text of the document
-     * @param {{optimize?: boolean, jacobian?: "auto"|"difference-quotient"|"analytic", parameterJacobian?: boolean}} options
+     * @param {{optimize?: boolean, jacobian?: "auto"|"difference-quotient"|"analytic",
+     *   parameterJacobian?: boolean, driven?: string[]}} options
      *   `optimize` runs the optimizer of the compiler (the default, the results are the same
-     *   without it), `jacobian` is the source of the state Jacobian, and
-     *   `parameterJacobian: false` omits analytic parameter derivatives and their constants
+     *   without it), `jacobian` is the source of the state Jacobian,
+     *   `parameterJacobian: false` omits analytic parameter derivatives and their constants, and
+     *   `driven` are the ids of the species to drive (each follows the path
+     *   `X__value + X__slope * (time - driven__t_ref)` of three parameters, with the accumulator
+     *   state `X__exchange`; `description.driven` lists them)
      * @returns {{wasm: Uint8Array, description: object}} `model.wasm` and `model.json`
      * @throws {CompileError} for a document the compiler refuses
      */
-    compile(sbml, { optimize = true, jacobian = "auto", parameterJacobian = true } = {}) {
+    compile(sbml, { optimize = true, jacobian = "auto", parameterJacobian = true, driven = [] } = {}) {
       if (typeof sbml !== "string") {
         throw new TypeError("the document of a compilation is text");
       }
@@ -2880,94 +3010,69 @@ var sbmlsimCore = (() => {
       if (choice === void 0) {
         throw new TypeError(`the Jacobian ${jacobian} is none of ${Object.keys(JACOBIAN)}`);
       }
+      if (typeof optimize !== "boolean") {
+        throw new TypeError("optimize must be a boolean");
+      }
       if (typeof parameterJacobian !== "boolean") {
         throw new TypeError("parameterJacobian must be a boolean");
       }
-      if (!parameterJacobian && typeof this.exports.compile_with_options !== "function") {
-        throw new Error("compiler.wasm does not support parameterJacobian: false");
-      }
-      const { compile, compile_with_options } = this.exports;
-      const flag = optimize ? 1 : 0;
-      return this.run(
-        sbml,
-        (input, length, words) => parameterJacobian ? compile(input, length, flag, choice, words) : compile_with_options(input, length, flag, choice, 0, words)
-      );
+      const options = {
+        optimize,
+        jacobian: choice,
+        parameter_jacobian: parameterJacobian,
+        driven: drivenIds(driven)
+      };
+      return this.run(sbml, options, this.exports.compile);
     }
     /**
-     * Compiles an SBML Level 3 Version 2 document into a batched kernel (`kernel/1`, since
-     * 0.41.0): the model with its RODAS4 integrator in one module, which `kernel.mjs` instantiates
-     * and which advances many points (the cells of a tissue) per call. The bytes and the description are those of
-     * `sbmlsim-core compile --kernel`.
+     * Compiles an SBML Level 3 Version 2 document into a batched kernel (`kernel/2`): the model
+     * with its RODAS4 integrator in one module, which `kernel.mjs` instantiates and which advances
+     * many points (the cells of a tissue) per call. The bytes and the description are those of
+     * `sbmlsim-core compile --kernel` (with `--driven`).
      *
      * @param {string} sbml the text of the document
+     * @param {{driven?: string[]}} options `driven` are the ids of the species to drive, whose
+     *   paths the caller writes into the parameters of every point before an advance
+     *   (`description.model.driven` and `description.model.t_ref` give their indices)
      * @returns {{wasm: Uint8Array, description: object}} `kernel.wasm` and `kernel.json`
      * @throws {CompileError} for a document the compiler refuses, e.g. a model with events
      */
-    compileKernel(sbml) {
+    compileKernel(sbml, { driven = [] } = {}) {
       if (typeof sbml !== "string") {
         throw new TypeError("the document of a compilation is text");
       }
-      const { compile_kernel } = this.exports;
-      if (typeof compile_kernel !== "function") {
-        throw new Error("compiler.wasm does not compile kernels");
-      }
-      return this.run(sbml, (input, length, words) => compile_kernel(input, length, words));
+      return this.run(sbml, { driven: drivenIds(driven) }, this.exports.compile_kernel);
     }
     /**
-     * Runs a compilation of the module: the document into a buffer, `call(input, length, words)`
-     * of a function which writes its result to four words (the description or the message, and
-     * the module), the result out of the memory and every buffer freed.
+     * Runs a compilation of the module: the document and the JSON of the options into buffers,
+     * `call(input, length, options, optionsLength, words)` of a function which writes its result
+     * to four words (the description or the message, and the module), the result out of the
+     * memory and every buffer freed.
      *
      * @param {string} sbml the text of the document
-     * @param {(input: number, length: number, words: number) => number} call the compilation,
-     *   1 for a document it compiled
+     * @param {object} options the options of the compilation, as the interface reads their JSON
+     * @param {(input: number, length: number, options: number, optionsLength: number,
+     *   words: number) => number} call the compilation, 1 for a document it compiled
      * @returns {{wasm: Uint8Array, description: object}} the module and the description
      * @throws {CompileError} for a document the compiler refuses
      */
-    run(sbml, call) {
-      const { allocate, deallocate } = this.exports;
-      const document_ = new TextEncoder().encode(sbml);
-      const input = allocate(document_.length);
-      const words = allocate(4 * 4);
-      try {
-        if (document_.length > 0) {
-          this.bytes().set(document_, input);
+    run(sbml, options, call) {
+      const encoder2 = new TextEncoder();
+      const document_ = encoder2.encode(sbml);
+      const config = encoder2.encode(JSON.stringify(options));
+      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(document_);
+        const settings = buffers.put(config);
+        const words = buffers.allocate(4 * 4);
+        const status = call(...input, ...settings, words);
+        const [text, wasm] = buffers.results(words, 2);
+        if (status !== 1) {
+          throw new CompileError(
+            new TextDecoder().decode(text) || "the compiler refused the document"
+          );
         }
-        const status = call(input, document_.length, words);
-        const header = new Uint32Array(this.exports.memory.buffer, words, 4);
-        const [textPointer, textLength, wasmPointer, wasmLength] = header;
-        try {
-          const text = this.read(textPointer, textLength);
-          if (status !== 1) {
-            throw new CompileError(
-              new TextDecoder().decode(text) || "the compiler refused the document"
-            );
-          }
-          return {
-            wasm: this.read(wasmPointer, wasmLength).slice(),
-            description: JSON.parse(new TextDecoder().decode(text))
-          };
-        } finally {
-          deallocate(textPointer, textLength);
-          deallocate(wasmPointer, wasmLength);
-        }
-      } finally {
-        deallocate(words, 4 * 4);
-        deallocate(input, document_.length);
-      }
-    }
-    /**
-     * The bytes of a buffer of the module, as a view on its memory.
-     *
-     * @param {number} pointer the address of the buffer
-     * @param {number} length its length in bytes
-     * @returns {Uint8Array} the view, empty when the buffer is
-     */
-    read(pointer, length) {
-      if (pointer === 0 || length === 0) {
-        return new Uint8Array(0);
-      }
-      return new Uint8Array(this.exports.memory.buffer, pointer, length);
+        return { wasm, description: JSON.parse(new TextDecoder().decode(text)) };
+      });
     }
     /**
      * Generate standalone ODE code or a document, without a server or simulation runtime.
@@ -3016,27 +3121,17 @@ var sbmlsimCore = (() => {
       if (bytes.byteLength > 100 * 1024 * 1024 || config.byteLength > 100 * 1024 * 1024) {
         throw new RangeError("The source or options exceed 100 MB");
       }
-      const { allocate, deallocate, export_ode } = this.exports;
-      const input = allocate(bytes.length);
-      const options = allocate(config.length);
-      const words = allocate(16);
-      try {
-        this.bytes().set(bytes, input);
-        this.bytes().set(config, options);
-        const status = export_ode(input, bytes.length, options, config.length, words);
-        const [pointer, length] = new Uint32Array(this.exports.memory.buffer, words, 4);
-        try {
-          const text = new TextDecoder().decode(this.read(pointer, length));
-          if (status !== 1) throw new CompileError(text || "The source export failed");
-          return JSON.parse(text);
-        } finally {
-          deallocate(pointer, length);
-        }
-      } finally {
-        deallocate(words, 16);
-        deallocate(options, config.length);
-        deallocate(input, bytes.length);
-      }
+      const { export_ode } = this.exports;
+      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(bytes);
+        const options = buffers.put(config);
+        const words = buffers.allocate(4 * 4);
+        const status = export_ode(...input, ...options, words);
+        const [answer] = buffers.results(words, 2);
+        const text = new TextDecoder().decode(answer);
+        if (status !== 1) throw new CompileError(text || "The source export failed");
+        return JSON.parse(text);
+      });
     }
   };
   async function createCompiler({ compiler }) {
@@ -3120,38 +3215,18 @@ var sbmlsimCore = (() => {
       }
       this.exports = exports;
     }
-    /** Copies bytes into a new buffer of the module: `[pointer, length]`, `[0, 0]` for none. */
-    put(bytes) {
-      if (bytes.length === 0) return [0, 0];
-      const pointer = this.exports.allocate(bytes.length);
-      new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
-      return [pointer, bytes.length];
-    }
-    /** The bytes of a buffer the module gave, copied, and the buffer freed. */
-    take(pointer, length) {
-      if (pointer === 0 || length === 0) return new Uint8Array(0);
-      const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length).slice();
-      this.exports.deallocate(pointer, length);
-      return bytes;
-    }
     /**
      * Calls a function of the module which writes `words` words of buffers to `out`, with the
-     * arguments `head` and the buffers of `inputs`; gives the status and the buffers it wrote.
+     * arguments `head` and the buffers of `inputs`; gives the status and the bytes of the buffers
+     * it wrote. Every buffer of the call is freed, whatever the call throws.
      */
     call(name, head, inputs, words) {
-      const { allocate, deallocate } = this.exports;
-      const buffers = inputs.map((bytes) => this.put(bytes));
-      const out = allocate(4 * words);
-      try {
-        const status = this.exports[name](...head, ...buffers.flat(), out);
-        const header = Array.from(new Uint32Array(this.exports.memory.buffer, out, words));
-        const answers = [];
-        for (let k = 0; k < words; k += 2) answers.push(this.take(header[k], header[k + 1]));
-        return { status, answers };
-      } finally {
-        deallocate(out, 4 * words);
-        for (const [pointer, length] of buffers) if (pointer !== 0) deallocate(pointer, length);
-      }
+      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const pointers = inputs.map((bytes) => buffers.put(bytes));
+        const out = buffers.allocate(4 * words);
+        const status = this.exports[name](...head, ...pointers.flat(), out);
+        return { status, answers: buffers.results(out, words / 2) };
+      });
     }
     /** A call of a JSON answer: the parsed answer, or the message as a `PetabError`. */
     json(name, head, inputs) {
@@ -3568,6 +3643,327 @@ var sbmlsimCore = (() => {
       api.exports.petab_close(summary.handle);
       throw error;
     }
+  }
+
+  // stats.mjs
+  var STATS_EXPORTS = ["allocate", "deallocate", "memory", "stats_call"];
+  var StatsError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python: `ValueError`, `OverflowError`,
+     *   `ZeroDivisionError` or `IndexError`
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "StatsError";
+      this.kind = kind;
+    }
+  };
+  var LITTLE_ENDIAN3 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
+  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
+  var U64_MAX = 2n ** 64n - 1n;
+  function snake(name) {
+    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  }
+  function camel(name) {
+    return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+  }
+  var Request = class {
+    constructor(name) {
+      this.name = name;
+      this.chunks = [];
+      this.length = 0;
+    }
+    /** The values as `{at, shape}` of the request, in the order numpy ravels them. */
+    doubles(value, what) {
+      const shape = [];
+      const flat = [];
+      const walk = (item, depth) => {
+        if (typeof item === "number" || typeof item === "boolean") {
+          if (depth !== shape.length) throw this.ragged(what);
+          flat.push(Number(item));
+          return;
+        }
+        const isView = ArrayBuffer.isView(item) && !(item instanceof DataView);
+        if (!isView && !Array.isArray(item)) {
+          throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
+        }
+        if (depth === shape.length) {
+          if (flat.length > 0) throw this.ragged(what);
+          shape.push(item.length);
+        } else if (depth > shape.length || shape[depth] !== item.length) {
+          throw this.ragged(what);
+        }
+        if (isView && typeof item[0] !== "bigint") {
+          if (depth !== shape.length - 1) throw this.ragged(what);
+          for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
+          return;
+        }
+        for (const element of item) walk(element, depth + 1);
+      };
+      walk(value, 0);
+      return this.push(Float64Array.from(flat), shape);
+    }
+    /** The error of nested arrays which are not of one shape. */
+    ragged(what) {
+      return new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
+    }
+    /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
+    number(value, what) {
+      if (typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError(`${this.name}(): ${what} is a number`);
+      }
+      return this.push(Float64Array.of(Number(value)), []);
+    }
+    /** Adds values of a shape: their `{at, shape}`. */
+    push(values, shape) {
+      const at = this.length;
+      this.chunks.push(values);
+      this.length += values.length;
+      return { at, shape };
+    }
+    /** An integer as its digits, of `i64` (`u64` of a seed). */
+    integer(value, what, max = I64[1]) {
+      let big;
+      if (typeof value === "bigint") {
+        big = value;
+      } else if (Number.isSafeInteger(value)) {
+        big = BigInt(value);
+      } else {
+        throw new TypeError(`${this.name}(): ${what} is an integer`);
+      }
+      if (big < I64[0] || big > max) {
+        throw new RangeError(`${this.name}(): ${what} ${big} is past the integers it takes`);
+      }
+      return big.toString();
+    }
+    /** The bytes of the values, the little-endian bytes of their doubles. */
+    bytes() {
+      const values = new Float64Array(this.length);
+      let at = 0;
+      for (const chunk of this.chunks) {
+        values.set(chunk, at);
+        at += chunk.length;
+      }
+      if (!LITTLE_ENDIAN3) {
+        const view = new DataView(values.buffer);
+        for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
+      }
+      return new Uint8Array(values.buffer);
+    }
+  };
+  var KINDS = {
+    /** numbers of any shape */
+    array: (request, value, what) => request.doubles(value, what),
+    /** booleans of any shape, `np.asarray(values, dtype=bool)`: a number is true unless 0 */
+    booleans: (request, value, what) => request.doubles(value, what),
+    number: (request, value, what) => request.number(value, what),
+    integer: (request, value, what) => request.integer(value, what),
+    seed: (request, value, what) => request.integer(value, what, U64_MAX),
+    boolean: (request, value, what) => {
+      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
+      return value;
+    },
+    /** a name (a scale, a design, a side): python refuses another value with its message */
+    name: (request, value) => value,
+    /** the names of the scales of the parameters */
+    names: (request, value, what) => Array.from(iterable(request, value, what)),
+    /** texts, the targets of a covariance, each as `String` writes it (`str` of python) */
+    strings: (request, value, what) => Array.from(iterable(request, value, what), String),
+    /** the pids of a precision, which its error names */
+    pids: (request, value, what) => Array.from(iterable(request, value, what)),
+    text: (request, value, what) => {
+      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
+      return value;
+    },
+    /** a marginal of a covariance, `[family, mean, sd]` */
+    marginal: (request, value, what) => {
+      const items = Array.from(iterable(request, value, what));
+      if (items.length !== 3 || typeof items[0] !== "string") {
+        throw new TypeError(`${request.name}(): ${what} is [family, mean, sd]`);
+      }
+      return [items[0], request.number(items[1], `the mean of ${what}`), request.number(items[2], `the sd of ${what}`)];
+    },
+    /** the units of the targets of a covariance, of which the validation counts the items */
+    count: (request, value, what) => String(Array.from(iterable(request, value, what)).length)
+  };
+  function iterable(request, value, what) {
+    if (value === null || value === void 0 || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
+      throw new TypeError(`${request.name}(): ${what} is an array, not ${typeof value === "string" ? "a string" : String(value)}`);
+    }
+    return value;
+  }
+  var FUNCTIONS = {
+    sse: [["residuals:array"]],
+    mse: [["residuals:array"]],
+    rmse_from_mse: [["mse:number"]],
+    aic_from_mse: [["mse:number", "n:integer", "k:integer"]],
+    bic_from_mse: [["mse:number", "n:integer", "k:integer"]],
+    r_squared: [["y_observed:array", "y_predicted:array"]],
+    fold_counts: [["y_observed:array", "y_predicted:array"], { fold: "number" }],
+    fold_accepted: [["y_observed:array", "y_predicted:array"], { fold: "number" }],
+    sd_accepted: [["y_observed:array", "y_predicted:array", "y_sd:array"], { k: "number" }],
+    gmfe: [["y_observed:array", "y_predicted:array"]],
+    afe: [["y_observed:array", "y_predicted:array"]],
+    nrmse: [["nres:array"]],
+    guest_limits: [["observed:array"]],
+    within_guest: [["observed:array", "predicted:array"]],
+    subset_agreement: [["y_observed:array", "y_predicted:array"]],
+    gram: [["jacobian:array"]],
+    fisher_statistics: [
+      ["information:array", "cost:number", "n:integer"],
+      { likelihood: "boolean", rankTolerance: "number" }
+    ],
+    fisher_decomposition: [["information:array"]],
+    fisher_statistics_of_decomposition: [
+      ["spectrum:array", "inverse:array", "cost:number", "n:integer"],
+      { likelihood: "boolean", rankTolerance: "number" }
+    ],
+    fisher_intervals: [
+      ["values:array", "standard_errors:array", "scales:names"],
+      { level: "number", dof: "number" }
+    ],
+    fisher_relative_errors: [["values:array", "standard_errors:array", "scales:names"]],
+    posterior_laplace: [["precision:array"], { pids: "pids", opid: "text", rankTolerance: "number" }],
+    rank_correlation: [["r:array"]],
+    normal_correlation: [["r:array"]],
+    log_sd: [["scale:name", "sd:number"]],
+    lognormal_cv: [["sigma:number"]],
+    mean_se: [["x:array"]],
+    sd_se: [["x:array"]],
+    quantile: [["x:array", "q:number"]],
+    quantiles: [["x:array", "qs:array"]],
+    quantile_ci: [["x:array", "q:number"], { level: "number" }],
+    first_order_given_data: [["x:array", "y:array"], { nBins: "integer" }],
+    precise: [["values:array", "rel_tol:number"]],
+    interval_parameters: [["low:number", "high:number"], { level: "number", lognormal: "boolean!" }],
+    unit_points: [["d:integer", "n:integer"], { design: "name", seed: "seed!", start: "integer" }],
+    copula: [["u:array", "r:array"]],
+    normal_score_rho: [["m:number", "a:marginal", "b:marginal"], { scale: "text" }],
+    nearest_correlation: [["matrix:array"], { maxIterations: "integer", tol: "number" }],
+    is_psd: [["matrix:array"], { rtol: "number" }],
+    validate_covariance: [["targets:strings", "matrix:array"], { kind: "text", units: "count" }],
+    p_values: [["satisfied:booleans", "p0:number", "side:name"], { margin: "number" }],
+    confidence_sequence: [["satisfied:booleans"], { level: "number" }],
+    decide: [["p_values:array", "alpha:number"]],
+    decision: [["p_greater:array", "p_less:array", "p_equivalent:array", "alpha:number"]],
+    needed: [["estimate:number", "n:integer", "p0:number", "margin:number", "alpha:number"]],
+    family_level: [["level:number", "m:integer"]],
+    group_means: [
+      ["values:array", "size:integer", "groups:integer"],
+      { geometric: "boolean", seed: "seed!" }
+    ],
+    bands: [["distribution:array", "qs:array"]],
+    norm_cdf: [["x:array"]],
+    norm_ppf: [["q:array"]],
+    t_cdf: [["x:array", "df:array"]],
+    t_ppf: [["q:array", "df:array"]],
+    chi2_cdf: [["x:array", "df:array"]],
+    chi2_ppf: [["q:array", "df:array"]],
+    erf: [["x:array"]],
+    gamma: [["x:array"]]
+  };
+  function isOptions(value) {
+    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  var Interface2 = class {
+    constructor(compiler) {
+      const exports = compiler?.exports;
+      const missing = STATS_EXPORTS.filter((name) => exports?.[name] === void 0);
+      if (missing.length > 0) {
+        throw new Error(
+          `compiler.wasm does not export ${missing.join(", ")}: it is built without the feature stats`
+        );
+      }
+      this.exports = exports;
+    }
+    /** Runs `stats_call` of a request: the decoded answer, or the error thrown. */
+    call(request, json2) {
+      const text = new TextEncoder().encode(JSON.stringify(json2));
+      const bytes = request.bytes();
+      const { status, answer, doubles } = withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(text);
+        const values = buffers.put(bytes);
+        const out = buffers.allocate(16);
+        const status2 = this.exports.stats_call(...input, ...values, out);
+        const [answer2, doubles2] = buffers.results(out, 2);
+        return { status: status2, answer: answer2, doubles: doubles2 };
+      });
+      const parsed = JSON.parse(new TextDecoder().decode(answer));
+      if (status !== 1) {
+        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
+        throw new StatsError(parsed.kind, parsed.message);
+      }
+      return decode(parsed, toDoubles(doubles));
+    }
+    /** The function of python `name` as a function of JavaScript. */
+    function(name, [positional, options = {}]) {
+      const parameters = positional.map((parameter) => parameter.split(":"));
+      const jsName = camel(name);
+      const fn = (...args) => {
+        const request = new Request(jsName);
+        let given = {};
+        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
+          given = args.pop() ?? {};
+        }
+        if (args.length !== parameters.length) {
+          throw new TypeError(
+            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
+          );
+        }
+        const json2 = { function: name };
+        parameters.forEach(([parameter, kind], k) => {
+          json2[parameter] = KINDS[kind](request, args[k], parameter);
+        });
+        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
+        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
+        for (const [option, spec] of Object.entries(options)) {
+          const required = spec.endsWith("!");
+          const kind = required ? spec.slice(0, -1) : spec;
+          const value = given[option];
+          if (value === void 0 || value === null) {
+            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
+            continue;
+          }
+          json2[snake(option)] = KINDS[kind](request, value, option);
+        }
+        return this.call(request, json2);
+      };
+      Object.defineProperty(fn, "name", { value: jsName });
+      return fn;
+    }
+  };
+  function toDoubles(bytes) {
+    if (LITTLE_ENDIAN3) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
+  }
+  function isDoubles(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
+  }
+  function shaped(values, at, shape) {
+    if (shape.length === 0) return values[at];
+    if (shape.length === 1) return values.slice(at, at + shape[0]);
+    const [rows, ...rest] = shape;
+    const size = rest.reduce((product2, n) => product2 * n, 1);
+    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
+  }
+  function decode(value, values) {
+    if (Array.isArray(value)) return value.map((item) => decode(item, values));
+    if (isDoubles(value)) return shaped(values, value.at, value.shape);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [camel(key), decode(item, values)]));
+    }
+    return value;
+  }
+  function createStats({ compiler } = {}) {
+    if (!compiler) throw new TypeError("createStats needs the compiler of createCompiler");
+    const api = new Interface2(compiler);
+    const stats = {};
+    for (const [name, spec] of Object.entries(FUNCTIONS)) stats[camel(name)] = api.function(name, spec);
+    const constants = api.call(new Request("constants"), { function: "constants" });
+    Object.assign(stats, constants, { MIXTURE: Object.freeze(constants.MIXTURE) });
+    return Object.freeze(stats);
   }
 
   // inline.mjs
