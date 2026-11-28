@@ -15,10 +15,11 @@ temperature `T` (the Arrhenius factor `f_T` and the solubility of oxygen are
 initial assignments of it, so the temperature is a change before the
 initialization). The temperature of the model is in `degC`, a unit of the
 size of a kelvin without the offset (`pkpdsim.perfusion.units`), so the
-change is the number of the temperature in degC and not a quantity, which
-sbmlsim would convert to 310.15 for 37 degC; the initialization of an
-experiment refuses a simulation which sets `T` to a quantity
-(`temperature_quantities`).
+change is the number of the temperature in degC and not a quantity: sbmlsim
+refuses a quantity in degC, whose offset no factor converts, and reads a
+quantity in kelvin as a number of kelvin, 310.15 for 37 degC; the
+initialization of an experiment refuses a simulation which sets `T` to a
+quantity (`temperature_quantities`).
 
 A medium change replaces the fraction `f` of the perfusate of the reservoir
 with fresh perfusate: every perfusate species of the reservoir, the
@@ -186,9 +187,10 @@ def temperature_quantities(key: str, simulation: object) -> list[str]:
     """Get where a simulation sets the temperature `T` to a quantity.
 
     The temperature of a perfusion model is in degC, a unit of the size of a
-    kelvin without the offset (`pkpdsim.perfusion.units`), and sbmlsim
-    converts a quantity of a temperature to kelvin, `Q(37, "degC")` to 310.15,
-    so the temperature is a number in degC (`perfusion_changes`).
+    kelvin without the offset (`pkpdsim.perfusion.units`), and sbmlsim refuses
+    a quantity in degC (its offset converts by no factor) and reads one in
+    kelvin as a number of kelvin, `Q(310.15, "K")` as 310.15, so the
+    temperature is a number in degC (`perfusion_changes`).
 
     Args:
         key: the key of the simulation.
@@ -375,9 +377,10 @@ class PerfusionSimulationExperiment(PKPDSimulationExperiment):
         if problems:
             raise ValueError(
                 f"The experiment '{self.sid}' sets the temperature "
-                f"'{ids.TEMPERATURE}' to a quantity, which sbmlsim converts to "
-                "kelvin (37 degC to 310.15), while the model has it in degC "
-                "steps from 0 degC: give the number in degC, "
+                f"'{ids.TEMPERATURE}' to a quantity, which sbmlsim refuses in "
+                "degC and reads as kelvin otherwise (310.15 for 37 degC), while "
+                "the model has it in degC steps from 0 degC: give the number "
+                "in degC, "
                 "`perfusion_changes(flow, mass, temperature)`. " + "; ".join(problems)
             )
 
