@@ -2,58 +2,136 @@ name: CI-CD
 
 on:
   push:
-    # feature branches are tested through their pull request, tags release
-    branches: [develop, main]
+    # feature branches are tested through their pull request, tags release.
+    # `main` is not a trigger: it is only ever fast-forwarded to a released
+    # commit of develop (the job `sync-main`), whose run on develop tested it
+    branches: [develop]
     tags: ['*']
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        # the path of a release for the newest commit of develop (run it on
+        # develop, the job `tested` refuses a commit which is not on develop)
+        # without a tag and without the upload: `tested on develop` and
+        # `build`, nothing is published
+        description: "Release dry run (run on develop): check the develop run of the commit and build, publish nothing"
+        type: boolean
+        default: false
 
 # least privilege by default, the release job raises what it needs
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # a newer run supersedes the running one of the same branch or pull request;
-  # a release is never superseded, every tag is a group of its own
-  cancel-in-progress: true
+  # a newer run supersedes the running one of the same pull request. A push is
+  # a group of its own, so it is never superseded: a release waits for the run
+  # of its commit on develop (see the job `tested`), and two merges in a row
+  # would otherwise leave the first commit untested. A release is never
+  # superseded either, every tag is a group of its own, and a run on demand
+  # never supersedes the push of the same commit
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
+    # a release is not tested again, see the job `tested`
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.dry_run }}
+    name: test (${{ matrix.os }}, share ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
-    # the tests of pkpdsim.pbpk build and compile about 500 models; every
-    # platform runs them in four shares (`--shard`), about 8 minutes on the
-    # hosted ubuntu runner and 15 on windows instead of 30 and 55 in one job
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         # continuous integration tests python 3.14 on every platform, python
-        # 3.15 is tested locally with `tox run-parallel`, see docs/development.md
+        # 3.15 is tested locally with `tox run-parallel`, see
+        # docs/development.md. The tests of pkpdsim.pbpk build and compile
+        # about 500 models, so every platform runs the suite in shares
+        # (pytest-split), balanced by the durations of the tests in
+        # `.test_durations`; together the shares of a platform run every test.
+        # Windows is about twice as slow as linux and has twice the shares,
+        # 8, linux and macos have 4 (`exclude` drops the others, the step
+        # `Test` splits the suite into as many). A pull request runs one job
+        # on macos, the first of 8 shares, an eighth of the suite: the
+        # runners of macos are few for all repositories of the account and a
+        # job waits up to half an hour for one. A push to develop runs all 4
+        # shares of macos, and a release waits for that run
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.14"]
-        shard: [1, 2, 3, 4]
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
+        exclude:
+          - {os: ubuntu-latest, group: 5}
+          - {os: ubuntu-latest, group: 6}
+          - {os: ubuntu-latest, group: 7}
+          - {os: ubuntu-latest, group: 8}
+          - {os: macos-latest, group: 5}
+          - {os: macos-latest, group: 6}
+          - {os: macos-latest, group: 7}
+          - {os: macos-latest, group: 8}
+          - {os: "${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}", group: 2}
+          - {os: "${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}", group: 3}
+          - {os: "${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}", group: 4}
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         persist-credentials: false
-    - name: Set up uv and python
+    - name: Set up the environment
+      # the dependencies are the versions of uv.lock, the package is installed
+      # as a wheel and not editable, so the tests run against what is
+      # published. The key of the cache has the os and the python version but
+      # not the share: the first share of every os saves it, on a push to
+      # develop only, and every other job restores it, a pull request the
+      # entry of develop (the cache of a repository holds 10 GB, an entry for
+      # every pull request would evict the ones of develop)
       uses: ./.github/actions/setup
       with:
         python-version: ${{ matrix.python-version }}
-    - name: Test with tox
-      # the slowest tests are listed in the log, so that they stay visible
-      run:
-        uvx --with tox-uv tox -e py${{ matrix.python-version }} -- --durations=15 --shard ${{ matrix.shard }}/4
+        sync: --extra dev --no-editable
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && matrix.group == 1 }}
+    - name: Test
+      # in parallel on every core (`addopts` of pyproject.toml), only the share
+      # of the job; the slowest tests are listed at the end of the log. The
+      # shares are balanced by `.test_durations`, which a copy in the
+      # temporary folder passes to pytest-split; the run replaces the copy
+      # with the durations of the tests of its share (`--clean-durations`),
+      # of which the shares of windows, the critical path, write
+      # `.test_durations` again, see docs/development.md. The path of the copy
+      # is given with `=`: pytest takes a separate argument which names a file
+      # for a path of the tests, and the rootdir would move out of the
+      # repository, without the configuration of pyproject.toml
+      shell: bash
+      env:
+        # the number of shares of the platform, see the comment of the matrix
+        SPLITS: ${{ (matrix.os == 'windows-latest' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request')) && 8 || 4 }}
+        GROUP: ${{ matrix.group }}
+      run: |
+        cp .test_durations "$RUNNER_TEMP/test_durations.json"
+        uv run --no-sync pytest --durations=15 --splits "$SPLITS" --group "$GROUP" \
+          --splitting-algorithm least_duration \
+          --durations-path="$RUNNER_TEMP/test_durations.json" --store-durations --clean-durations
+    - name: Measure the load time of a PBPK model (first share)
+      # the load time is measured in a serial run of its own, CPU time
+      # inflates among the parallel workers (the test skips itself there);
+      # once per platform, as the second command of tox.ini does locally
+      if: matrix.group == 1
+      shell: bash
+      run: uv run --no-sync pytest -n 0 tests/pbpk/test_builder.py::test_load_time
+    - name: Upload the durations of the tests of the share (windows)
+      if: ${{ !cancelled() && runner.os == 'Windows' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: test-durations-${{ matrix.group }}
+        path: ${{ runner.temp }}/test_durations.json
+        retention-days: 30
 
   tests:
     # the one check the branch protection requires; the names of the matrix
     # jobs change with the matrix, this name does not, see .github/rulesets/
     name: tests
     needs: test
-    if: always()
+    if: ${{ always() && !startsWith(github.ref, 'refs/tags/') && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -64,8 +142,103 @@ jobs:
         echo "test matrix: $RESULT"
         test "$RESULT" = "success"
 
+  tested:
+    # a release does not run the tests again. The tag is on a commit of
+    # develop, and the push of that commit ran the test matrix on exactly this
+    # tree, every share of every platform; the job waits for that run and
+    # fails unless it succeeded, so the tag can be pushed right after the merge
+    # of the release
+    name: tested on develop
+    if: startsWith(github.ref, 'refs/tags/') || inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read  # the runs of this workflow
+      contents: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Check that the commit is on develop
+      run: |
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/develop; then
+          echo "::error::$GITHUB_REF_NAME is not on develop, a release is tagged on develop"
+          exit 1
+        fi
+    - name: Wait for the run of the commit on develop
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        api="repos/$GITHUB_REPOSITORY/actions"
+        # the run starts with the merge, a tag pushed right after it may be first
+        run_id=""
+        for attempt in $(seq 1 20); do
+          run_id=$(gh api "$api/workflows/ci-cd.yml/runs?branch=develop&event=push&head_sha=$GITHUB_SHA" \
+            --jq '.workflow_runs[0].id // empty' || true)
+          [ -n "$run_id" ] && break
+          sleep 15
+        done
+        if [ -z "$run_id" ]; then
+          echo "::error::no CI-CD run of the push of $GITHUB_SHA to develop"
+          exit 1
+        fi
+        url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+        echo "waiting for $url"
+        # a failed request answers nothing, which is not `completed` either
+        until [ "$(gh api "$api/runs/$run_id" --jq .status || true)" = "completed" ]; do
+          sleep 30
+        done
+        conclusion=$(gh api "$api/runs/$run_id" --jq .conclusion)
+        echo "$url: $conclusion"
+        if [ "$conclusion" != "success" ]; then
+          echo "::error::the tests of $GITHUB_SHA on develop did not pass ($url); once they do, re-run the failed jobs of this release"
+          exit 1
+        fi
+
+  build:
+    # builds the distributions of a release without any write permission; the
+    # job which publishes them only downloads what was built here
+    needs: tested
+    if: startsWith(github.ref, 'refs/tags/') || inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install uv
+      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        python-version: "3.14"
+        # a release is built from a clean state, never from a restored cache
+        enable-cache: false
+    - name: Check the version and the release notes
+      # found here rather than in `release`, which runs after the upload to
+      # PyPI: the tag is the version of the package and has its release notes;
+      # a dry run checks the notes of the version of the package
+      run: |
+        version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/pkpdsim/__init__.py)
+        echo "version of the package: $version"
+        test -n "$version"
+        if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$version" ]; then
+          echo "::error::the tag $GITHUB_REF_NAME is not the version of the package, $version"
+          exit 1
+        fi
+        test -f "release-notes/${version}.md"
+    - name: Build package
+      run: uvx hatch build
+    - name: Check the package
+      run: uvx twine check dist/*
+    - name: Upload the distributions
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+
   release:
-    needs: tests
+    needs: build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -79,16 +252,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         persist-credentials: false
-    - name: Install uv
-      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+    - name: Download the distributions
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
       with:
-        python-version: "3.14"
-        # a release is built from a clean state, never from a restored cache
-        enable-cache: false
-    - name: Build package
-      run: uvx hatch build
-    - name: Check the package
-      run: uvx twine check dist/*
+        name: dist
+        path: dist/
     - name: Publish to PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
       with:

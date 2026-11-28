@@ -194,6 +194,9 @@ dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
+    # the shares of the test suite in continuous integration, balanced by the
+    # durations of `.test_durations` (`--splits`, `--group`)
+    "pytest-split>=0.11.0",
     "zensical>=0.0.69",
     "mkdocstrings-python>=2.0.9",
     "pyyaml>=6.0.3",

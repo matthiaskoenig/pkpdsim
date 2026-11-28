@@ -2,18 +2,21 @@ name: ty
 
 on:
   push:
-    # feature branches are checked through their pull request
-    branches: [develop, main]
+    # feature branches are checked through their pull request, `main` is only
+    # fast-forwarded to a released commit of develop
+    branches: [develop]
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # a newer run supersedes the running one of the same pull request; a push to
+  # develop is a group of its own and is never superseded
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ty:
@@ -31,6 +34,9 @@ jobs:
           python-version: "3.14"
           enable-cache: true
           cache-python: true
+          # only the test matrix saves the cache, on a push to develop, this job
+          # restores the entry of linux, see .github/actions/setup
+          save-cache: false
       - name: Type check with tox
         env:
           # render diagnostics as GitHub Actions workflow annotations
