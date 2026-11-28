@@ -508,7 +508,11 @@ def test_a_species_of_the_map_is_its_concentration(
 
 
 def test_sbmlsim_converts_a_temperature_quantity_to_kelvin(liver_path: Path) -> None:
-    """The reason to give `T` as a number: `Q(37, "degC")` becomes 310.15."""
+    """The reason to give `T` as a number: `Q(37, "degC")` becomes 310.15.
+
+    sbmlsim-core 0.45.2 converts a unit with an offset as pint does, 37 degC
+    is 310.15 kelvin.
+    """
     simulator = Simulator(n_workers=1)
     model = simulator.load(liver_path)
     model.selections = ["time", ids.TEMPERATURE, ids.F_T]
@@ -516,6 +520,23 @@ def test_sbmlsim_converts_a_temperature_quantity_to_kelvin(liver_path: Path) -> 
         model,
         Simulation(
             end=1.0, steps=1, preinit_changes={ids.TEMPERATURE: Q(37.0, "degC")}
+        ),
+    )
+    assert _column(result, ids.TEMPERATURE)[0] == pytest.approx(310.15)
+    assert _column(result, ids.F_T)[0] > 100.0
+
+
+def test_sbmlsim_reads_a_temperature_quantity_in_kelvin_as_kelvin(
+    liver_path: Path,
+) -> None:
+    """The other reason: `Q(310.15, "kelvin")` is 310.15 of the degC of the model."""
+    simulator = Simulator(n_workers=1)
+    model = simulator.load(liver_path)
+    model.selections = ["time", ids.TEMPERATURE, ids.F_T]
+    result = simulator.simulate(
+        model,
+        Simulation(
+            end=1.0, steps=1, preinit_changes={ids.TEMPERATURE: Q(310.15, "kelvin")}
         ),
     )
     assert _column(result, ids.TEMPERATURE)[0] == pytest.approx(310.15)
