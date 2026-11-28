@@ -19,16 +19,12 @@ A pull request can only be merged once the four required checks are green:
 
 | check   | workflow      | content                                                              |
 | ------- | ------------- | -------------------------------------------------------------------- |
-| `tests` | `ci-cd.yml`   | the test matrix, python 3.14 on linux, macos and windows              |
+| `tests` | `ci-cd.yml`   | the test matrix, python 3.14 on linux and windows, one share on macos |
 | `ruff`  | `ruff.yml`    | `ruff check` and `ruff format --check`                                |
 | `ty`    | `ty.yml`      | `tox r -e ty`                                                         |
 | `docs`  | `docs.yml`    | the zensical build including the api reference and the agent files    |
 
 `tests` aggregates the test matrix into a single job, so the name of the required check stays the same when the matrix changes.
-
-Continuous integration is kept small: every workflow cancels its running build when a newer commit of the same branch or pull request arrives, uv caches the packages and the interpreters between runs, dependabot proposes its updates once a month, and the matrix tests only python 3.14. Python 3.15 is tested locally, see [Testing](#testing), before a pull request is opened.
-
-Every action of a workflow is pinned by the commit it was reviewed at, with its version in the comment next to it (`actions/checkout@3d3c42e...  # v7.0.1`), since a tag and a branch of an action move: the release job carries the identity of the trusted publisher of pypi (`id-token: write`) and may create a release (`contents: write`), which a tag moved under it would hand to whoever moved it. Dependabot updates the pins and their comments with the other actions once a month.
 
 Further rules of a pull request:
 
@@ -38,6 +34,17 @@ Further rules of a pull request:
 - the maintainer is the code owner of the repository (`.github/CODEOWNERS`) and is requested for review on every pull request. A pull request of a contributor is therefore reviewed and merged by the maintainer, who has the only write access. The rulesets themselves do not require an approval: on a personal repository a ruleset cannot ask for an approval only from somebody else, and requiring one would block the pull requests of the maintainer, who cannot approve their own. Once a second person has write access, a ruleset requiring an approving review of a code owner can be added
 
 [Auto-merge](https://docs.github.com/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request) is enabled for the repository, so a pull request can be queued and is merged as soon as the checks pass and the required approval is there.
+
+### Continuous integration { #continuous-integration }
+
+Continuous integration is kept small and fast. The workflows run for a pull request against `develop` and for a push to `develop`, not for `main`, which is only fast-forwarded to a released commit of `develop`. The test matrix of `ci-cd.yml` tests only python 3.14; python 3.15 is tested locally, see [Testing](#testing), before a pull request is opened. A run of the matrix takes about 10 minutes:
+
+- every platform runs the suite in shares, `--splits N --group i` of [pytest-split](https://github.com/jerry-git/pytest-split), each share in parallel on the cores of its runner: linux 4 shares, windows, whose runners are about twice as slow, 8, and macos 4. Together the shares of a platform run every test. The shares are balanced by the durations of the tests in `.test_durations`, see [Testing](#testing).
+- a pull request runs one job on macos, the first of 8 shares, an eighth of the suite: the runners of macos are few for all repositories of the account and a job waits up to half an hour for one. The push to `develop` of the merge runs all 4 shares of macos, and a release waits for that run.
+- a newer commit of a pull request cancels the running build of the pull request; a push to `develop` is never cancelled, every merged commit is tested on every platform, which is what a release relies on (the `documentation` workflow is the exception, a newer push deploys the site).
+- the jobs install the versions of `uv.lock` with `uv sync --locked --extra dev --no-editable`, the package as a wheel, so the tests run against what is published. uv caches the packages and the interpreters, one entry per platform which only a push to `develop` saves and a pull request restores: the cache of a repository holds 10 GB, an entry of a pull request would evict the ones of `develop`.
+
+Every action of a workflow is pinned by the commit it was reviewed at, with its version in the comment next to it (`actions/checkout@3d3c42e...  # v7.0.1`), since a tag and a branch of an action move: the release job carries the identity of the trusted publisher of pypi (`id-token: write`) and may create a release (`contents: write`), which a tag moved under it would hand to whoever moved it. Dependabot updates the pins and their comments with the other actions once a month.
 
 ### Repository policies { #repository-policies }
 
@@ -72,7 +79,7 @@ A single sync creates the virtual environment in `.venv`, installs `pkpdsim` int
 uv sync --extra dev
 ```
 
-The environment is resolved from `uv.lock`, which is committed, so local development, including `uv run ty check`, and the documentation build use the same versions. The tox environments, i.e. the test matrix and the `ty` check of continuous integration, use the lock as well (`runner = uv-venv-lock-runner` of tox-uv with the extra `dev`, so pytest and ty are the locked versions; the package itself is still built as a wheel and installed); the lower bounds in `pyproject.toml` are what a user of the library installs against. After changing a dependency in `pyproject.toml` run `uv lock`: the `documentation` workflow syncs with `uv sync --locked`, which fails when `pyproject.toml` and the lock disagree. `uv lock --upgrade` moves the lock to the newest releases, `uv lock --upgrade-package libroadrunner` to the latest build of the `develop` branch of libroadrunner, which sbmlsim requires and which the lock takes from the index `roadrunner-dev` (`[tool.uv.sources]` of `pyproject.toml`, see [Installation](installation.md)). Dependabot bumps the locked dependencies as one grouped monthly pull request, with `versioning-strategy: lockfile-only`, so the lower bounds in `pyproject.toml` are never raised by it and only ever changed by hand.
+The environment is resolved from `uv.lock`, which is committed, so local development, including `uv run ty check`, and the documentation build use the same versions. The test matrix of continuous integration (`uv sync --locked --extra dev --no-editable`) and the tox environments, i.e. the local test of every python and the `ty` check of continuous integration, use the lock as well (`runner = uv-venv-lock-runner` of tox-uv with the extra `dev`, so pytest and ty are the locked versions; the package itself is built as a wheel and installed); the lower bounds in `pyproject.toml` are what a user of the library installs against. After changing a dependency in `pyproject.toml` run `uv lock`: the `documentation` workflow syncs with `uv sync --locked`, which fails when `pyproject.toml` and the lock disagree. `uv lock --upgrade` moves the lock to the newest releases, `uv lock --upgrade-package libroadrunner` to the latest build of the `develop` branch of libroadrunner, which sbmlsim requires and which the lock takes from the index `roadrunner-dev` (`[tool.uv.sources]` of `pyproject.toml`, see [Installation](installation.md)). Dependabot bumps the locked dependencies as one grouped monthly pull request, with `versioning-strategy: lockfile-only`, so the lower bounds in `pyproject.toml` are never raised by it and only ever changed by hand.
 
 The `dev` extra contains everything used below, i.e., pytest, ruff, ty, tox, pre-commit, zensical and bump-my-version, so nothing has to be installed separately. The python version is taken from `.python-version` (currently 3.14); to work against the newest supported version instead use `uv sync --extra dev --python 3.15`, which replaces the environment.
 
@@ -120,7 +127,20 @@ and the complete matrix, including the `ty` environment, in parallel with
 tox run-parallel
 ```
 
-This needs the interpreters to be available, which uv installs with `uv python install 3.14 3.15`. The tox environments build the wheel and install it, so the tests run against the package as it is published. It is the complete test and is run before a pull request is opened: continuous integration runs only `py3.14`, on linux, macos and windows, as `uvx --with tox-uv tox -e py3.14 -- --durations=15 --shard I/4`, which lists the slowest tests in the log. `--shard I/N` (`tests/conftest.py`, `tests/sharding.py`) runs the share `I` of `N` of the tests, chosen by a hash of the test id, so every platform runs its tests in four jobs of the matrix at the same time: in one job the suite took 30 minutes on the hosted ubuntu runner and 55 on windows.
+This needs the interpreters to be available, which uv installs with `uv python install 3.14 3.15`. The tox environments build the wheel and install it, so the tests run against the package as it is published. It is the complete test and is run before a pull request is opened. Continuous integration runs only python 3.14, on linux, windows and macos, without tox, in shares of the suite (see [Continuous integration](#continuous-integration)): in one job the suite took 30 minutes on the hosted ubuntu runner and 55 on windows. A job runs
+
+```bash
+pytest --durations=15 --splits N --group i --splitting-algorithm least_duration
+```
+
+which lists the 15 slowest tests of its share at the end of the log. The shares are balanced by the durations of the tests in `.test_durations` at the root of the repository; a test without a recorded duration counts with the mean of the others. The durations are the ones of windows, whose shares are the critical path: every share of windows stores the durations of its tests and uploads them as the artifact `test-durations-<share>` of its run. The file is written again from the shares of a recent run on `develop` when tests were added or became much faster or slower, i.e. when the shares of windows drift apart:
+
+```bash
+gh run download <run id> -R matthiaskoenig/pkpdsim --pattern 'test-durations-*' --dir "$TMPDIR/durations"
+jq -S --indent 4 -s add "$TMPDIR"/durations/*/test_durations.json > .test_durations
+```
+
+`pytest --store-durations --clean-durations` writes it from a local run, whose durations balance the shares of windows less well.
 
 To run the tests directly against the development environment use
 
@@ -135,13 +155,13 @@ The tests run in parallel, `addopts = "-n auto"` in `pyproject.toml` gives pytes
 
 The PBPK tests compile their models at the optimization level `O0` of the JIT (`JIT_OPTIMIZATION` of `tests/pbpk/conftest.py`: the helpers `load`, `compiled` and `individual`, and an autouse fixture for what the experiments and the library load without a level), since a test compiles a model to simulate it for a moment: the compilation at `O2`, the default of sbmlsim, was most of the time of the suite (a model which starts at a solved steady state loads in 164 s at `O2` and in 13 s at `O0`), and `O0` gives the results of roadrunner's default JIT bitwise. A model object resolves the level itself, `DEFAULT_JIT_OPTIMIZATION` of pkpdsim, which is `O0` as well, so the fixture only reaches what the library loads beside a model. A test which needs several individuals of one model takes them from `individuals(path)`, one loaded model which is initialized for one individual after the other, instead of loading the model for each. The snippets of the documentation run at `O0` as well, unless `SBMLSIM_JIT_OPTIMIZATION` names a level.
 
-The load-time guard of the PBPK library, `tests/pbpk/test_builder.py::test_load_time` (the load of a simple model under 10 s CPU), measures CPU time, which inflates among the parallel workers: it skips itself inside a pytest-xdist worker and runs serially. tox runs it as the second command of `py3.14` and `py3.15`, after the suite, so continuous integration measures it serially on linux, macos and windows; directly it is
+The load-time guard of the PBPK library, `tests/pbpk/test_builder.py::test_load_time` (the load of a simple model under 10 s CPU), measures CPU time, which inflates among the parallel workers: it skips itself inside a pytest-xdist worker and runs serially. tox runs it as the second command of `py3.14` and `py3.15`, after the suite, and continuous integration in a step of its own after the first share of every platform, so it is measured serially on linux, windows and macos; directly it is
 
 ```bash
 pytest -n 0 tests/pbpk/test_builder.py::test_load_time
 ```
 
-The second command of tox runs also when the arguments after `--` select other tests: tox has no conditional commands, and continuous integration passes `--durations=15` itself, so the measurement cannot be skipped whenever arguments are given; it costs a few seconds.
+The second command of tox runs also when the arguments after `--` select other tests: tox has no conditional commands, so the measurement cannot be skipped whenever arguments are given; it costs a few seconds.
 
 ## Linting and formatting
 
@@ -231,7 +251,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 4. check the version bump: `uvx bump-my-version bump [dev|major|minor|patch] --dry-run -vv`. A development version (`x.y.z.devN`) is finalized with `uvx bump-my-version bump dev`, which drops the `.devN` suffix (`0.2.0.dev0` becomes `0.2.0`); `major`, `minor` and `patch` start the next development cycle instead (`0.2.0.dev0` becomes `1.0.0.dev0`, `0.3.0.dev0`, `0.2.1.dev0`)
 5. bump the version: `uvx bump-my-version bump [dev|major|minor|patch]`, which updates `src/pkpdsim/__init__.py`, `CITATION.cff`, `tests/test_package.py` and `.bumpversion.toml` (its own `current_version`) and commits. Use `dev` to release the current development version and `major|minor|patch` to open the next one. It does not create the tag; a squash or rebase merge would rewrite the commit and leave the tag behind on a commit which is not part of `develop`
 6. push the branch, open the pull request against `develop` and merge it once the checks are green
-7. tag the merged commit on `develop` and push the tag:
+7. wait until the `CI-CD` run of the push of the merge to `develop` is green (it runs the full matrix, all shares of macos included), then tag the merged commit on `develop` and push the tag:
 
     ```bash
     git switch develop
@@ -240,7 +260,9 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
     git push origin x.y.z
     ```
 
-    This starts the `CI-CD` workflow, which runs the test matrix, publishes to [pypi](https://pypi.org/project/pkpdsim/) through the trusted publisher of the GitHub environment `pypi`, creates the GitHub release from `release-notes/x.y.z.md` and fast-forwards `main` to the tagged commit. Zenodo archives the GitHub release. Check the version before pushing, a tag cannot be moved or deleted afterwards.
+    This starts the `CI-CD` workflow, which does not run the test matrix again: the job `tested on develop` checks that the tagged commit is on `develop` and that the `CI-CD` run of its push to `develop` succeeded (it waits while that run is in progress and fails if it failed or is missing; once it passes, re-run the failed jobs of the release). Then `build` checks that the tag is the version of the package and has its release notes and builds the distributions, `release` publishes them to [pypi](https://pypi.org/project/pkpdsim/) through the trusted publisher of the GitHub environment `pypi` and creates the GitHub release from `release-notes/x.y.z.md`, and `sync-main` fast-forwards `main` to the tagged commit; a release takes about two minutes after the run on `develop`. Zenodo archives the GitHub release. Check the version before pushing, a tag cannot be moved or deleted afterwards.
+
+    The path of a release without a tag and without the upload, a dry run, is started on `develop` from the Actions tab or with `gh workflow run ci-cd.yml -R matthiaskoenig/pkpdsim --ref develop -f dry_run=true`: it runs `tested on develop` and `build` for the newest commit of `develop` (the release notes of the version of the package) and publishes nothing.
 
 8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since libroadrunner is installed from the index of its builds and not from PyPI, see `docs/installation.md`:
 
