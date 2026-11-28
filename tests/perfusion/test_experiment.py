@@ -528,7 +528,7 @@ def test_sbmlsim_refuses_a_temperature_quantity_in_degc(liver_path: Path) -> Non
 def test_sbmlsim_reads_a_temperature_quantity_in_kelvin_as_kelvin(
     liver_path: Path,
 ) -> None:
-    """The other reason: `Q(310.15, "K")` is 310.15 of the degC of the model."""
+    """The other reason: `Q(310.15, "kelvin")` is 310.15 of the degC of the model."""
     simulator = Simulator(n_workers=1)
     model = simulator.load(liver_path)
     model.selections = ["time", ids.TEMPERATURE, ids.F_T]

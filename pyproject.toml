@@ -121,8 +121,9 @@ dependencies = [
     # 0.53.0 reads and evaluates a PEtab problem in sbmlsim-core, 0.54.0 every problem
     # of the PEtab benchmark collection in sbmlsim-core 0.40.0; 0.55.0 computes the
     # statistics of a fit and of an uncertainty analysis in sbmlsim-core 0.44.0 and
-    # 0.56.0 plans the scans and the plans of every engine in sbmlsim-core 0.45.0, so
-    # every engine refuses a model the compiler of sbmlsim-core refuses
+    # 0.56.0 plans the scans of the engine core and compiles the plans of every
+    # engine in sbmlsim-core 0.45.0, so every engine refuses a model the compiler
+    # of sbmlsim-core refuses
     "sbmlsim>=0.56.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
