@@ -1471,7 +1471,7 @@ requires-dist = [
     { name = "pkdb", specifier = ">=0.12.20" },
     { name = "pkpdutils", specifier = ">=2.0.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2" },
-    { name = "pymetadata", specifier = ">=0.9.1" },
+    { name = "pymetadata", specifier = ">=0.9.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.1.1" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.8.0" },
@@ -1736,7 +1736,7 @@ wheels = [
 
 [[package]]
 name = "pymetadata"
-version = "0.9.1"
+version = "0.9.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -1746,9 +1746,9 @@ dependencies = [
     { name = "rich" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/9f/063e0e208fa07f7ebffd4b3c3f8875aa1cc705089ced144716286f950bbe/pymetadata-0.9.1.tar.gz", hash = "sha256:f2974dc4ad0def4669e1327853b46652733ba35007f22c95be71aeadced7a445", size = 5929765, upload-time = "2026-11-28T12:20:37.983Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e5/97/9fa9c55c38929fdbfc814239ad325ecc6eb72c78f197a9c375553bb24c21/pymetadata-0.9.2.tar.gz", hash = "sha256:bfa1ce153a181783329b2ada9edc6ef3e2e4efd8cd88db22bf21a6859c8ab1dc", size = 5930036, upload-time = "2026-11-28T15:12:28.583Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/ab/501f9e38222080cba52f4f3078f78147c3211ab9defdc37194bf4d7b28f4/pymetadata-0.9.1-py3-none-any.whl", hash = "sha256:625639347469c33d01dd4df601ceadea6d7987af768f915b5a6e6b66a902d753", size = 343833, upload-time = "2026-11-28T12:20:36.353Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/3d/99e5d891d711f88faeb667e7d20542357ee227c743a034adec8b8195512a/pymetadata-0.9.2-py3-none-any.whl", hash = "sha256:2fd934c808e992229f54c117ec3331d79cf24ac317e833614495499efce95ee1", size = 343898, upload-time = "2026-11-28T15:12:27.134Z" },
 ]
 
 [[package]]

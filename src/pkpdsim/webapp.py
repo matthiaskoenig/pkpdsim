@@ -408,9 +408,10 @@ def body_figure(
             by default.
 
     Returns:
-        The panels by their key, the figure, and the keys whose readouts the
-        build has not, which select nothing and stay decorations of the
-        drawing.
+        The panels by their key, the figure, and the ids of the sidecar
+        which the build has not (`restrict_to_model`), in the order they
+        appear; empty for the sidecar of `create_archive`, which holds only
+        the readouts of its builds.
 
     Raises:
         FileNotFoundError: a path which does not exist.
@@ -545,12 +546,9 @@ def _entity_ids(model: libsbml.Model) -> set[str]:
         The ids of its parameters, compartments and species, with the
         concentration of every species beside its amount.
     """
-    ids = {p.getId() for p in model.getListOfParameters()}
-    ids |= {c.getId() for c in model.getListOfCompartments()}
-    for species in model.getListOfSpecies():
-        ids.add(species.getId())
-        ids.add(f"[{species.getId()}]")
-    return ids
+    from pkpdsim.pbpk.visual.interactive import entity_ids
+
+    return set(entity_ids(model))
 
 
 def _selections(sbml: Path) -> set[str]:

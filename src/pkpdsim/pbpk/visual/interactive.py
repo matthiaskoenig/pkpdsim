@@ -57,6 +57,7 @@ __all__ = [
     "Readout",
     "ReadoutGroup",
     "cards",
+    "entity_ids",
     "figure_credit",
     "html_page",
     "html_snippet",
@@ -467,9 +468,24 @@ def selections(sbml: Path) -> frozenset[str]:
     if model is None:
         msg = f"no model in the build '{sbml}'"
         raise ValueError(msg)
+    return entity_ids(model) | {r.getId() for r in model.getListOfReactions()}
+
+
+def entity_ids(model: libsbml.Model) -> frozenset[str]:
+    """The ids of the entities of a model and the `[S]` of its species.
+
+    What a knob of an app sets and, with the reactions, what a readout
+    selects (`selections`).
+
+    Args:
+        model: the model of a build.
+
+    Returns:
+        The ids of its parameters, compartments and species, with the
+        concentration of every species beside its amount.
+    """
     out = {p.getId() for p in model.getListOfParameters()}
     out |= {c.getId() for c in model.getListOfCompartments()}
-    out |= {r.getId() for r in model.getListOfReactions()}
     for species in model.getListOfSpecies():
         out |= {species.getId(), f"[{species.getId()}]"}
     return frozenset(out)
