@@ -1561,7 +1561,7 @@ class ZonationBuilder:
                     area,
                     unit=U.m2,
                     name=f"lateral area between the plasma and the space of Disse in zone {k}",
-                    constant=False,
+                    constant=True,
                     sboTerm=_P,
                 ),
                 Parameter(
@@ -1569,7 +1569,7 @@ class ZonationBuilder:
                     area * (r_sin + t_endo) / r_sin,
                     unit=U.m2,
                     name=f"lateral area of the abluminal membrane of the endothelial cell in zone {k}",
-                    constant=False,
+                    constant=True,
                     sboTerm=_P,
                 ),
                 Parameter(
@@ -1577,7 +1577,7 @@ class ZonationBuilder:
                     area * outer,
                     unit=U.m2,
                     name=f"lateral area between the space of Disse and the hepatocytes in zone {k}",
-                    constant=False,
+                    constant=True,
                     sboTerm=_P,
                 ),
             ]

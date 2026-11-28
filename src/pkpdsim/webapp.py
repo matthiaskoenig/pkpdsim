@@ -381,7 +381,10 @@ def body_figure(
     (`PBPKDefinition.readouts`). So the panels are restricted to the entities
     of the build, which is why this lives in pkpdsim: it is the package which
     writes the figure and the model, so it can read the ids back instead of
-    asking a consumer to keep a list of what its model lacks.
+    asking a consumer to keep a list of what its model lacks. The sidecar of
+    `create_archive` holds only the readouts of its builds already
+    (`write_readouts(..., builds=...)`), so for it nothing is dropped; the
+    restriction is for a sidecar written without the builds.
 
     The curves are labelled as the panels of an app label theirs, the
     compartment alone where the panel names one substance and the substance
@@ -563,9 +566,9 @@ def _selections(sbml: Path) -> set[str]:
     Returns:
         The ids of its entities and of its reactions.
     """
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
-    model: libsbml.Model = doc.getModel()
-    return _entity_ids(model) | {r.getId() for r in model.getListOfReactions()}
+    from pkpdsim.pbpk.visual.interactive import selections
+
+    return set(selections(sbml))
 
 
 def _classes(model: PKPDModel) -> list[type[SimulationExperiment]]:

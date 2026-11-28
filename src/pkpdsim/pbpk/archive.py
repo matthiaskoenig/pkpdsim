@@ -173,7 +173,8 @@ def create_archive(
     (`anatomy_figure` of `pkpdsim.pbpk.visual.anatomy`) as `<sid>_body.svg`,
     both entries of the archive, the readouts of the keys of the anatomical
     figure beside it as `<sid>_body.readouts.json`
-    (`pkpdsim.pbpk.visual.interactive.write_readouts`), an entry as well, so a
+    (`pkpdsim.pbpk.visual.interactive.write_readouts`, only the readouts
+    every build selects), an entry as well, so a
     reader of the archive has the places of the drawing and what each of them
     reads without an import of pkpdsim, and the interactive snippet of each
     figure beside it as `<sid>.html` and `<sid>_body.html`
@@ -291,9 +292,14 @@ def create_archive(
         # sidecar of the schematic `<sid>.svg`: it draws key paths which
         # `readouts` does not return yet (`gu`, `gu/sub:*`, `ki/urine/*`,
         # `lumen/feces/*`), so its places would report nothing.
+        # only the readouts of the builds, so the sidecar names no id a build
+        # lacks (the large intestine of the gut, an unrequested readout)
         figures.append(
             write_readouts(
-                ModelContent.of(definition), body, vein=vein_of(str(definition.species))
+                ModelContent.of(definition),
+                body,
+                vein=vein_of(str(definition.species)),
+                builds=[m.flat for m in models if m.flat is not None],
             )
         )
         # the interactive snippets beside the figures, for the documentation

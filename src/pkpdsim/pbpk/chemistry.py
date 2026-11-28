@@ -311,6 +311,9 @@ class CustomReaction:
             km)`, a Michaelis-Menten rate of the plasma species of its
             substrate. Every custom reaction which moves a substance with a
             steady state declares its own.
+        name: the name of the reaction in the model, e.g. `creatine synthesis`;
+            a reaction without one is hinted by sbmlutils when the model is
+            written. In a zone the name is followed by its zone.
     """
 
     sid: str
@@ -321,6 +324,7 @@ class CustomReaction:
     parameters: Sequence[ModelParameter | Parameter] = field(default_factory=list)
     species: list[Species] = field(default_factory=list)
     stationary: Stationary | None = None
+    name: str | None = None
 
     def __post_init__(self) -> None:
         """Normalise organ and part to their enum members."""

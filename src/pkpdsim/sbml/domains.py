@@ -83,17 +83,6 @@ def integers(lower: float, upper: float) -> Domain:
     return Domain(lower, upper, Values.INTEGER)
 
 
-class _MetadataUncertainty(Uncertainty):
-    """An uncertainty which asks for no SBO term.
-
-    An SBO term classifies a component of a model, an uncertainty is metadata
-    about a value; sbmlutils says so for `UncertParameter` and `UncertSpan`
-    and this is the local stand-in until `Uncertainty` says it too.
-    """
-
-    _hint_sbo_term = False
-
-
 def domain_uncertainty(d: Domain) -> Uncertainty:
     """Build the uncertainty which writes a domain.
 
@@ -123,4 +112,4 @@ def domain_uncertainty(d: Domain) -> Uncertainty:
                 value=1.0,
             )
         )
-    return _MetadataUncertainty(uncertParameters=parameters, name=DOMAIN)
+    return Uncertainty(uncertParameters=parameters, name=DOMAIN)

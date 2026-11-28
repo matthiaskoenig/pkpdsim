@@ -91,7 +91,7 @@ The equations on this page are those which these processes generate in the toy m
 |---|---|---|
 | `Metabolism(sid, organ, substrate, products, kinetics, protein, profile)` | the part which holds the tissue of the substrate: intracellular in the full form, the merged tissue, the whole organ when flow-limited, the plasma without tissue | the products by their fractions into their equivalent part, else into the plasma: numbers (sum 1) as the stoichiometry, values and the remainder `REST` as constants of the organ (see [Product fractions](#product-fractions)); no products is an elimination |
 | `Transport(sid, organ, substance, direction, membrane, kinetics, protein)` | basolateral: between interstitium and cell; apical: between cell and the sink of the organ (bile, urine, intestinal lumen) | influx into the cell, efflux out of it; forces the full form of the substance in the organ |
-| `CustomReaction(sid, organ, part, equation, formula, parameters=[], species=[])` | the part it names | its formula as given (`parameters` the constants of the rate law, `ModelParameter`s with values and provenance or sbmlutils `Parameter`s, local ids of the organ, none by default), the escape hatch for a mechanism without a class (saturable binding, a deep tissue pool) |
+| `CustomReaction(sid, organ, part, equation, formula, parameters=[], species=[], name=None)` | the part it names | its formula as given (`parameters` the constants of the rate law, `ModelParameter`s with values and provenance or sbmlutils `Parameter`s, local ids of the organ, none by default; `name` the name of the reaction in the model, which sbmlutils hints at when it is missing), the escape hatch for a mechanism without a class (saturable binding, a deep tissue pool) |
 
 The organs of the chemistry are those of `Organ`; the chemistry of the intestine is defined on `Organ.SMALL_INTESTINE` and the intestine places it into the mucosa of its segments (see [Intestine and routes](intestine.md)). A conversion in the intestinal lumen (chemical, a prodrug, bacterial) is no entry of `chemistry` but an option of the segmented intestine, `SegmentedIntestine(conversions=[LumenConversion(...)])` (see [Conversions in the lumen](intestine.md#conversions-in-the-lumen)). The standard kidney refuses an apical influx from the urine (the urine is cumulative); a tubular reabsorption by a transporter needs the [nephron kidney](variants.md#nephron-kidney).
 
@@ -323,6 +323,7 @@ deep_pool = CustomReaction(
         )
     ],
     species=[Species("Cdeep_drg", "Vti", initialConcentration=0.0)],
+    name="exchange with the deep pool",
 )
 print([p.sid for p in deep_pool.parameters])
 ```

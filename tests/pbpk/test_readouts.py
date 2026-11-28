@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from xml.etree import ElementTree
 
+import libsbml
+
 from pkpdsim.pbpk import Species, build, ids
 from pkpdsim.pbpk.definition import Variants
 from pkpdsim.pbpk.figure import model_figure
@@ -18,9 +20,11 @@ from pkpdsim.pbpk.visual.interactive import (
     ReadoutGroup,
     interactive_figure,
     readouts,
+    selections,
     write_readouts,
 )
 
+from .conftest import definition as simple_definition
 from .test_figure import seven_substances
 from .test_intestine import S, _definition
 
@@ -298,6 +302,56 @@ def test_the_archive_writes_the_sidecar_beside_the_anatomy_figure(
     sidecar = tmp_path / "models" / "simple_body.readouts.json"
     assert json.loads(sidecar.read_text(encoding="utf-8"))["model"] == "simple"
     assert not (tmp_path / "models" / "simple.readouts.json").exists()
+
+
+def test_the_sidecar_of_the_archive_names_only_ids_of_its_builds(
+    tmp_path: Path,
+) -> None:
+    """Every readout of the sidecar of `create_archive` is selectable in its build.
+
+    The id scheme proposes more than a build has (the large intestine of a gut
+    which replaces it, a readout the model does not request); a reader of the
+    sidecar (`sbmlsim.panel_figure.restrict_to_model`) warns about every id
+    its model lacks, so the archive writes only the ids of its builds.
+    """
+    from .test_archive import _create
+
+    _create(tmp_path)
+    models = tmp_path / "models"
+    selectable = selections(models / "simple_flat.xml")
+    payload = json.loads((models / "simple_body.readouts.json").read_text("utf-8"))
+    proposed = readouts(ModelContent.of(simple_definition()))
+    assert set(payload["keys"]) == set(proposed)
+    written = {r["id"] for g in payload["keys"].values() for r in g["readouts"]}
+    assert written
+    assert written <= selectable
+    # what the scheme proposes beyond the build is left out, nothing else
+    every = {r.id for g in proposed.values() for r in g.readouts}
+    assert written == every & selectable
+
+
+def test_the_sidecar_keeps_the_readouts_every_build_selects(tmp_path: Path) -> None:
+    """With builds a readout is written only if every build selects it."""
+    content = ModelContent.of(seven_substances())
+    everything = {r.id for g in readouts(content).values() for r in g.readouts}
+    one, other = sorted(i for i in everything if not i.startswith("["))[:2]
+
+    def build_with(path: Path, sids: list[str]) -> Path:
+        doc = libsbml.SBMLDocument(3, 2)
+        model = doc.createModel()
+        model.setId("m")
+        for sid in sids:
+            p = model.createParameter()
+            p.setId(sid)
+        libsbml.writeSBMLToFile(doc, str(path))
+        return path
+
+    a = build_with(tmp_path / "a.xml", [one, other])
+    b = build_with(tmp_path / "b.xml", [one])
+    sidecar = write_readouts(content, tmp_path / "m.svg", builds=[a, b])
+    keys = json.loads(sidecar.read_text(encoding="utf-8"))["keys"]
+    assert set(keys) == set(readouts(content))
+    assert {r["id"] for g in keys.values() for r in g["readouts"]} == {one}
 
 
 def test_the_sidecar_covers_the_figure_of_an_animal(tmp_path: Path) -> None:
