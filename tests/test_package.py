@@ -5,7 +5,7 @@ import pkpdsim
 
 
 def test_version() -> None:
-    assert pkpdsim.__version__ == "0.45.1"
+    assert pkpdsim.__version__ == "0.46.0"
 
 
 def test_all() -> None:
