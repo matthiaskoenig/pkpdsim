@@ -2,10 +2,11 @@ name: documentation
 
 on:
   push:
-    # feature branches are built through their pull request
-    branches: [develop, main]
+    # feature branches are built through their pull request, `main` is only
+    # fast-forwarded to a released commit of develop
+    branches: [develop]
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +14,10 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # a newer run supersedes the running one; a cancelled deployment leaves the
-  # published site as it was, the newer run deploys
+  # a newer run supersedes the running one, on develop as well: the release
+  # waits for the run of ci-cd.yml of its commit, not for this one, and a
+  # cancelled deployment leaves the published site as it was, the newer run
+  # deploys
   cancel-in-progress: true
 
 jobs:
