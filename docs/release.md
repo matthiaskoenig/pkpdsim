@@ -12,6 +12,17 @@ The release is the one of sbmlsim (`sbmlsim.release`): the build is the kind `re
 
 What a release repository holds and why nothing in it is edited by hand are described in [Release](https://matthiaskoenig.github.io/sbmlsim/release/) of sbmlsim.
 
+The analyses of the release are the specs of `specs/` (the models, the simulations, the simulations over the draws of the adopted fits, the reports of the adopted fits, the credibility), each run with `python -m sbmlsim.run <kind> specs/<step>.json --out results/<step>`, and the workflow of [simrun](https://matthiaskoenig.github.io/simrun/) of the same analyses, `specs/analysis.yaml`, which runs all of them in one command on the cores of one machine (Linux); the group `simrun` of the release project installs simrun at the version of its lock:
+
+```bash
+git clone https://github.com/matthiaskoenig/hctz-model.git && cd hctz-model
+uv run --group simrun simrun submit specs/analysis.yaml --source model=. --local
+uv run --group simrun simrun outputs <run> simulate --local --to results/simulate
+uv run --group simrun simrun serve --local --stop
+```
+
+The page *Running the model* of the release (`docs/running.md`) and the quick start of its `README.md` show these commands.
+
 ## The release metadata of a model
 
 What the monorepo does not know about a release is the `release` of the model object, a `PKPDReleaseSettings` (`pkpdsim.model`), the `ReleaseSettings` of sbmlsim (`sbmlsim.release.settings`) with the defaults of pkpdsim:
