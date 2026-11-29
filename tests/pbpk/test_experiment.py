@@ -261,13 +261,16 @@ def test_importing_the_library_imports_no_simulator() -> None:
     `sbmlsim.domains`, which `pkpdsim.sbml.domains` re-exports (#245), and
     `sbmlsim.engine`, with which `import sbmlsim`
     checks the installed libroadrunner since sbmlsim 0.22.0 and which imports
-    the standard library only), never roadrunner, COPASI or AMICI.
+    the standard library only), never roadrunner, COPASI or AMICI. The
+    bindings of sbmlsim-core (`sbmlsim_core`) are no module of sbmlsim: since
+    sbmlsim 0.57.0 they check every domain when it is created, the constants of
+    `pkpdsim.sbml.domains` (`FRACTION`) among them.
     """
     code = (
         "import sys, pkpdsim.pbpk; "
         "print(sorted(m for m in sys.modules "
         "if m.split('.')[0] in {'roadrunner', 'COPASI', 'amici'} "
-        "or (m.startswith('sbmlsim') "
+        "or ((m == 'sbmlsim' or m.startswith('sbmlsim.')) "
         "and m not in {'sbmlsim', 'sbmlsim.distrib', 'sbmlsim.domains', "
         "'sbmlsim.units', "
         "'sbmlsim.engine', 'sbmlsim.release', 'sbmlsim.release.archive', "

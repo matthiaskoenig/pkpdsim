@@ -12,6 +12,7 @@ renal function from it.
 """
 
 import dataclasses
+from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 from typing import cast
@@ -28,8 +29,8 @@ from sbmlsim.result.scan import start_values
 from sbmlsim.simulation import Change as TimedChange
 from sbmlsim.simulation import Dimension, Scan, Simulation, SteadyState
 from sbmlsim.simulation.definition import Value as Change
+from sbmlsim.simulation.sampling.distributions import Number
 from sbmlsim.simulator import Simulator
-from sbmlsim.simulator.plan import Assignment
 from sbmlsim.task import Task
 
 from pkpdsim.model import PKPDModel
@@ -45,6 +46,7 @@ from pkpdsim.pbpk import (
     ThresholdReabsorption,
     build,
     ids,
+    kidney_validity,
 )
 from pkpdsim.pbpk.builder import BuildResult
 from pkpdsim.pbpk.experiment import PBPKSimulationExperiment
@@ -404,16 +406,18 @@ def test_an_individual_outside_the_validity_fails_the_initialization(
 def test_doses_and_draws_make_no_individual(
     built: BuildResult, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One individual is initialized once, and fit draws add no checks."""
+    """The references of one individual are read once, fit draws add no checks."""
     base = _experiment(built)
     high = base.renal_function_limits()[1]
     initializations = 0
-    initialize = RoadrunnerSBMLModel.initialize
+    read = kidney_validity.references
 
-    def counted(self: RoadrunnerSBMLModel, assignments: tuple[Assignment, ...]) -> None:
+    def counted(
+        model: AbstractModel, targets: Sequence[str], simulation: Simulation
+    ) -> dict[str, Number]:
         nonlocal initializations
         initializations += 1
-        initialize(self, assignments)
+        return read(model, targets, simulation)
 
     bw = {"BW": Q(81.2345, "kg")}
     study = _study(
@@ -441,7 +445,7 @@ def test_doses_and_draws_make_no_individual(
             ),
         },
     )
-    monkeypatch.setattr(RoadrunnerSBMLModel, "initialize", counted)
+    monkeypatch.setattr(kidney_validity, "references", counted)
     study.initialize()
     assert initializations == 1
 
