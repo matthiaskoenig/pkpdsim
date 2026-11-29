@@ -126,8 +126,9 @@ dependencies = [
     # of sbmlsim-core refuses; 0.56.1 reads the units of the host of a quantity;
     # 0.57.0 samples, analyses the sensitivity and propagates the uncertainty in
     # sbmlsim-core 0.46.0 (other draws of a seed for random, lhs, population and the
-    # designs of a fit)
-    "sbmlsim>=0.57.0",
+    # designs of a fit); 0.58.0 ships the workflow of simrun of the analyses of a
+    # release, `specs/analysis.yaml`, and its dependency group `simrun`
+    "sbmlsim>=0.58.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend

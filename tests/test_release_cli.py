@@ -13,10 +13,12 @@ steps by a fake publisher; `release` gets them as its `runner` and its
 import json
 import logging
 import shutil
+import tomllib
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+import yaml
 from release_git import git
 from sbmlsim.fit.records import adopt_fit
 from sbmlsim.release.manifest import MANIFEST_FILE
@@ -213,6 +215,32 @@ def test_no_publish_builds_next_to_the_checkout(
     assert f"with pkpdsim {PKPDSIM}" in notes
     simulate = next(c for c in runner.commands if "specs/simulate.json" in c)
     assert simulate[-2:] == ["--workers", "2"]
+
+
+def test_the_build_ships_the_workflow_of_simrun_of_its_analyses(
+    model: PKPDModel, clone: Path, runner: FakeRunner
+) -> None:
+    """The analyses of the specs run as one workflow of simrun, a task per spec."""
+    path = do_release(model, clone, publish=False, runner=runner)
+    specs = sorted(p.stem for p in (path / "specs").glob("*.json"))
+    workflow = yaml.safe_load(
+        (path / "specs" / "analysis.yaml").read_text(encoding="utf-8")
+    )
+    tasks = {task["id"]: task for task in workflow["tasks"]}
+    assert sorted(tasks) == specs
+    for name, task in tasks.items():
+        spec = json.loads((path / "specs" / f"{name}.json").read_text("utf-8"))
+        assert task["settings"] == spec
+        assert task["type"].startswith("sbmlsim.")
+    assert tasks["simulate"]["type"] == "sbmlsim.simulate"
+    pyproject = tomllib.loads((path / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["dependency-groups"]["simrun"] == ["sbmlsim[simrun]"]
+    command = (
+        "uv run --group simrun simrun submit specs/analysis.yaml --source model=. "
+        "--local"
+    )
+    assert command in (path / "README.md").read_text(encoding="utf-8")
+    assert command in (path / "docs" / "running.md").read_text(encoding="utf-8")
 
 
 def test_a_second_build_builds_again_into_the_output(
