@@ -1481,7 +1481,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.3" },
-    { name = "sbmlsim", specifier = ">=0.57.0" },
+    { name = "sbmlsim", specifier = ">=0.58.0" },
     { name = "sbmlsim", extras = ["amici"], marker = "extra == 'amici'" },
     { name = "sbmlsim-core", specifier = ">=0.46.0" },
     { name = "sbmlutils", specifier = ">=0.19.1" },
@@ -2098,7 +2098,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/6d/2a/ac44ff69317579485
 
 [[package]]
 name = "sbmlsim"
-version = "0.57.0"
+version = "0.58.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -2128,9 +2128,9 @@ dependencies = [
     { name = "typst" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/88/60/2b92b07ccecf25739fe1fa5c2d851e1d732364f81aac97be9e267609aff2/sbmlsim-0.57.0.tar.gz", hash = "sha256:7089be05904a68f8c110f93856f3a32d540bc9a7b15ac339315726f3513251e5", size = 7112020, upload-time = "2026-11-29T03:47:37.009Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/6c/8fc7eb68b6381d73151217b275b6c6b430163cdfd4acf1e6cc4819111df5/sbmlsim-0.58.0.tar.gz", hash = "sha256:fc1f08fafc26a480ffd8ebf3dc6367fa935f029221e280c143f11429672c06a1", size = 7116860, upload-time = "2026-11-29T09:24:29.142Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/d7/7062fb9ba63d244483900803b3e18e21beb276687c1a0a9c89268bf6897e/sbmlsim-0.57.0-py3-none-any.whl", hash = "sha256:0c7fe8690194b7b75b1c60cc4b464a9bc97deffceddfbacc019d0cf80df9f09d", size = 1794592, upload-time = "2026-11-29T03:47:34.791Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/43/76affff71c3bc17930ac2a976379eb073a9ea28e628861ddbcb9940eaecb/sbmlsim-0.58.0-py3-none-any.whl", hash = "sha256:f00327bcaa83da4ab6174caf290643cd7be741978dc6e8b26a0a6783b5840fc2", size = 1796375, upload-time = "2026-11-29T09:24:26.928Z" },
 ]
 
 [package.optional-dependencies]
