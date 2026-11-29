@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from sbmlsim.engine import Engine
 from sbmlsim.simulation import Change
+from sbmlsim.simulation.sampling.references import parameters_of, references
+from sbmlsim.units import Quantity
 
 from pkpdsim.pbpk import (
     DynamicHeart,
@@ -251,6 +253,22 @@ def test_individual_values_and_healthy_gfr_use_the_dae_engine(
     assert float(gfr.m_as("ml/min")) == pytest.approx(
         expected["GFR_base"][0] * 1000, rel=1e-8
     )
+
+
+def test_the_sampling_of_sbmlsim_reads_the_dae_models(pressure: BuildResult) -> None:
+    """The references of a design and the parameters of a model need no roadrunner.
+
+    Since sbmlsim 0.57.0 the engine core simulates the references and
+    `parameters_of` reads the SBML, so the generic sampling of sbmlsim runs on the
+    models with algebraic rules, which roadrunner cannot load.
+    """
+    parameters = parameters_of(pressure.flat_path)
+    assert "CV_fR_ki" in parameters
+    values = references(pressure.flat_path, ["CV_fR_ki", "Qki"])
+    assert values["CV_fR_ki"] == pytest.approx(1.0)
+    flow = values["Qki"]
+    assert isinstance(flow, Quantity)
+    assert flow.magnitude > 0
 
 
 def test_dynamic_heart_is_pulsatile_and_conserves_blood_and_tracer(

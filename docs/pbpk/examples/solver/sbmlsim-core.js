@@ -1,4 +1,4 @@
-// sbmlsim-core 0.45.2, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.46.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -24,20 +24,28 @@ var sbmlsimCore = (() => {
   __export(inline_exports, {
     BUNDLE_CONTRACT: () => BUNDLE_CONTRACT,
     CORE_VERSION: () => CORE_VERSION,
+    ChaosError: () => ChaosError,
     CompileError: () => CompileError,
     ENGINE: () => ENGINE,
     FigureHandle: () => FigureHandle,
     PetabError: () => PetabError,
     Plot: () => Plot,
     PlotError: () => PlotError,
+    SamplingError: () => SamplingError,
+    SensitivityError: () => SensitivityError,
     StatsError: () => StatsError,
+    UncertaintyError: () => UncertaintyError,
     WORKER_SOURCE: () => WORKER_SOURCE,
     attachFigure: () => attachFigure,
     blobWorkers: () => blobWorkers,
+    createChaos: () => createChaos,
     createCompiler: () => createCompiler,
     createInlineEndpoint: () => createInlineEndpoint,
     createRuntime: () => createRuntime,
+    createSampling: () => createSampling,
+    createSensitivity: () => createSensitivity,
     createStats: () => createStats,
+    createUncertainty: () => createUncertainty,
     formatValue: () => formatValue,
     hydrateFigures: () => hydrateFigures,
     loadPlot: () => loadPlot,
@@ -154,13 +162,13 @@ var sbmlsimCore = (() => {
     const view = () => new DataView(getMemory().buffer);
     const write = (fd, bytes) => {
       if (!decoders.has(fd)) decoders.set(fd, new TextDecoder());
-      let text = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });
+      let text2 = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });
       let newline;
-      while ((newline = text.indexOf("\n")) >= 0) {
-        (fd === 2 ? out.error : out.log)(text.slice(0, newline));
-        text = text.slice(newline + 1);
+      while ((newline = text2.indexOf("\n")) >= 0) {
+        (fd === 2 ? out.error : out.log)(text2.slice(0, newline));
+        text2 = text2.slice(newline + 1);
       }
-      lines.set(fd, text);
+      lines.set(fd, text2);
     };
     const provided = {
       fd_write(fd, iovs, iovsLen, nwritten) {
@@ -505,11 +513,11 @@ var sbmlsimCore = (() => {
       }
     }
     /** Calls `engine_load` or `engine_simulate` with `text` in a buffer of the engine. */
-    call(fn, text) {
+    call(fn, text2) {
       if (this.trapped) {
         throw new EngineError("internal", "the instance trapped before and is not used again");
       }
-      const bytes = this.encoder.encode(text);
+      const bytes = this.encoder.encode(text2);
       const ptr = this.inputBuffer(bytes.length);
       new Uint8Array(this.memory.buffer, ptr, bytes.length).set(bytes);
       const code = this.guard(() => fn(ptr, bytes.length));
@@ -699,14 +707,14 @@ var sbmlsimCore = (() => {
       throw new Error(`maxMemoryPages (${maxMemoryPages}) exceeds maxTotalMemoryBytes (${maxTotalMemoryBytes}) for ${retained} retained instances; lower workers/maxWorkerModels or raise the total budget`);
     }
     maxMemoryPages ??= Math.min(MAX_MEMORY_PAGES, aggregatePages);
-    const checkTextSize = (text, maximum, name) => {
-      if (typeof text !== "string") throw new Error(`${name} must serialize to JSON text`);
+    const checkTextSize = (text2, maximum, name) => {
+      if (typeof text2 !== "string") throw new Error(`${name} must serialize to JSON text`);
       let bytes = 0;
-      for (let i = 0; i < text.length; i++) {
-        const code = text.charCodeAt(i);
+      for (let i = 0; i < text2.length; i++) {
+        const code = text2.charCodeAt(i);
         if (code < 128) bytes += 1;
         else if (code < 2048) bytes += 2;
-        else if (code >= 55296 && code <= 56319 && text.charCodeAt(i + 1) >= 56320 && text.charCodeAt(i + 1) <= 57343) {
+        else if (code >= 55296 && code <= 56319 && text2.charCodeAt(i + 1) >= 56320 && text2.charCodeAt(i + 1) <= 57343) {
           bytes += 4;
           i++;
         } else bytes += 3;
@@ -850,8 +858,8 @@ var sbmlsimCore = (() => {
         if (models.size + loadingModels.size >= maxModels) throw new Error(`model limit reached (${maxModels})`);
         checkModuleSize(model);
         if (!(model instanceof WebAssembly.Module)) validateModelBytes(model);
-        const text = typeof description === "string" ? description : JSON.stringify(description);
-        const bytes = checkTextSize(text, maxDescriptionBytes, "description") + (model instanceof WebAssembly.Module ? 0 : model.byteLength);
+        const text2 = typeof description === "string" ? description : JSON.stringify(description);
+        const bytes = checkTextSize(text2, maxDescriptionBytes, "description") + (model instanceof WebAssembly.Module ? 0 : model.byteLength);
         if (modelBytes + bytes > maxModelBytes) throw new Error(`registered models exceed maxModelBytes (${maxModelBytes})`);
         loadingModels.add(key);
         modelBytes += bytes;
@@ -859,7 +867,7 @@ var sbmlsimCore = (() => {
         try {
           const module = model instanceof WebAssembly.Module ? model : await WebAssembly.compile(model);
           if (closed) throw new Error("the pool is closed");
-          models.set(key, { module, description: text, bytes });
+          models.set(key, { module, description: text2, bytes });
           registered = true;
         } finally {
           if (loadingModels.delete(key) && !registered) modelBytes -= bytes;
@@ -893,12 +901,12 @@ var sbmlsimCore = (() => {
         if (closed) throw new Error("the pool is closed");
         if (!models.has(key)) throw new Error(`the pool has no model ${key}`);
         if (plans.size >= 32) throw new Error("prepared request limit reached (32)");
-        const text = typeof request === "string" ? request : JSON.stringify(request);
-        const bytes = checkTextSize(text, maxRequestBytes, "request");
+        const text2 = typeof request === "string" ? request : JSON.stringify(request);
+        const bytes = checkTextSize(text2, maxRequestBytes, "request");
         const varyingText = JSON.stringify(varying);
         const varyingBytes = checkTextSize(varyingText, maxRequestBytes, "varying");
         if (modelBytes + bytes + varyingBytes > maxModelBytes) throw new Error(`prepared requests exceed maxModelBytes (${maxModelBytes})`);
-        const state = { owner: api, id: nextPlanId++, key, request: text, varying: JSON.parse(varyingText), bytes: bytes + varyingBytes, nValues: 0, closed: false };
+        const state = { owner: api, id: nextPlanId++, key, request: text2, varying: JSON.parse(varyingText), bytes: bytes + varyingBytes, nValues: 0, closed: false };
         const plan = new PreparedPoolSimulation(poolPlanStates, state);
         state.close = () => {
           if (state.closed) return;
@@ -951,16 +959,16 @@ var sbmlsimCore = (() => {
           if (queue.size >= maxQueuedJobs) throw new Error(`pool queue limit reached (${maxQueuedJobs})`);
           signal?.throwIfAborted();
           const prepared = request?.[preparedJob];
-          const text = prepared ? "" : typeof request === "string" ? request : JSON.stringify(request, (_key, value) => {
+          const text2 = prepared ? "" : typeof request === "string" ? request : JSON.stringify(request, (_key, value) => {
             if (typeof value === "function" || typeof value === "symbol") {
               throw new DOMException("request values could not be cloned", "DataCloneError");
             }
             return value;
           });
-          const bytes = prepared ? prepared.values?.byteLength ?? prepared.prepared.bytes : checkTextSize(text, maxRequestBytes, "request");
+          const bytes = prepared ? prepared.values?.byteLength ?? prepared.prepared.bytes : checkTextSize(text2, maxRequestBytes, "request");
           if (bytes > maxRequestBytes) throw new Error(`request exceeds its byte limit (${maxRequestBytes})`);
           if (queuedBytes + bytes > maxQueuedBytes) throw new Error(`pool queue exceeds maxQueuedBytes (${maxQueuedBytes})`);
-          const job = { ...prepared, bytes, id: nextId++, key, request: text, signal, resolve, reject, settled: false, deadlineMs: jobDeadline };
+          const job = { ...prepared, bytes, id: nextId++, key, request: text2, signal, resolve, reject, settled: false, deadlineMs: jobDeadline };
           job.onAbort = () => {
             dequeue(job);
             settle(job, signal.reason);
@@ -1002,7 +1010,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.45.2";
+  var CORE_VERSION = "0.46.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/1";
   var PANEL_CONTRACT = "panel/1";
@@ -1159,8 +1167,8 @@ var sbmlsimCore = (() => {
     h.forEach((word, i) => out.setUint32(4 * i, word));
     return digest;
   }
-  async function sha256Hex(text) {
-    const bytes = new TextEncoder().encode(text);
+  async function sha256Hex(text2) {
+    const bytes = new TextEncoder().encode(text2);
     const digest = globalThis.crypto?.subtle ? new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes)) : sha256Bytes(bytes);
     return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
@@ -1186,10 +1194,10 @@ var sbmlsimCore = (() => {
     else if (body !== null && typeof body !== "string") body = await new Response(body).text();
     return { url, method, signal, body };
   }
-  function readBody(text) {
+  function readBody(text2) {
     let body;
     try {
-      body = text === null || text === "" ? {} : JSON.parse(text);
+      body = text2 === null || text2 === "" ? {} : JSON.parse(text2);
     } catch {
       throw new HttpError(422, "The body of a simulation is no JSON.");
     }
@@ -1501,11 +1509,11 @@ var sbmlsimCore = (() => {
           const entry = bundleData.models?.[key];
           if (!entry) throw new Error(`the bundle has no model ${key}`);
           const dir = String(entry.compiled).replace(/\/+$/, "");
-          const [wasm, text] = await Promise.all([
+          const [wasm, text2] = await Promise.all([
             bytesOf2(new URL(`${dir}/model.wasm`, bundleUrl)),
             bytesOf2(new URL(`${dir}/model.json`, bundleUrl)).then((bytes) => new TextDecoder().decode(bytes))
           ]);
-          const description = JSON.parse(text);
+          const description = JSON.parse(text2);
           const settings = { ...entry.settings };
           const tolerances = entry.absolute_tolerances ?? {};
           if (Object.keys(tolerances).length > 0) {
@@ -1522,7 +1530,7 @@ var sbmlsimCore = (() => {
           }
           const poolKey = `${bundleUrl.href}#${key}`;
           if (!pool.hasModel(poolKey)) {
-            await pool.addModel(poolKey, wasm, text).catch((error) => {
+            await pool.addModel(poolKey, wasm, text2).catch((error) => {
               if (!pool.hasModel(poolKey)) throw error;
             });
           }
@@ -1550,9 +1558,9 @@ var sbmlsimCore = (() => {
       }
       return answer;
     };
-    const simulate = async (bundleData, pool, model, panel, text, signal) => {
+    const simulate = async (bundleData, pool, model, panel, text2, signal) => {
       const started = globalThis.performance?.now() ?? Date.now();
-      const { values, grid, variant, draws } = readBody(text);
+      const { values, grid, variant, draws } = readBody(text2);
       const answer = panelOf(bundleData, model, panel, variant);
       const declaration = answer.declaration;
       checkLimits(values, grid, { ...DEFAULT_LIMITS, ...declaration.limits });
@@ -1809,30 +1817,30 @@ var sbmlsimCore = (() => {
     if (!(source instanceof URL) && typeof source !== "string") {
       throw new TypeError("loadPlot takes a URL, a path, an ArrayBuffer, a Uint8Array or a WebAssembly.Module");
     }
-    const text = String(source);
+    const text2 = String(source);
     const nodeFs = "node:fs/promises";
     const nodeUrl = "node:url";
-    if (/^file:/i.test(text)) {
-      if (!isNode()) throw new Error(`plot.wasm: ${text} is a file URL, which only Node reads`);
+    if (/^file:/i.test(text2)) {
+      if (!isNode()) throw new Error(`plot.wasm: ${text2} is a file URL, which only Node reads`);
       const { fileURLToPath } = await import(nodeUrl);
-      return (await import(nodeFs)).readFile(fileURLToPath(text));
+      return (await import(nodeFs)).readFile(fileURLToPath(text2));
     }
-    if (typeof source === "string" && isNode() && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    if (typeof source === "string" && isNode() && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text2)) {
       return (await import(nodeFs)).readFile(source);
     }
-    if (typeof source === "string" && !isNode() && !/^[a-z][a-z0-9+.-]*:/i.test(text)) {
+    if (typeof source === "string" && !isNode() && !/^[a-z][a-z0-9+.-]*:/i.test(text2)) {
       const base = globalThis.location?.href;
-      source = base ? new URL(text, base) : text;
+      source = base ? new URL(text2, base) : text2;
     }
     let response;
     try {
       response = await fetch(source);
     } catch (error) {
-      throw new Error(`plot.wasm: ${text} is read as a URL (a browser has no paths): ${error.message}`, {
+      throw new Error(`plot.wasm: ${text2} is read as a URL (a browser has no paths): ${error.message}`, {
         cause: error
       });
     }
-    if (!response.ok) throw new Error(`plot.wasm: ${response.status} for ${text}`);
+    if (!response.ok) throw new Error(`plot.wasm: ${response.status} for ${text2}`);
     return response.arrayBuffer();
   }
   var encoder = new TextEncoder();
@@ -1876,9 +1884,9 @@ var sbmlsimCore = (() => {
     return { exports: instance.exports, diagnostics: () => written.trim().slice(0, MAX_DIAGNOSTICS) };
   }
   function textOf(spec) {
-    const text = typeof spec === "string" ? spec : JSON.stringify(spec);
-    if (typeof text !== "string") throw new TypeError("the spec is not JSON");
-    return text;
+    const text2 = typeof spec === "string" ? spec : JSON.stringify(spec);
+    if (typeof text2 !== "string") throw new TypeError("the spec is not JSON");
+    return text2;
   }
   var Plot = class {
     #exports;
@@ -1946,14 +1954,14 @@ var sbmlsimCore = (() => {
       const words = new DataView(exports.memory.buffer, out, 8);
       const pointer = words.getUint32(0, true);
       const length = words.getUint32(4, true);
-      let text;
+      let text2;
       try {
-        text = decoder.decode(new Uint8Array(exports.memory.buffer, pointer, length));
+        text2 = decoder.decode(new Uint8Array(exports.memory.buffer, pointer, length));
       } finally {
         this.#free([[pointer, length]]);
       }
-      if (status !== 1) throw new PlotError(text);
-      return text;
+      if (status !== 1) throw new PlotError(text2);
+      return text2;
     }
     /** Calls `invoke(pointer, length, out)` on the text of a spec and gives the text it answers. */
     #call(spec, invoke) {
@@ -2163,21 +2171,21 @@ var sbmlsimCore = (() => {
   var OFFSET = 12;
   var RADIUS = 8;
   function formatValue(value, unit) {
-    let text;
+    let text2;
     if (!Number.isFinite(value) || value === 0) {
-      text = String(value);
+      text2 = String(value);
     } else {
       const magnitude = Math.abs(value);
-      text = magnitude >= 1e-3 && magnitude < 1e5 ? String(Number(value.toPrecision(4))) : value.toExponential(3).replace(/\.?0+e/, "e");
+      text2 = magnitude >= 1e-3 && magnitude < 1e5 ? String(Number(value.toPrecision(4))) : value.toExponential(3).replace(/\.?0+e/, "e");
     }
-    return unit ? `${text} ${unit}` : text;
+    return unit ? `${text2} ${unit}` : text2;
   }
   function groupOf(element) {
     if (typeof element.legend === "string") return element.legend;
     return typeof element.label === "string" ? element.id : null;
   }
-  function oneLine(text) {
-    return String(text).replace(/\s*\n\s*/g, " ");
+  function oneLine(text2) {
+    return String(text2).replace(/\s*\n\s*/g, " ");
   }
   function injectStyle(document) {
     if (document.getElementById(STYLE_ID)) return;
@@ -2192,9 +2200,9 @@ var sbmlsimCore = (() => {
     }
     return container.querySelector?.("svg") ?? null;
   }
-  function parseSvg(document, text) {
+  function parseSvg(document, text2) {
     const holder = document.createElement("div");
-    holder.innerHTML = text;
+    holder.innerHTML = text2;
     const svg = holder.querySelector("svg");
     if (!svg) throw new Error("the renderer gave no SVG");
     return svg;
@@ -3065,13 +3073,13 @@ var sbmlsimCore = (() => {
         const settings = buffers.put(config);
         const words = buffers.allocate(4 * 4);
         const status = call(...input, ...settings, words);
-        const [text, wasm] = buffers.results(words, 2);
+        const [text2, wasm] = buffers.results(words, 2);
         if (status !== 1) {
           throw new CompileError(
-            new TextDecoder().decode(text) || "the compiler refused the document"
+            new TextDecoder().decode(text2) || "the compiler refused the document"
           );
         }
-        return { wasm, description: JSON.parse(new TextDecoder().decode(text)) };
+        return { wasm, description: JSON.parse(new TextDecoder().decode(text2)) };
       });
     }
     /**
@@ -3128,9 +3136,9 @@ var sbmlsimCore = (() => {
         const words = buffers.allocate(4 * 4);
         const status = export_ode(...input, ...options, words);
         const [answer] = buffers.results(words, 2);
-        const text = new TextDecoder().decode(answer);
-        if (status !== 1) throw new CompileError(text || "The source export failed");
-        return JSON.parse(text);
+        const text2 = new TextDecoder().decode(answer);
+        if (status !== 1) throw new CompileError(text2 || "The source export failed");
+        return JSON.parse(text2);
       });
     }
   };
@@ -3231,9 +3239,9 @@ var sbmlsimCore = (() => {
     /** A call of a JSON answer: the parsed answer, or the message as a `PetabError`. */
     json(name, head, inputs) {
       const { status, answers } = this.call(name, head, inputs, 2);
-      const text = new TextDecoder().decode(answers[0]);
-      if (status !== 1) throw new PetabError(text || `${name} failed`);
-      return JSON.parse(text);
+      const text2 = new TextDecoder().decode(answers[0]);
+      if (status !== 1) throw new PetabError(text2 || `${name} failed`);
+      return JSON.parse(text2);
     }
   };
   async function windowed(items, window, work) {
@@ -3292,8 +3300,8 @@ var sbmlsimCore = (() => {
     requests(x) {
       this.checkOpen();
       const point = this.point(x);
-      const text = point === null ? "" : JSON.stringify(point);
-      return this.api.json("petab_requests", [this.handle], [new TextEncoder().encode(text)]);
+      const text2 = point === null ? "" : JSON.stringify(point);
+      return this.api.json("petab_requests", [this.handle], [new TextEncoder().encode(text2)]);
     }
     /**
      * Simulates every simulation of the problem at a point (the nominal values without one):
@@ -3627,9 +3635,9 @@ var sbmlsimCore = (() => {
     try {
       for (let k = 0; k < summary.models.length; k += 1) {
         const { status, answers } = api.call("petab_model", [summary.handle, k], [], 4);
-        const text = new TextDecoder().decode(answers[0]);
-        if (status !== 1) throw new PetabError(text || `the model ${summary.models[k]} does not compile`);
-        compiled.push({ wasm: answers[1], description: JSON.parse(text) });
+        const text2 = new TextDecoder().decode(answers[0]);
+        if (status !== 1) throw new PetabError(text2 || `the model ${summary.models[k]} does not compile`);
+        compiled.push({ wasm: answers[1], description: JSON.parse(text2) });
       }
       const engine = runtime !== void 0 ? new RuntimeEngine(runtime, compiled) : new PoolEngine(pool, compiled);
       try {
@@ -3645,20 +3653,7 @@ var sbmlsimCore = (() => {
     }
   }
 
-  // stats.mjs
-  var STATS_EXPORTS = ["allocate", "deallocate", "memory", "stats_call"];
-  var StatsError = class extends Error {
-    /**
-     * @param {string} kind the class of the exception of python: `ValueError`, `OverflowError`,
-     *   `ZeroDivisionError` or `IndexError`
-     * @param {string} message the message of python
-     */
-    constructor(kind, message) {
-      super(message);
-      this.name = "StatsError";
-      this.kind = kind;
-    }
-  };
+  // calls.mjs
   var LITTLE_ENDIAN3 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
   var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
   var U64_MAX = 2n ** 64n - 1n;
@@ -3669,8 +3664,15 @@ var sbmlsimCore = (() => {
     return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
   }
   var Request = class {
-    constructor(name) {
+    /**
+     * @param {string} name the function, for a message
+     * @param {object} [options]
+     * @param {boolean} [options.bigints] whether an array may hold `BigInt`s, converted to doubles
+     *   (the statistics refuse them, as they did before 0.46.0)
+     */
+    constructor(name, { bigints = true } = {}) {
       this.name = name;
+      this.bigints = bigints;
       this.chunks = [];
       this.length = 0;
     }
@@ -3678,9 +3680,10 @@ var sbmlsimCore = (() => {
     doubles(value, what) {
       const shape = [];
       const flat = [];
+      const ragged = () => new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
       const walk = (item, depth) => {
         if (typeof item === "number" || typeof item === "boolean") {
-          if (depth !== shape.length) throw this.ragged(what);
+          if (depth !== shape.length) throw ragged();
           flat.push(Number(item));
           return;
         }
@@ -3689,24 +3692,32 @@ var sbmlsimCore = (() => {
           throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
         }
         if (depth === shape.length) {
-          if (flat.length > 0) throw this.ragged(what);
+          if (flat.length > 0) throw ragged();
           shape.push(item.length);
         } else if (depth > shape.length || shape[depth] !== item.length) {
-          throw this.ragged(what);
+          throw ragged();
         }
         if (isView && typeof item[0] !== "bigint") {
-          if (depth !== shape.length - 1) throw this.ragged(what);
+          if (depth !== shape.length - 1) throw ragged();
           for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
           return;
         }
-        for (const element of item) walk(element, depth + 1);
+        for (const element of item) {
+          walk(this.bigints && typeof element === "bigint" ? Number(element) : element, depth + 1);
+        }
       };
       walk(value, 0);
       return this.push(Float64Array.from(flat), shape);
     }
-    /** The error of nested arrays which are not of one shape. */
-    ragged(what) {
-      return new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
+    /** A vector of numbers alone, as `{at, shape}`; `what` is the whole subject of a message. */
+    vector(values, what) {
+      const isView = ArrayBuffer.isView(values) && !(values instanceof DataView);
+      if (!isView && !Array.isArray(values)) throw new TypeError(`${what} is an array of numbers`);
+      const flat = Float64Array.from(values, (x) => {
+        if (typeof x !== "number") throw new TypeError(`${what} is an array of numbers`);
+        return x;
+      });
+      return this.push(flat, [flat.length]);
     }
     /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
     number(value, what) {
@@ -3752,11 +3763,9 @@ var sbmlsimCore = (() => {
       return new Uint8Array(values.buffer);
     }
   };
-  var KINDS = {
+  var KINDS = Object.freeze({
     /** numbers of any shape */
     array: (request, value, what) => request.doubles(value, what),
-    /** booleans of any shape, `np.asarray(values, dtype=bool)`: a number is true unless 0 */
-    booleans: (request, value, what) => request.doubles(value, what),
     number: (request, value, what) => request.number(value, what),
     integer: (request, value, what) => request.integer(value, what),
     seed: (request, value, what) => request.integer(value, what, U64_MAX),
@@ -3764,6 +3773,152 @@ var sbmlsimCore = (() => {
       if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
       return value;
     },
+    text: (request, value, what) => {
+      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
+      return value;
+    },
+    /** texts, each as `String` writes it (`str` of python) */
+    strings: (request, value, what) => {
+      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
+        throw new TypeError(`${request.name}(): ${what} is an array of strings`);
+      }
+      return Array.from(value, String);
+    }
+  });
+  function toJson(value) {
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "number") {
+      if (Number.isNaN(value)) return "nan";
+      if (value === Infinity) return "inf";
+      if (value === -Infinity) return "-inf";
+      return value;
+    }
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, toJson);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toJson(item)]));
+    }
+    return value === void 0 ? null : value;
+  }
+  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });
+  function double(value) {
+    return typeof value === "string" && Object.hasOwn(NON_FINITE, value) ? NON_FINITE[value] : value;
+  }
+  function drawSeed() {
+    const [high, low] = globalThis.crypto.getRandomValues(new Uint32Array(2));
+    return (high & 2097151) * 2 ** 32 + low;
+  }
+  function toDoubles(bytes) {
+    if (LITTLE_ENDIAN3) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
+  }
+  function isDoubles(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
+  }
+  function shaped(values, at, shape) {
+    if (shape.length === 0) return values[at];
+    if (shape.length === 1) return values.slice(at, at + shape[0]);
+    const [rows, ...rest] = shape;
+    const size = rest.reduce((product2, n) => product2 * n, 1);
+    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
+  }
+  function decode(value, values, key, item, name = "") {
+    if (Array.isArray(value)) return value.map((element) => decode(element, values, key, item));
+    if (isDoubles(value)) return shaped(values, value.at, value.shape);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([k, element]) => [key(k), decode(element, values, key, item, k)])
+      );
+    }
+    return item(name, value);
+  }
+  function createCall({ compiler, call, feature, ErrorClass, key = camel, item = (_, value) => value }) {
+    const exports = compiler?.exports;
+    const missing = ["allocate", "deallocate", "memory", call].filter((name) => exports?.[name] === void 0);
+    if (missing.length > 0) {
+      throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature ${feature}`);
+    }
+    return (request, json2) => {
+      const text2 = new TextEncoder().encode(JSON.stringify(json2));
+      const bytes = request.bytes();
+      const { status, answer, doubles } = withBuffers(exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(text2);
+        const values = buffers.put(bytes);
+        const out = buffers.allocate(16);
+        const status2 = exports[call](...input, ...values, out);
+        const [answer2, doubles2] = buffers.results(out, 2);
+        return { status: status2, answer: answer2, doubles: doubles2 };
+      });
+      const parsed = JSON.parse(new TextDecoder().decode(answer));
+      if (status !== 1) {
+        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
+        throw new ErrorClass(parsed.kind, parsed.message);
+      }
+      return decode(parsed, toDoubles(doubles), key, item);
+    };
+  }
+  function isOptions(value) {
+    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  function createCalls({ compiler, call, feature, ErrorClass, functions, kinds = {}, bigints = true }) {
+    const run = createCall({ compiler, call, feature, ErrorClass });
+    const all = { ...KINDS, ...kinds };
+    const module = {};
+    for (const [name, [positional, options = {}]] of Object.entries(functions)) {
+      const parameters = positional.map((parameter) => parameter.split(":"));
+      const jsName = camel(name);
+      const fn = (...args) => {
+        const request = new Request(jsName, { bigints });
+        let given = {};
+        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
+          given = args.pop() ?? {};
+        }
+        if (args.length !== parameters.length) {
+          throw new TypeError(
+            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
+          );
+        }
+        const json2 = { function: name };
+        parameters.forEach(([parameter, kind], k) => {
+          json2[parameter] = all[kind](request, args[k], parameter);
+        });
+        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
+        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
+        for (const [option, spec] of Object.entries(options)) {
+          const required = spec.endsWith("!");
+          const kind = required ? spec.slice(0, -1) : spec;
+          const value = given[option];
+          if (value === void 0 || value === null) {
+            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
+            continue;
+          }
+          json2[snake(option)] = all[kind](request, value, option);
+        }
+        return run(request, json2);
+      };
+      Object.defineProperty(fn, "name", { value: jsName });
+      module[jsName] = fn;
+    }
+    const constants = run(new Request("constants"), { function: "constants" });
+    return Object.assign(module, constants);
+  }
+
+  // stats.mjs
+  var StatsError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python: `ValueError`, `OverflowError`,
+     *   `ZeroDivisionError` or `IndexError`
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "StatsError";
+      this.kind = kind;
+    }
+  };
+  var STATS_KINDS = {
+    /** booleans of any shape, `np.asarray(values, dtype=bool)`: a number is true unless 0 */
+    booleans: (request, value, what) => request.doubles(value, what),
     /** a name (a scale, a design, a side): python refuses another value with its message */
     name: (request, value) => value,
     /** the names of the scales of the parameters */
@@ -3772,10 +3927,6 @@ var sbmlsimCore = (() => {
     strings: (request, value, what) => Array.from(iterable(request, value, what), String),
     /** the pids of a precision, which its error names */
     pids: (request, value, what) => Array.from(iterable(request, value, what)),
-    text: (request, value, what) => {
-      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
-      return value;
-    },
     /** a marginal of a covariance, `[family, mean, sd]` */
     marginal: (request, value, what) => {
       const items = Array.from(iterable(request, value, what));
@@ -3863,107 +4014,412 @@ var sbmlsimCore = (() => {
     erf: [["x:array"]],
     gamma: [["x:array"]]
   };
-  function isOptions(value) {
-    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-  }
-  var Interface2 = class {
-    constructor(compiler) {
-      const exports = compiler?.exports;
-      const missing = STATS_EXPORTS.filter((name) => exports?.[name] === void 0);
-      if (missing.length > 0) {
-        throw new Error(
-          `compiler.wasm does not export ${missing.join(", ")}: it is built without the feature stats`
-        );
-      }
-      this.exports = exports;
-    }
-    /** Runs `stats_call` of a request: the decoded answer, or the error thrown. */
-    call(request, json2) {
-      const text = new TextEncoder().encode(JSON.stringify(json2));
-      const bytes = request.bytes();
-      const { status, answer, doubles } = withBuffers(this.exports, "compiler.wasm", (buffers) => {
-        const input = buffers.put(text);
-        const values = buffers.put(bytes);
-        const out = buffers.allocate(16);
-        const status2 = this.exports.stats_call(...input, ...values, out);
-        const [answer2, doubles2] = buffers.results(out, 2);
-        return { status: status2, answer: answer2, doubles: doubles2 };
-      });
-      const parsed = JSON.parse(new TextDecoder().decode(answer));
-      if (status !== 1) {
-        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
-        throw new StatsError(parsed.kind, parsed.message);
-      }
-      return decode(parsed, toDoubles(doubles));
-    }
-    /** The function of python `name` as a function of JavaScript. */
-    function(name, [positional, options = {}]) {
-      const parameters = positional.map((parameter) => parameter.split(":"));
-      const jsName = camel(name);
-      const fn = (...args) => {
-        const request = new Request(jsName);
-        let given = {};
-        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
-          given = args.pop() ?? {};
-        }
-        if (args.length !== parameters.length) {
-          throw new TypeError(
-            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
-          );
-        }
-        const json2 = { function: name };
-        parameters.forEach(([parameter, kind], k) => {
-          json2[parameter] = KINDS[kind](request, args[k], parameter);
-        });
-        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
-        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
-        for (const [option, spec] of Object.entries(options)) {
-          const required = spec.endsWith("!");
-          const kind = required ? spec.slice(0, -1) : spec;
-          const value = given[option];
-          if (value === void 0 || value === null) {
-            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
-            continue;
-          }
-          json2[snake(option)] = KINDS[kind](request, value, option);
-        }
-        return this.call(request, json2);
-      };
-      Object.defineProperty(fn, "name", { value: jsName });
-      return fn;
-    }
-  };
-  function toDoubles(bytes) {
-    if (LITTLE_ENDIAN3) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
-  }
-  function isDoubles(value) {
-    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
-  }
-  function shaped(values, at, shape) {
-    if (shape.length === 0) return values[at];
-    if (shape.length === 1) return values.slice(at, at + shape[0]);
-    const [rows, ...rest] = shape;
-    const size = rest.reduce((product2, n) => product2 * n, 1);
-    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
-  }
-  function decode(value, values) {
-    if (Array.isArray(value)) return value.map((item) => decode(item, values));
-    if (isDoubles(value)) return shaped(values, value.at, value.shape);
-    if (value !== null && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [camel(key), decode(item, values)]));
-    }
-    return value;
-  }
   function createStats({ compiler } = {}) {
     if (!compiler) throw new TypeError("createStats needs the compiler of createCompiler");
-    const api = new Interface2(compiler);
-    const stats = {};
-    for (const [name, spec] of Object.entries(FUNCTIONS)) stats[camel(name)] = api.function(name, spec);
-    const constants = api.call(new Request("constants"), { function: "constants" });
-    Object.assign(stats, constants, { MIXTURE: Object.freeze(constants.MIXTURE) });
+    const stats = createCalls({
+      compiler,
+      call: "stats_call",
+      feature: "stats",
+      ErrorClass: StatsError,
+      functions: FUNCTIONS,
+      kinds: STATS_KINDS,
+      bigints: false
+    });
+    stats.MIXTURE = Object.freeze(stats.MIXTURE);
     return Object.freeze(stats);
+  }
+
+  // sampling.mjs
+  var SamplingError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python: `ValueError` or `OverflowError`
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "SamplingError";
+      this.kind = kind;
+    }
+  };
+  function domainOf(request, value, what = "the domain") {
+    if (value === null || typeof value !== "object") {
+      throw new TypeError(`${request.name}(): ${what} is an object {lower, upper, values}`);
+    }
+    return {
+      lower: request.number(value.lower, `the lower bound of ${what}`),
+      upper: request.number(value.upper, `the upper bound of ${what}`),
+      values: value.values ?? null
+    };
+  }
+  function numberOf(value) {
+    if (Array.isArray(value)) return value.map(numberOf);
+    if (value !== null && typeof value === "object") {
+      return Object.hasOwn(value, "value") ? { ...value, value: double(value.value) } : value;
+    }
+    return double(value);
+  }
+  function distributionOf(json2) {
+    if (json2 === null || typeof json2 !== "object" || Array.isArray(json2)) return json2;
+    return Object.fromEntries(
+      Object.entries(json2).map(([key, item]) => {
+        if (key === "type") return [key, item];
+        if (key === "distribution") return [key, distributionOf(item)];
+        return [key, numberOf(item)];
+      })
+    );
+  }
+  function mapValues(value, fn) {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fn(item)]));
+  }
+  var DOUBLE_OPTIONS = {
+    delta: numberOf,
+    alpha: numberOf,
+    costs: numberOf,
+    clamped: (clamped) => mapValues(clamped, numberOf)
+  };
+  function recordOf(json2) {
+    if (json2 === null || typeof json2 !== "object" || Array.isArray(json2)) return json2;
+    const record = { ...json2 };
+    if (Object.hasOwn(record, "distributions")) record.distributions = mapValues(record.distributions, distributionOf);
+    if (Object.hasOwn(record, "references")) record.references = mapValues(record.references, numberOf);
+    const options = record.options;
+    if (options !== null && typeof options === "object" && !Array.isArray(options)) {
+      record.options = Object.fromEntries(
+        Object.entries(options).map(([key, item]) => [key, Object.hasOwn(DOUBLE_OPTIONS, key) ? DOUBLE_OPTIONS[key](item) : item])
+      );
+      const seed = record.options.seed;
+      if (typeof seed === "string" && /^[0-9]+$/.test(seed)) record.options.seed = BigInt(seed);
+    }
+    return record;
+  }
+  var SEEDLESS = /* @__PURE__ */ new Set(["local", "fit_repeats"]);
+  function text(name, value, what) {
+    if (typeof value !== "string") throw new TypeError(`${name}(): ${what} is a string`);
+    return value;
+  }
+  function hostUnits(name, options) {
+    const units = options?.units;
+    if (units === void 0 || units === null) return {};
+    if (typeof units !== "object" || Array.isArray(units) || units instanceof Map) {
+      throw new TypeError(`${name}(): the units are an object of names to expressions`);
+    }
+    for (const [unit, expression] of Object.entries(units)) {
+      if (typeof expression !== "string") {
+        throw new TypeError(`${name}(): the expression of the unit '${unit}' is a string`);
+      }
+    }
+    return { units };
+  }
+  function createSampling({ compiler } = {}) {
+    if (!compiler) throw new TypeError("createSampling needs the compiler of createCompiler");
+    const call = createCall({
+      compiler,
+      call: "sampling_call",
+      feature: "sampling",
+      ErrorClass: SamplingError,
+      key: (key) => key
+    });
+    const run = (name, build) => {
+      const request = new Request(name);
+      return call(request, { function: name, ...build(request) });
+    };
+    const reference = (value) => value === void 0 || value === null ? null : toJson(value);
+    const sampling = {
+      ppf: (distribution, u, ref, options) => run("ppf", (r) => ({
+        distribution: toJson(distribution),
+        u: r.doubles(u, "u"),
+        reference: reference(ref),
+        ...hostUnits("ppf", options)
+      })),
+      cdf: (distribution, x, ref, options) => run("cdf", (r) => ({
+        distribution: toJson(distribution),
+        x: r.doubles(x, "x"),
+        reference: reference(ref),
+        ...hostUnits("cdf", options)
+      })),
+      unit: (distribution, ref, options) => run("unit", () => ({ distribution: toJson(distribution), reference: reference(ref), ...hostUnits("unit", options) })),
+      isRelative: (distribution, options) => run("is_relative", () => ({ distribution: toJson(distribution), ...hostUnits("isRelative", options) })),
+      normalize: (distribution, options) => distributionOf(run("normalize", () => ({ distribution: toJson(distribution), ...hostUnits("normalize", options) }))),
+      distributionText: (distribution, options) => run("distribution_text", () => ({ distribution: toJson(distribution), ...hostUnits("distributionText", options) })),
+      parseDistrib: (formula) => run("parse_distrib", () => ({ formula: text("parseDistrib", formula, "formula") })),
+      support: (formula) => run("support", () => ({ formula: text("support", formula, "formula") })),
+      distributionFromFormula: (formula) => distributionOf(
+        run("distribution_from_formula", () => ({
+          formula: text("distributionFromFormula", formula, "formula")
+        }))
+      ),
+      domain: (lower, upper, values = "continuous") => run("domain", (r) => ({
+        lower: r.number(lower, "lower"),
+        upper: r.number(upper, "upper"),
+        values: text("domain", values, "values")
+      })),
+      domains: (sbml) => Object.fromEntries(run("domains", () => ({ sbml: text("domains", sbml, "the SBML") }))),
+      clip: (domain, lower, upper, { warn = (message) => console.warn(message) } = {}) => {
+        const answer = run("clip", (r) => ({
+          domain: domainOf(r, domain),
+          lower: r.number(lower, "lower"),
+          upper: upper === void 0 || upper === null ? null : r.number(upper, "upper")
+        }));
+        if (typeof answer === "number") return answer;
+        if (answer.warning !== null && typeof warn === "function") warn(answer.warning);
+        return answer.interval;
+      },
+      contains: (domain, value) => run("contains", (r) => ({ domain: domainOf(r, domain), value: r.number(value, "value") })),
+      domainText: (domain) => run("domain_text", (r) => ({ domain: domainOf(r, domain) })),
+      design: (request) => {
+        if (request === null || typeof request !== "object") throw new TypeError("design(): the request is an object");
+        const drawn = { ...request };
+        if ((drawn.seed === void 0 || drawn.seed === null) && !SEEDLESS.has(drawn.method)) drawn.seed = drawSeed();
+        const answer = run("design", () => ({ request: toJson(drawn) }));
+        return {
+          values: Object.fromEntries(answer.values),
+          labels: answer.labels,
+          coordinates: Object.fromEntries(answer.coordinates),
+          record: recordOf(answer.record),
+          warnings: answer.warnings
+        };
+      },
+      unitCube: (record, d) => {
+        if (!Number.isInteger(d) || d < 0) throw new TypeError("unitCube(): d is a number of targets");
+        return run("unit_cube", () => ({ record: toJson(record), d }));
+      },
+      localIndex: (record, labels, values, { dim = "local" } = {}) => {
+        if (!Array.isArray(labels)) throw new TypeError("localIndex(): the labels are an array of strings");
+        return run("local_index", (r) => ({
+          record: toJson(record),
+          labels: labels.map(String),
+          values: r.doubles(values, "values"),
+          dim: text("localIndex", dim, "dim")
+        }));
+      },
+      profileDensity: (profile) => run("profile_density", () => ({ profile: toJson(profile) })),
+      drawProfile: (x, density, u) => run("draw_profile", (r) => ({ x: r.doubles(x, "x"), density: r.doubles(density, "density"), u: r.doubles(u, "u") }))
+    };
+    for (const [name, fn] of Object.entries(sampling)) Object.defineProperty(fn, "name", { value: name });
+    const constants = run("constants", () => ({}));
+    Object.assign(sampling, constants, {
+      TYPES: Object.freeze(constants.TYPES),
+      ARGUMENTS: Object.freeze(Object.fromEntries(Object.entries(constants.ARGUMENTS).map(([k, v]) => [k, Object.freeze(v)]))),
+      VALUE_SET_URL: Object.freeze(constants.VALUE_SET_URL),
+      METHODS: Object.freeze(constants.METHODS),
+      CUBE_METHODS: Object.freeze(constants.CUBE_METHODS)
+    });
+    return Object.freeze(sampling);
+  }
+
+  // sensitivity.mjs
+  var SensitivityError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python, `ValueError`
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "SensitivityError";
+      this.kind = kind;
+    }
+  };
+  var BOOTSTRAP = { confLevel: "number", numResamples: "integer", seed: "seed", resamples: "array" };
+  var FUNCTIONS2 = {
+    sobol_sequence: [["d:integer", "n:integer"], { seed: "seed", skip: "integer" }],
+    saltelli: [["d:integer", "n:integer"], { seed: "seed", secondOrder: "boolean", skip: "integer" }],
+    fast_sample: [["d:integer", "n:integer"], { m: "integer", seed: "seed", phases: "array" }],
+    morris_sample: [["d:integer", "trajectories:integer"], { levels: "integer", seed: "seed!" }],
+    sobol_indices: [["y:array", "d:integer"], { secondOrder: "boolean", ...BOOTSTRAP }],
+    fast_indices: [["y:array", "d:integer"], { m: "integer", ...BOOTSTRAP }],
+    morris_effects: [["cube:array", "y:array"], { levels: "integer", ...BOOTSTRAP }],
+    classify: [["values:array"], { kind: "text" }],
+    classification_symbols: [["values:array"], { kind: "text" }]
+  };
+  function createSensitivity({ compiler } = {}) {
+    if (!compiler) throw new TypeError("createSensitivity needs the compiler of createCompiler");
+    const sensitivity = createCalls({
+      compiler,
+      call: "sensitivity_call",
+      feature: "sensitivity",
+      ErrorClass: SensitivityError,
+      functions: FUNCTIONS2
+    });
+    const classes = Object.fromEntries(
+      Object.entries(sensitivity.CLASSES).map(([name, list]) => [name, Object.freeze(list.map(Object.freeze))])
+    );
+    sensitivity.CLASSES = Object.freeze(classes);
+    return Object.freeze(sensitivity);
+  }
+
+  // chaos.mjs
+  var ChaosError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python, `ValueError`
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "ChaosError";
+      this.kind = kind;
+    }
+  };
+  var FUNCTIONS3 = {
+    expansion: [["d:integer", "degree:integer"], { q: "number", maxInteraction: "integer" }],
+    supported: [["n:integer", "terms:integer"]],
+    design_matrix: [["u:array", "multi_indices:array"]],
+    predict: [["u:array", "multi_indices:array", "coefficients:array"]],
+    fit: [
+      ["u:array", "y:array"],
+      { degree: "integer", q: "number", maxInteraction: "integer", parameters: "strings" }
+    ]
+  };
+  function createChaos({ compiler } = {}) {
+    if (!compiler) throw new TypeError("createChaos needs the compiler of createCompiler");
+    return Object.freeze(
+      createCalls({ compiler, call: "chaos_call", feature: "chaos", ErrorClass: ChaosError, functions: FUNCTIONS3 })
+    );
+  }
+
+  // uncertainty.mjs
+  var UncertaintyError = class extends Error {
+    /**
+     * @param {string} kind the class of the exception of python, `ValueError` mostly
+     * @param {string} message the message of python
+     */
+    constructor(kind, message) {
+      super(message);
+      this.name = "UncertaintyError";
+      this.kind = kind;
+    }
+  };
+  function createUncertainty({ compiler } = {}) {
+    if (!compiler) throw new TypeError("createUncertainty needs the compiler of createCompiler");
+    const run = createCall({
+      compiler,
+      call: "sampling_call",
+      feature: "sampling",
+      ErrorClass: UncertaintyError,
+      key: (key) => key,
+      // a seed past the integers a double holds is the string of its digits
+      item: (key, value) => key === "seed" && typeof value === "string" && /^[0-9]+$/.test(value) ? BigInt(value) : value
+    });
+    const call = (json2, request = new Request(json2.function)) => run(request, json2);
+    const closing = new FinalizationRegistry((handle) => {
+      try {
+        call({ function: "propagation_close", handle });
+      } catch {
+      }
+    });
+    class Propagation {
+      #handle;
+      constructor(request) {
+        if (request === null || typeof request !== "object" || Array.isArray(request)) {
+          throw new TypeError("Propagation(): the request is an object");
+        }
+        const drawn = { ...request };
+        if (drawn.seed === void 0 || drawn.seed === null) drawn.seed = drawSeed();
+        this.#handle = call({ function: "propagation_open", request: toJson(drawn) }).handle;
+        closing.register(this, this.#handle, this);
+      }
+      /** A call of the open propagation. */
+      #call(name, fields = {}, doubles = new Request(`propagation_${name}`)) {
+        if (this.#handle === null) throw new Error("The propagation is closed.");
+        return call({ function: `propagation_${name}`, handle: this.#handle, ...fields }, doubles);
+      }
+      /** The next ask: the draws of a block of a scenario, the pending blocks or done. */
+      ask() {
+        const answer = this.#call("ask");
+        return answer.kind === "draws" ? { ...answer, values: Object.fromEntries(answer.values) } : answer;
+      }
+      /** Tells the outputs of the draws `start..stop` in every scenario; only they cross. */
+      tell(start, stop, outputs) {
+        if (!Number.isInteger(start) || !Number.isInteger(stop) || start < 0 || stop < 0) {
+          throw new TypeError("tell(): start and stop are draws, integers which are not negative");
+        }
+        if (outputs === null || typeof outputs !== "object") {
+          throw new TypeError("tell(): the outputs are an object of the scenarios");
+        }
+        const doubles = new Request("tell");
+        const encoded = Object.fromEntries(
+          Object.entries(outputs).map(([scenario, byOutput]) => {
+            if (byOutput === null || typeof byOutput !== "object") {
+              throw new TypeError(`tell(): the outputs of the scenario '${scenario}' are an object of the outputs`);
+            }
+            return [
+              scenario,
+              Object.fromEntries(
+                Object.entries(byOutput).map(([output, values]) => [
+                  output,
+                  doubles.vector(values, `tell(): the values of the output '${output}' of the scenario '${scenario}'`)
+                ])
+              )
+            ];
+          })
+        );
+        this.#call("tell", { start, stop, outputs: encoded }, doubles);
+      }
+      /** The summaries of the outputs with their Monte Carlo errors, a row each. */
+      summary({ outputs, quantiles, level } = {}) {
+        const doubles = new Request("summary");
+        const fields = {};
+        if (outputs !== void 0 && outputs !== null) fields.names = Array.from(outputs, String);
+        if (quantiles !== void 0 && quantiles !== null) fields.quantiles = doubles.vector(quantiles, "summary(): the quantiles");
+        if (level !== void 0 && level !== null) fields.level = doubles.vector([level], "summary(): the level");
+        return this.#call("summary", fields, doubles);
+      }
+      /** The report of the hypotheses, a row each. */
+      report() {
+        return this.#call("report");
+      }
+      /** The record of the propagation. */
+      record() {
+        return this.#call("state").record;
+      }
+      /** The rounds of the adaptive number of draws. */
+      rounds() {
+        return this.#call("state").rounds;
+      }
+      /** The warnings, which python logs. */
+      get warnings() {
+        return this.#call("state").warnings;
+      }
+      /** The number of draws. */
+      get n() {
+        return this.#call("state").n;
+      }
+      /** The outputs told, in the order of the first tell. */
+      get outputs() {
+        return this.#call("state").outputs;
+      }
+      /** Drops the propagation from the module; a later call throws. */
+      close() {
+        if (this.#handle === null) return;
+        closing.unregister(this);
+        call({ function: "propagation_close", handle: this.#handle });
+        this.#handle = null;
+      }
+    }
+    const uncertainMoments = (distribution, unit = null, options = {}) => {
+      const { warn = (message) => console.warn(message) } = options;
+      if (distribution === null || typeof distribution !== "object") {
+        throw new TypeError("uncertainMoments(): the distribution is an object of its to_dict");
+      }
+      if (unit !== null && typeof unit !== "string") throw new TypeError("uncertainMoments(): the unit is a string");
+      const { moments, warnings } = call({
+        function: "uncertain_moments",
+        distribution: toJson(distribution),
+        unit,
+        ...hostUnits("uncertainMoments", options)
+      });
+      if (typeof warn === "function") for (const warning of warnings) warn(warning);
+      return moments;
+    };
+    Object.defineProperty(uncertainMoments, "name", { value: "uncertainMoments" });
+    const constants = call({ function: "uncertainty_constants" });
+    return Object.freeze({
+      Propagation,
+      uncertainMoments,
+      ...constants,
+      DESIGNS: Object.freeze(constants.DESIGNS),
+      QUANTILES: Object.freeze(Array.from(constants.QUANTILES))
+    });
   }
 
   // inline.mjs
@@ -3984,11 +4440,11 @@ var sbmlsimCore = (() => {
   function createInlineEndpoint({ bundle, files = {}, engine, mathlib, workers, createWorker = blobWorkers() }) {
     if (bundle === null || typeof bundle !== "object") throw new Error("createInlineEndpoint needs the bundle as an object");
     if (!engine || !mathlib) throw new Error("createInlineEndpoint needs the engine and the math library");
-    const text = JSON.stringify(bundle);
+    const text2 = JSON.stringify(bundle);
     const base = new URL(BUNDLE_URL);
     const load = async (url) => {
       const target = new URL(String(url), base);
-      if (target.href === base.href) return respond(text);
+      if (target.href === base.href) return respond(text2);
       const prefix = new URL("./", base).href;
       if (!target.href.startsWith(prefix)) return respond(`${target.href} is no file of the bundle`, 404);
       const file = files[decodeURIComponent(target.href.slice(prefix.length))];

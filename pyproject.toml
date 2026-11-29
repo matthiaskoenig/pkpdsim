@@ -123,8 +123,11 @@ dependencies = [
     # statistics of a fit and of an uncertainty analysis in sbmlsim-core 0.44.0 and
     # 0.56.0 plans the scans of the engine core and compiles the plans of every
     # engine in sbmlsim-core 0.45.0, so every engine refuses a model the compiler
-    # of sbmlsim-core refuses; 0.56.1 reads the units of the host of a quantity
-    "sbmlsim>=0.56.1",
+    # of sbmlsim-core refuses; 0.56.1 reads the units of the host of a quantity;
+    # 0.57.0 samples, analyses the sensitivity and propagates the uncertainty in
+    # sbmlsim-core 0.46.0 (other draws of a seed for random, lhs, population and the
+    # designs of a fit)
+    "sbmlsim>=0.57.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -141,8 +144,9 @@ dependencies = [
     # (`sbmlsim_core.units`), the planner of a scan (`sbmlsim_core.scan`) and the units
     # of the entities of `model/2`; 0.45.1 converts the units of a non-compartmental
     # analysis and the pound, 0.45.2 a unit with an offset as pint does (37 degC
-    # is 310.15 kelvin)
-    "sbmlsim-core>=0.45.2",
+    # is 310.15 kelvin); 0.46.0 holds the sampling, the sensitivity analysis, the
+    # chaos fit and the propagation of uncertainty of sbmlsim
+    "sbmlsim-core>=0.46.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize
