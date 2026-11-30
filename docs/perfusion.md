@@ -28,7 +28,7 @@ definition = PerfusionDefinition(
     organ=LiverOrgan.default(zones=4),
     circuit=Circuit.default(),
     perfusate=Perfusate.default(),
-    temperature=Value(37.0, PU.degC, "ModelChoice", "a normothermic perfusion"),
+    temperature=Value(37.0, PU.delta_degC, "ModelChoice", "a normothermic perfusion"),
     core=CoreParameters.default(),
 )
 assert definition.validate() == []
@@ -156,7 +156,7 @@ The reperfusion injury of the machine perfusion model of pkdb_models (`pkdb_mode
 
 ## The temperature
 
-The temperature `T` (degC) is a constant of the model; the rates of the cells scale with the Arrhenius factor `f_T`, 1 at the reference temperature `T_ref` (37 degC), and the solubility of oxygen rises in the cold, both initial assignments of `T`, so a pO2 holds more free oxygen in a hypothermic perfusion. SBML has no degree Celsius: `T` is in `degC`, a unit of the size of a kelvin, and the formulas write out the absolute temperature. The temperature takes effect as a change before the initialization (`perfusion_changes` below); a change of `T` during a timecourse does not evaluate the initial assignments again.
+The temperature `T` (degC) is a constant of the model; the rates of the cells scale with the Arrhenius factor `f_T`, 1 at the reference temperature `T_ref` (37 degC), and the solubility of oxygen rises in the cold, both initial assignments of `T`, so a pO2 holds more free oxygen in a hypothermic perfusion. SBML has no degree Celsius: `T` is in `delta_degC`, a unit of the size of a kelvin without an offset (pint's `delta_degC`), whose number is the temperature in degree Celsius, and the formulas write out the absolute temperature. The id is not `degC`, which pint and sbmlsim read as the temperature with the offset of 273.15 kelvin. The temperature takes effect as a change before the initialization (`perfusion_changes` below); a change of `T` during a timecourse does not evaluate the initial assignments again.
 
 ```equations title="the temperature"
 f_T = exp((Ea / R_gas) * (1 / (T_ref + 273.15) - 1 / (T + 273.15)))

@@ -19,9 +19,14 @@ always used for it (`pkpdsim.perfusion.units`, which re-exports that name):
 an alias, so that library and its reference models are untouched by the move
 into this layer.
 
-SBML Level 3 has no degree Celsius: the temperature `T` is in `degC`, a unit
-of the size of a kelvin, so a temperature difference is right and the
-absolute temperature is `T + 273.15 degC`, which the formulas write out.
+SBML Level 3 has no degree Celsius: the temperature `T` is in `delta_degC`,
+a unit of the size of a kelvin without an offset (pint's `delta_degC`, a
+temperature difference), whose number is the temperature in degree Celsius,
+the step from 0 degC. A temperature difference is right and the absolute
+temperature is `T + 273.15 delta_degC`, which the formulas write out. The id
+is not `degC`, which pint and sbmlsim read as the temperature with the offset
+of 273.15 kelvin. Every unit definition whose id pint knows is pint's unit of
+that id (`tests/test_units.py`).
 """
 
 from sbmlutils.factory import ModelUnits, UnitDefinition, Units
@@ -85,7 +90,9 @@ class OrganUnits(U):
     ul_per_l = UnitDefinition("ul_per_l", "microliter/liter", name="µl/l")
     ul_per_g = UnitDefinition("ul_per_g", "microliter/g", name="µl/g")
     g_per_kg = UnitDefinition("g_per_kg", "g/kg")
-    degC = UnitDefinition("degC", "kelvin", name="degree Celsius (a kelvin step)")
+    delta_degC = UnitDefinition(
+        "delta_degC", "kelvin", name="degree Celsius step (a kelvin step)"
+    )
     per_K = UnitDefinition("per_K", "1/kelvin")
     J_per_mole = UnitDefinition("J_per_mole", "joule/mole")
     J_per_mole_K = UnitDefinition("J_per_mole_K", "joule/mole/kelvin")
