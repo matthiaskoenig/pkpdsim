@@ -455,3 +455,26 @@ def test_a_model_without_lobes_gets_no_lobe_page(sbml: Path, studied: _Studied) 
     _, app = default_app(_model(sbml, {"model": sbml}), sbml)
     assert app is not None
     assert not [p for p in app.pages if p.id == "lobes"]
+
+
+@pytest.mark.parametrize(
+    ("unit", "shown"),
+    [
+        ("mmole/liter", "uM"),
+        ("mmole/l", "uM"),
+        ("mmole", "umol"),
+        ("mmole/min", "umol/hr"),
+        ("mg/liter", None),
+        ("liter", None),
+        ("dimensionless", None),
+        ("", None),
+        (None, None),
+        ("not a unit", None),
+    ],
+)
+def test_a_readout_is_drawn_in_the_house_unit_of_its_dimension(
+    unit: str | None, shown: str | None
+) -> None:
+    assert webapp.house_unit(unit) == shown
+    readout = {"id": "x", "label": "x", "kind": "k", **({"unit": unit} if unit else {})}
+    assert webapp.readout_unit(readout) == shown

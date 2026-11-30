@@ -144,3 +144,13 @@ def test_a_path_which_does_not_exist_is_named(tmp_path: Path) -> None:
             title="x",
             readouts=tmp_path / "no.json",
         )
+
+
+def test_the_curves_are_drawn_in_the_house_units(tmp_path: Path) -> None:
+    """A concentration in uM, an amount in umol, never the mmole of the model."""
+    svg, sbml = _figure(tmp_path)
+    panels, _, _ = body_figure(svg, sbml, simulation=SIMULATION, title="fixture")
+    units = {c.unit for p in panels.values() for c in p.curves}
+    assert "uM" in units
+    assert "umol" in units
+    assert not any(unit and "mmole" in unit for unit in units), units
