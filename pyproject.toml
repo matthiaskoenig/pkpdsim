@@ -129,8 +129,10 @@ dependencies = [
     # designs of a fit); 0.58.0 ships the workflow of simrun of the analyses of a
     # release, `specs/analysis.yaml`, and its dependency group `simrun`; 0.59.0 fits
     # in sbmlsim-core 0.49.0 with the optimizers of scipy in rust (`SamplingType` in
-    # `sbmlsim.fit.options`)
-    "sbmlsim>=0.59.0",
+    # `sbmlsim.fit.options`); 0.59.3 gives a band of the draws the style of its
+    # curve (`BandStyle`), draws the areas of a plot beneath its lines and ships
+    # sbmlsim-web 0.7.7 in the web app
+    "sbmlsim>=0.59.3",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -149,8 +151,9 @@ dependencies = [
     # analysis and the pound, 0.45.2 a unit with an offset as pint does (37 degC
     # is 310.15 kelvin); 0.46.0 holds the sampling, the sensitivity analysis, the
     # chaos fit and the propagation of uncertainty of sbmlsim; 0.49.0 the planner of a
-    # fit, the optimizers of scipy and the analyses of a fit of sbmlsim 0.59.0
-    "sbmlsim-core>=0.49.0",
+    # fit, the optimizers of scipy and the analyses of a fit of sbmlsim 0.59.0;
+    # 0.51.1 fires an event at the time of a change after the change
+    "sbmlsim-core>=0.51.1",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize
