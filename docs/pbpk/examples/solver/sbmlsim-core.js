@@ -1,4 +1,4 @@
-// sbmlsim-core 0.46.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.49.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -51,6 +51,232 @@ var sbmlsimCore = (() => {
     loadPlot: () => loadPlot,
     openPetab: () => openPetab
   });
+
+  // stepper.mjs
+  var STEPPER_EXPORTS = [
+    "engine_stepper_new",
+    "engine_stepper_advance",
+    "engine_stepper_set_state",
+    "engine_stepper_state",
+    "engine_stepper_parameters",
+    "engine_stepper_set_parameters",
+    "engine_stepper_set_values",
+    "engine_stepper_readout",
+    "engine_stepper_values",
+    "engine_stepper_copy",
+    "engine_stepper_release"
+  ];
+  var TOKEN = /* @__PURE__ */ Symbol("stepper");
+  function pairsOf(values, what) {
+    let pairs;
+    if (values instanceof Map) pairs = [...values];
+    else if (values !== null && typeof values === "object" && typeof values[Symbol.iterator] === "function") {
+      pairs = [...values];
+    } else if (values !== null && typeof values === "object") pairs = Object.entries(values);
+    else throw new TypeError(`${what} are neither an object nor pairs of id and value`);
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") {
+        throw new TypeError(`${what} are no pairs of an id and a value`);
+      }
+    }
+    return pairs;
+  }
+  function doublesOf(values, what) {
+    if (values instanceof Float64Array) return values;
+    if (Array.isArray(values) || ArrayBuffer.isView(values)) return Float64Array.from(values, Number);
+    throw new TypeError(`${what} is no array of numbers`);
+  }
+  function stateIdsOf(description) {
+    return description.states.map(
+      (state) => state.kind?.species?.stores_concentration ? `[${state.id}]` : state.id
+    );
+  }
+  function createStepper(instance, { settings = {}, changes = {} } = {}) {
+    if (!STEPPER_EXPORTS.every((name) => typeof instance.exports[name] === "function")) {
+      throw new UnsupportedError("this engine has no steppers");
+    }
+    if (settings === null || typeof settings !== "object" || Array.isArray(settings)) {
+      throw new TypeError("the settings of a stepper are no object");
+    }
+    const pairs = pairsOf(changes, "the changes of a stepper");
+    for (const [id, value] of pairs) {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new TypeError(`the change of ${id} is ${value}, no finite number`);
+      }
+    }
+    const code = instance.call(instance.exports.engine_stepper_new, JSON.stringify({ settings, changes: pairs }));
+    const { header, values } = instance.valuesOutput(code, "engine_stepper_new");
+    const shared = {
+      instance,
+      stateIds: stateIdsOf(instance.description),
+      parameterIds: instance.description.parameters.map((p) => p.id),
+      parameterIndex: /* @__PURE__ */ new Map()
+    };
+    instance.description.parameters.forEach((p, at) => {
+      if (!shared.parameterIndex.has(p.id)) shared.parameterIndex.set(p.id, at);
+    });
+    return new Stepper(TOKEN, shared, header, values);
+  }
+  var Stepper = class _Stepper {
+    constructor(token, shared, { stepper, time }, state) {
+      if (token !== TOKEN) throw new TypeError("use instance.stepper()");
+      this._shared = shared;
+      this._id = stepper;
+      this._time = time;
+      this._state = state;
+      this._readout = null;
+      this._closed = false;
+    }
+    /** The selection of every value of the state: `[S]` of a species which stores its concentration. */
+    get stateIds() {
+      return [...this._shared.stateIds];
+    }
+    /** The ids of the parameters of the model, in their order. */
+    get parameterIds() {
+      return [...this._shared.parameterIds];
+    }
+    /** The state, a new `Float64Array` in the order of `stateIds`. */
+    get state() {
+      this._check();
+      return Float64Array.from(this._state);
+    }
+    /** The time of the state. */
+    get time() {
+      this._check();
+      return this._time;
+    }
+    /** The parameters, a new `Float64Array` in the order of `parameterIds`. */
+    get parameters() {
+      const instance = this._instance();
+      const code = instance.guard(() => instance.exports.engine_stepper_parameters(this._id));
+      return instance.valuesOutput(code, "engine_stepper_parameters").values;
+    }
+    /**
+     * Integrates from `state` at `t0` (the state and the time of the stepper without them) to `t1`
+     * and gives `{ state, time, steps, rejected }`; the stepper holds that state afterwards.
+     */
+    advance(t1, { state, t0 } = {}) {
+      const instance = this._instance();
+      const y = state === void 0 || state === null ? this._state : doublesOf(state, "the state");
+      const start = t0 === void 0 || t0 === null ? this._time : Number(t0);
+      const ptr = instance.writeDoubles(y);
+      const code = instance.guard(
+        () => instance.exports.engine_stepper_advance(this._id, ptr, y.length, start, Number(t1))
+      );
+      const { header, values } = instance.valuesOutput(code, "engine_stepper_advance");
+      this._state = values;
+      this._time = header.time;
+      return { state: Float64Array.from(values), time: header.time, steps: header.steps, rejected: header.rejected };
+    }
+    /** Sets the state and its time (the time of the stepper without one), without integrating. */
+    setState(state, time) {
+      const instance = this._instance();
+      const y = Float64Array.from(doublesOf(state, "the state"));
+      const t = time === void 0 || time === null ? this._time : Number(time);
+      const ptr = instance.writeDoubles(y);
+      const code = instance.guard(() => instance.exports.engine_stepper_set_state(this._id, ptr, y.length, t));
+      instance.valuesOutput(code, "engine_stepper_set_state");
+      this._state = y;
+      this._time = t;
+    }
+    /** Sets parameters by their id (an object, a `Map` or pairs) for the advances after it. */
+    setParameters(values) {
+      const instance = this._instance();
+      const pairs = pairsOf(values, "the parameters");
+      const flat = new Float64Array(2 * pairs.length);
+      pairs.forEach(([id, value], i) => {
+        const at = this._shared.parameterIndex.get(id);
+        if (at === void 0) {
+          throw new EngineError("request", `model ${instance.description.id} has no parameter ${id}`);
+        }
+        flat[2 * i] = at;
+        flat[2 * i + 1] = typeof value === "number" ? value : NaN;
+      });
+      const ptr = instance.writeDoubles(flat);
+      const code = instance.guard(
+        () => instance.exports.engine_stepper_set_parameters(this._id, ptr, pairs.length)
+      );
+      instance.valuesOutput(code, "engine_stepper_set_parameters");
+    }
+    /**
+     * Sets values by selection (an object, a `Map` or pairs), one after the other in their order:
+     * `S` the amount of a species, `[S]` its concentration (converted with the size of its
+     * compartment at that point), any other id the value of its entity; a compartment keeps the
+     * amounts of the species which store their amount (a species which stores its concentration
+     * keeps it). Each value a finite number.
+     */
+    setValues(values) {
+      const instance = this._instance();
+      const pairs = pairsOf(values, "the values");
+      for (const [id, value] of pairs) {
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          throw new TypeError(`the value of ${id} is ${value}, no finite number`);
+        }
+      }
+      const code = instance.guard(() => {
+        const bytes = instance.encoder.encode(JSON.stringify(pairs));
+        const ptr = instance.inputBuffer(bytes.length);
+        new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);
+        return instance.exports.engine_stepper_set_values(this._id, ptr, bytes.length);
+      });
+      const { header, values: state } = instance.valuesOutput(code, "engine_stepper_set_values");
+      this._state = state;
+      this._time = header.time;
+    }
+    /**
+     * The values of the selections at the time and the state of the stepper, a `Float64Array` in
+     * their order: the selections of a simulation, the rates of change `X'` and the elasticities
+     * `uec(R, S)` (see `Readout` of the engine); the selections are resolved once and kept for the
+     * reads of the same ones.
+     */
+    values(selections) {
+      const instance = this._instance();
+      if (!Array.isArray(selections) || !selections.every((id) => typeof id === "string")) {
+        throw new TypeError("the selections are no array of ids");
+      }
+      const key = JSON.stringify(selections);
+      if (this._readout !== key) {
+        const code2 = instance.guard(() => {
+          const bytes = instance.encoder.encode(key);
+          const ptr = instance.inputBuffer(bytes.length);
+          new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);
+          return instance.exports.engine_stepper_readout(this._id, ptr, bytes.length);
+        });
+        this._readout = null;
+        instance.valuesOutput(code2, "engine_stepper_readout");
+        this._readout = key;
+      }
+      const code = instance.guard(() => instance.exports.engine_stepper_values(this._id));
+      return instance.valuesOutput(code, "engine_stepper_values").values;
+    }
+    /** A copy by its state in the same instance, which advances with the bits of this one. */
+    copy() {
+      const instance = this._instance();
+      const code = instance.guard(() => instance.exports.engine_stepper_copy(this._id));
+      const { header, values } = instance.valuesOutput(code, "engine_stepper_copy");
+      return new _Stepper(TOKEN, this._shared, header, values);
+    }
+    /** Releases the stepper in its instance; a repeated close is harmless. */
+    close() {
+      if (this._closed) return;
+      this._closed = true;
+      const { instance } = this._shared;
+      if (!instance.trapped) instance.guard(() => instance.exports.engine_stepper_release(this._id));
+    }
+    /** Throws for a closed stepper. */
+    _check() {
+      if (this._closed) throw new EngineError("request", "the stepper is closed");
+    }
+    /** The instance of an open stepper which did not trap. */
+    _instance() {
+      this._check();
+      const { instance } = this._shared;
+      if (instance.trapped) {
+        throw new EngineError("internal", "the instance trapped before and is not used again");
+      }
+      return instance;
+    }
+  };
 
   // loader.mjs
   var MODEL_CONTRACT = "model/2";
@@ -378,6 +604,7 @@ var sbmlsimCore = (() => {
           throw error;
         }
         const instance = new Instance(engineInstance.exports, memory, wasi.calls);
+        instance.description = desc;
         if (engineInstance.exports._initialize) {
           instance.guard(() => engineInstance.exports._initialize());
         }
@@ -457,6 +684,36 @@ var sbmlsimCore = (() => {
       if (code === 0 && output.table) return output.table;
       if (code === 1 && output.error) throw output.error;
       throw new EngineError("internal", `engine_simulate returned ${code} with the output ${JSON.stringify(output.header)}`);
+    }
+    /**
+     * A stepper of the model (since 0.49.0): an instance of its own in the memory of this one,
+     * advanced from a given state one interval at a time, see `stepper.mjs`. `settings` are the
+     * settings of the integrator of `simulation/1`, every field left out at its default, `changes`
+     * the pre-initialization values of a request (an object, a `Map` or pairs of id and value).
+     */
+    stepper(options = {}) {
+      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");
+      return createStepper(this, options);
+    }
+    /** Writes doubles into the input buffer of the engine and gives their address (aligned to 8). */
+    writeDoubles(values) {
+      const ptr = this.inputBuffer(values.length * 8);
+      const view = new DataView(this.memory.buffer, ptr, values.length * 8);
+      for (let i = 0; i < values.length; i += 1) view.setFloat64(i * 8, values[i], true);
+      return ptr;
+    }
+    /**
+     * The header and the values of the output of a call which answers a header with values behind
+     * it (the calls of a stepper), the values a new `Float64Array`; throws the error of an output of
+     * an error.
+     */
+    valuesOutput(code, name) {
+      const { header, error, read } = this.readOutput();
+      if (code !== 0) throw error ?? new EngineError("internal", `${name} returned ${code} without an error`);
+      if (error) throw error;
+      const n = read.available / 8;
+      if (!Number.isInteger(n)) throw new EngineError("internal", `the output of ${name} holds no whole doubles`);
+      return { header, values: read.doubles(n) };
     }
     /** Prepares fixed request structure once; varying IDs define the raw value order. */
     prepare(request, { varying = [] } = {}) {
@@ -544,6 +801,27 @@ var sbmlsimCore = (() => {
     }
     /** The output of the last call: `{ header, table }` or `{ header, error }`. */
     output() {
+      const { header, error, read } = this.readOutput();
+      if (error) return { header, error };
+      if (header.prepared !== void 0) return { header };
+      const { columns, n_rows: nRows } = header;
+      const n = nRows * columns.length;
+      if (8 * n !== read.available) {
+        throw new EngineError(
+          "internal",
+          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`
+        );
+      }
+      return { header, table: { columns, nRows, values: read.doubles(n) } };
+    }
+    /**
+     * The output of the last call, read once for every caller (`output`, `valuesOutput`): its
+     * header, the `EngineError` of a header of an error, and `read`, the bytes after the header
+     * (`available`) and `doubles(n)`, the first `n` values behind the header as a new
+     * `Float64Array` (the output is aligned to 8, so they are a view of the memory, copied once,
+     * since the memory is reused by the next call; the bits are kept, NaN payloads too).
+     */
+    readOutput() {
       const ptr = this.exports.engine_output_ptr() >>> 0;
       const len = this.exports.engine_output_len() >>> 0;
       const buffer = this.memory.buffer;
@@ -556,32 +834,25 @@ var sbmlsimCore = (() => {
         throw new EngineError("internal", "the header of the output of the engine is cut off");
       }
       const header = JSON.parse(this.decoder.decode(new Uint8Array(buffer, ptr + 4, headerLength)));
+      let error = null;
       if (header.error) {
         const { kind, message, flag, time } = header.error;
         const known = ["load", "request", "unsupported", "integration"];
-        const error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);
+        error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);
         error.detail = message;
         error.engineKind = kind;
-        return { header, error };
       }
-      if (header.prepared !== void 0) return { header };
-      const { columns, n_rows: nRows } = header;
-      const start = 4 + headerLength + 7 & ~7;
-      const n = nRows * columns.length;
-      if (start + 8 * n !== len) {
-        throw new EngineError(
-          "internal",
-          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`
-        );
-      }
-      let values;
-      if (LITTLE_ENDIAN) {
-        values = new Float64Array(buffer, ptr + start, n).slice();
-      } else {
-        values = new Float64Array(n);
-        for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);
-      }
-      return { header, table: { columns, nRows, values } };
+      const start = Math.min(4 + headerLength + 7 & ~7, len);
+      const read = {
+        available: len - start,
+        doubles(n) {
+          if (LITTLE_ENDIAN) return new Float64Array(buffer, ptr + start, n).slice();
+          const values = new Float64Array(n);
+          for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);
+          return values;
+        }
+      };
+      return { header, error, read };
     }
   };
   function trapError(error, panic = null) {
@@ -1010,7 +1281,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.46.0";
+  var CORE_VERSION = "0.49.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/1";
   var PANEL_CONTRACT = "panel/1";
@@ -1471,12 +1742,12 @@ var sbmlsimCore = (() => {
     let loading = null;
     let ownPool = null;
     let closed = false;
-    const bytesOf2 = async (url) => {
+    const bytesOf3 = async (url) => {
       const response = await load(url);
       if (!response.ok) throw new Error(`${url} answers ${response.status}`);
       return new Uint8Array(await response.arrayBuffer());
     };
-    const runtimeModule = async (source) => source instanceof WebAssembly.Module || ArrayBuffer.isView(source) || source instanceof ArrayBuffer ? source : bytesOf2(new URL(String(source), globalThis.location?.href));
+    const runtimeModule = async (source) => source instanceof WebAssembly.Module || ArrayBuffer.isView(source) || source instanceof ArrayBuffer ? source : bytesOf3(new URL(String(source), globalThis.location?.href));
     const loaded = () => {
       if (!loading) {
         loading = (async () => {
@@ -1510,8 +1781,8 @@ var sbmlsimCore = (() => {
           if (!entry) throw new Error(`the bundle has no model ${key}`);
           const dir = String(entry.compiled).replace(/\/+$/, "");
           const [wasm, text2] = await Promise.all([
-            bytesOf2(new URL(`${dir}/model.wasm`, bundleUrl)),
-            bytesOf2(new URL(`${dir}/model.json`, bundleUrl)).then((bytes) => new TextDecoder().decode(bytes))
+            bytesOf3(new URL(`${dir}/model.wasm`, bundleUrl)),
+            bytesOf3(new URL(`${dir}/model.json`, bundleUrl)).then((bytes) => new TextDecoder().decode(bytes))
           ]);
           const description = JSON.parse(text2);
           const settings = { ...entry.settings };
@@ -3151,6 +3422,281 @@ var sbmlsimCore = (() => {
     return new Compiler(module, instance);
   }
 
+  // calls.mjs
+  var LITTLE_ENDIAN2 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
+  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
+  var U64_MAX = 2n ** 64n - 1n;
+  function snake(name) {
+    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  }
+  function camel(name) {
+    return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+  }
+  var Request = class {
+    /**
+     * @param {string} name the function, for a message
+     * @param {object} [options]
+     * @param {boolean} [options.bigints] whether an array may hold `BigInt`s, converted to doubles
+     *   (the statistics refuse them, as they did before 0.46.0)
+     */
+    constructor(name, { bigints = true } = {}) {
+      this.name = name;
+      this.bigints = bigints;
+      this.chunks = [];
+      this.length = 0;
+    }
+    /** The values as `{at, shape}` of the request, in the order numpy ravels them. */
+    doubles(value, what) {
+      const shape = [];
+      const flat = [];
+      const ragged = () => new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
+      const walk = (item, depth) => {
+        if (typeof item === "number" || typeof item === "boolean") {
+          if (depth !== shape.length) throw ragged();
+          flat.push(Number(item));
+          return;
+        }
+        const isView = ArrayBuffer.isView(item) && !(item instanceof DataView);
+        if (!isView && !Array.isArray(item)) {
+          throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
+        }
+        if (depth === shape.length) {
+          if (flat.length > 0) throw ragged();
+          shape.push(item.length);
+        } else if (depth > shape.length || shape[depth] !== item.length) {
+          throw ragged();
+        }
+        if (isView && typeof item[0] !== "bigint") {
+          if (depth !== shape.length - 1) throw ragged();
+          for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
+          return;
+        }
+        for (const element of item) {
+          walk(this.bigints && typeof element === "bigint" ? Number(element) : element, depth + 1);
+        }
+      };
+      walk(value, 0);
+      return this.push(Float64Array.from(flat), shape);
+    }
+    /** A vector of numbers alone, as `{at, shape}`; `what` is the whole subject of a message. */
+    vector(values, what) {
+      const isView = ArrayBuffer.isView(values) && !(values instanceof DataView);
+      if (!isView && !Array.isArray(values)) throw new TypeError(`${what} is an array of numbers`);
+      const flat = Float64Array.from(values, (x) => {
+        if (typeof x !== "number") throw new TypeError(`${what} is an array of numbers`);
+        return x;
+      });
+      return this.push(flat, [flat.length]);
+    }
+    /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
+    number(value, what) {
+      if (typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError(`${this.name}(): ${what} is a number`);
+      }
+      return this.push(Float64Array.of(Number(value)), []);
+    }
+    /** Adds values of a shape: their `{at, shape}`. */
+    push(values, shape) {
+      const at = this.length;
+      this.chunks.push(values);
+      this.length += values.length;
+      return { at, shape };
+    }
+    /** An integer as its digits, of `i64` (`u64` of a seed). */
+    integer(value, what, max = I64[1]) {
+      let big;
+      if (typeof value === "bigint") {
+        big = value;
+      } else if (Number.isSafeInteger(value)) {
+        big = BigInt(value);
+      } else {
+        throw new TypeError(`${this.name}(): ${what} is an integer`);
+      }
+      if (big < I64[0] || big > max) {
+        throw new RangeError(`${this.name}(): ${what} ${big} is past the integers it takes`);
+      }
+      return big.toString();
+    }
+    /** The bytes of the values, the little-endian bytes of their doubles. */
+    bytes() {
+      const values = new Float64Array(this.length);
+      let at = 0;
+      for (const chunk of this.chunks) {
+        values.set(chunk, at);
+        at += chunk.length;
+      }
+      if (!LITTLE_ENDIAN2) {
+        const view = new DataView(values.buffer);
+        for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
+      }
+      return new Uint8Array(values.buffer);
+    }
+  };
+  var KINDS = Object.freeze({
+    /** numbers of any shape */
+    array: (request, value, what) => request.doubles(value, what),
+    number: (request, value, what) => request.number(value, what),
+    integer: (request, value, what) => request.integer(value, what),
+    seed: (request, value, what) => request.integer(value, what, U64_MAX),
+    boolean: (request, value, what) => {
+      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
+      return value;
+    },
+    text: (request, value, what) => {
+      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
+      return value;
+    },
+    /** texts, each as `String` writes it (`str` of python) */
+    strings: (request, value, what) => {
+      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
+        throw new TypeError(`${request.name}(): ${what} is an array of strings`);
+      }
+      return Array.from(value, String);
+    }
+  });
+  function toJson(value) {
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "number") {
+      if (Number.isNaN(value)) return "nan";
+      if (value === Infinity) return "inf";
+      if (value === -Infinity) return "-inf";
+      return value;
+    }
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, toJson);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toJson(item)]));
+    }
+    return value === void 0 ? null : value;
+  }
+  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });
+  function double(value) {
+    return typeof value === "string" && Object.hasOwn(NON_FINITE, value) ? NON_FINITE[value] : value;
+  }
+  function drawSeed() {
+    const [high, low] = globalThis.crypto.getRandomValues(new Uint32Array(2));
+    return (high & 2097151) * 2 ** 32 + low;
+  }
+  function toDoubles(bytes) {
+    if (LITTLE_ENDIAN2) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
+  }
+  function isDoubles(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
+  }
+  function shaped(values, at, shape) {
+    if (shape.length === 0) return values[at];
+    if (shape.length === 1) return values.slice(at, at + shape[0]);
+    const [rows, ...rest] = shape;
+    const size = rest.reduce((product2, n) => product2 * n, 1);
+    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
+  }
+  function decode(value, values, key, item, name = "") {
+    if (Array.isArray(value)) return value.map((element) => decode(element, values, key, item));
+    if (isDoubles(value)) return shaped(values, value.at, value.shape);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([k, element]) => [key(k), decode(element, values, key, item, k)])
+      );
+    }
+    return item(name, value);
+  }
+  function createCall({ compiler, call, feature, ErrorClass, key = camel, item = (_, value) => value }) {
+    const exports = compiler?.exports;
+    const missing = ["allocate", "deallocate", "memory", call].filter((name) => exports?.[name] === void 0);
+    if (missing.length > 0) {
+      throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature ${feature}`);
+    }
+    return (request, json2) => {
+      const text2 = new TextEncoder().encode(JSON.stringify(json2));
+      const bytes = request.bytes();
+      const { status, answer, doubles } = withBuffers(exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(text2);
+        const values = buffers.put(bytes);
+        const out = buffers.allocate(16);
+        const status2 = exports[call](...input, ...values, out);
+        const [answer2, doubles2] = buffers.results(out, 2);
+        return { status: status2, answer: answer2, doubles: doubles2 };
+      });
+      const parsed = JSON.parse(new TextDecoder().decode(answer));
+      if (status !== 1) {
+        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
+        throw new ErrorClass(parsed.kind, parsed.message);
+      }
+      return decode(parsed, toDoubles(doubles), key, item);
+    };
+  }
+  function isOptions(value) {
+    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  function createCalls({ compiler, call, feature, ErrorClass, functions, kinds = {}, bigints = true }) {
+    const run = createCall({ compiler, call, feature, ErrorClass });
+    const all = { ...KINDS, ...kinds };
+    const module = {};
+    for (const [name, [positional, options = {}]] of Object.entries(functions)) {
+      const parameters = positional.map((parameter) => parameter.split(":"));
+      const jsName = camel(name);
+      const fn = (...args) => {
+        const request = new Request(jsName, { bigints });
+        let given = {};
+        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
+          given = args.pop() ?? {};
+        }
+        if (args.length !== parameters.length) {
+          throw new TypeError(
+            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
+          );
+        }
+        const json2 = { function: name };
+        parameters.forEach(([parameter, kind], k) => {
+          json2[parameter] = all[kind](request, args[k], parameter);
+        });
+        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
+        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
+        for (const [option, spec] of Object.entries(options)) {
+          const required = spec.endsWith("!");
+          const kind = required ? spec.slice(0, -1) : spec;
+          const value = given[option];
+          if (value === void 0 || value === null) {
+            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
+            continue;
+          }
+          json2[snake(option)] = all[kind](request, value, option);
+        }
+        return run(request, json2);
+      };
+      Object.defineProperty(fn, "name", { value: jsName });
+      module[jsName] = fn;
+    }
+    const constants = run(new Request("constants"), { function: "constants" });
+    return Object.assign(module, constants);
+  }
+  function bytesOf2(arrays) {
+    const n = arrays.reduce((sum, values) => sum + values.length, 0);
+    const all = new Float64Array(n);
+    let at = 0;
+    for (const values of arrays) {
+      all.set(values, at);
+      at += values.length;
+    }
+    if (!LITTLE_ENDIAN2) {
+      const view = new DataView(all.buffer);
+      for (let k = 0; k < n; k += 1) view.setFloat64(8 * k, all[k], true);
+    }
+    return new Uint8Array(all.buffer);
+  }
+  function encodeResults(simulated) {
+    const tables = [];
+    const results = simulated.map((result) => {
+      if (result.error !== void 0) {
+        return result.kind === void 0 ? { error: String(result.error) } : { error: String(result.error), kind: result.kind };
+      }
+      tables.push(result.values);
+      return { columns: result.columns, n_rows: result.nRows };
+    });
+    return { results, bytes: bytesOf2(tables) };
+  }
+
   // petab.mjs
   var PETAB_EXPORTS = [
     "allocate",
@@ -3373,7 +3919,8 @@ var sbmlsimCore = (() => {
      * @param {number} [options.costTolerance] the relative tolerance of the cost (`ftol`); each
      *   of the three tolerances is (since 0.41.0) the relative tolerance of the integrator of the
      *   problem, at least `1e-8`, when it is not given, so a fit stops at the noise of its
-     *   simulations (`RelativeCostTolerance`, `RelativeParamTolerance`) instead of chasing it
+     *   simulations (`RelativeCostTolerance`, `RelativeParamTolerance`,
+     *   `RelativeCostAndParamTolerance`) instead of chasing it
      * @param {number} [options.maxSeconds] the time the fits may take, measured by the page,
      *   after which they stop at the best point they reached
      * @param {AbortSignal} [options.signal] stops the fits at their next step, with the best
@@ -3381,8 +3928,10 @@ var sbmlsimCore = (() => {
      * @param {(step: {start: number, step: number, simulations: number, seconds: number}) => void} [options.onStep]
      *   called after the simulations of every step of every fit
      * @returns {Promise<{x: Float64Array, objective: number, cost: number, iterations: number,
-     *   evaluations: number, jacobians: number, status: string, simulations: number,
-     *   seconds: number, start: Float64Array, runs: object[]}>} the best fit, the one of the
+     *   evaluations: number, jacobians: number, status: string, polishStatus: string|null,
+     *   simulations: number, seconds: number, start: Float64Array, runs: object[]}>} the best
+     *   fit (`status` one name of the optimizer, of an evolution the one of its population,
+     *   `polishStatus` the status of its polish), the one of the
      *   lowest `objective` (the negative log posterior, the negative log-likelihood of a problem
      *   without priors), and every fit as `runs`, in the order of the starts
      */
@@ -3472,6 +4021,7 @@ var sbmlsimCore = (() => {
             evaluations: done.evaluations,
             jacobians: done.jacobians,
             status: done.status,
+            polishStatus: done.polish_status ?? null,
             simulations,
             start: Float64Array.from(start)
           };
@@ -3494,31 +4044,6 @@ var sbmlsimCore = (() => {
       this.engine.close();
     }
   };
-  var LITTLE_ENDIAN2 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
-  function encodeResults(simulated) {
-    let n = 0;
-    const results = simulated.map((result) => {
-      if (result.error !== void 0) {
-        return result.kind === void 0 ? { error: String(result.error) } : { error: String(result.error), kind: result.kind };
-      }
-      n += result.values.length;
-      return { columns: result.columns, n_rows: result.nRows };
-    });
-    const values = new Float64Array(n);
-    let at = 0;
-    for (const result of simulated) {
-      if (result.error === void 0) {
-        values.set(result.values, at);
-        at += result.values.length;
-      }
-    }
-    const bytes = new Uint8Array(values.buffer);
-    if (!LITTLE_ENDIAN2) {
-      const view = new DataView(values.buffer);
-      for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
-    }
-    return { results, bytes };
-  }
   function fitSettings({ algorithm, maxIterations, gradientTolerance, stepTolerance, costTolerance, ...rest }) {
     const unknown = Object.keys(rest);
     if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
@@ -3651,256 +4176,6 @@ var sbmlsimCore = (() => {
       api.exports.petab_close(summary.handle);
       throw error;
     }
-  }
-
-  // calls.mjs
-  var LITTLE_ENDIAN3 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
-  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
-  var U64_MAX = 2n ** 64n - 1n;
-  function snake(name) {
-    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-  }
-  function camel(name) {
-    return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
-  }
-  var Request = class {
-    /**
-     * @param {string} name the function, for a message
-     * @param {object} [options]
-     * @param {boolean} [options.bigints] whether an array may hold `BigInt`s, converted to doubles
-     *   (the statistics refuse them, as they did before 0.46.0)
-     */
-    constructor(name, { bigints = true } = {}) {
-      this.name = name;
-      this.bigints = bigints;
-      this.chunks = [];
-      this.length = 0;
-    }
-    /** The values as `{at, shape}` of the request, in the order numpy ravels them. */
-    doubles(value, what) {
-      const shape = [];
-      const flat = [];
-      const ragged = () => new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
-      const walk = (item, depth) => {
-        if (typeof item === "number" || typeof item === "boolean") {
-          if (depth !== shape.length) throw ragged();
-          flat.push(Number(item));
-          return;
-        }
-        const isView = ArrayBuffer.isView(item) && !(item instanceof DataView);
-        if (!isView && !Array.isArray(item)) {
-          throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
-        }
-        if (depth === shape.length) {
-          if (flat.length > 0) throw ragged();
-          shape.push(item.length);
-        } else if (depth > shape.length || shape[depth] !== item.length) {
-          throw ragged();
-        }
-        if (isView && typeof item[0] !== "bigint") {
-          if (depth !== shape.length - 1) throw ragged();
-          for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
-          return;
-        }
-        for (const element of item) {
-          walk(this.bigints && typeof element === "bigint" ? Number(element) : element, depth + 1);
-        }
-      };
-      walk(value, 0);
-      return this.push(Float64Array.from(flat), shape);
-    }
-    /** A vector of numbers alone, as `{at, shape}`; `what` is the whole subject of a message. */
-    vector(values, what) {
-      const isView = ArrayBuffer.isView(values) && !(values instanceof DataView);
-      if (!isView && !Array.isArray(values)) throw new TypeError(`${what} is an array of numbers`);
-      const flat = Float64Array.from(values, (x) => {
-        if (typeof x !== "number") throw new TypeError(`${what} is an array of numbers`);
-        return x;
-      });
-      return this.push(flat, [flat.length]);
-    }
-    /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
-    number(value, what) {
-      if (typeof value !== "number" && typeof value !== "boolean") {
-        throw new TypeError(`${this.name}(): ${what} is a number`);
-      }
-      return this.push(Float64Array.of(Number(value)), []);
-    }
-    /** Adds values of a shape: their `{at, shape}`. */
-    push(values, shape) {
-      const at = this.length;
-      this.chunks.push(values);
-      this.length += values.length;
-      return { at, shape };
-    }
-    /** An integer as its digits, of `i64` (`u64` of a seed). */
-    integer(value, what, max = I64[1]) {
-      let big;
-      if (typeof value === "bigint") {
-        big = value;
-      } else if (Number.isSafeInteger(value)) {
-        big = BigInt(value);
-      } else {
-        throw new TypeError(`${this.name}(): ${what} is an integer`);
-      }
-      if (big < I64[0] || big > max) {
-        throw new RangeError(`${this.name}(): ${what} ${big} is past the integers it takes`);
-      }
-      return big.toString();
-    }
-    /** The bytes of the values, the little-endian bytes of their doubles. */
-    bytes() {
-      const values = new Float64Array(this.length);
-      let at = 0;
-      for (const chunk of this.chunks) {
-        values.set(chunk, at);
-        at += chunk.length;
-      }
-      if (!LITTLE_ENDIAN3) {
-        const view = new DataView(values.buffer);
-        for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
-      }
-      return new Uint8Array(values.buffer);
-    }
-  };
-  var KINDS = Object.freeze({
-    /** numbers of any shape */
-    array: (request, value, what) => request.doubles(value, what),
-    number: (request, value, what) => request.number(value, what),
-    integer: (request, value, what) => request.integer(value, what),
-    seed: (request, value, what) => request.integer(value, what, U64_MAX),
-    boolean: (request, value, what) => {
-      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
-      return value;
-    },
-    text: (request, value, what) => {
-      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
-      return value;
-    },
-    /** texts, each as `String` writes it (`str` of python) */
-    strings: (request, value, what) => {
-      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
-        throw new TypeError(`${request.name}(): ${what} is an array of strings`);
-      }
-      return Array.from(value, String);
-    }
-  });
-  function toJson(value) {
-    if (typeof value === "bigint") return value.toString();
-    if (typeof value === "number") {
-      if (Number.isNaN(value)) return "nan";
-      if (value === Infinity) return "inf";
-      if (value === -Infinity) return "-inf";
-      return value;
-    }
-    if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, toJson);
-    if (value !== null && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toJson(item)]));
-    }
-    return value === void 0 ? null : value;
-  }
-  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });
-  function double(value) {
-    return typeof value === "string" && Object.hasOwn(NON_FINITE, value) ? NON_FINITE[value] : value;
-  }
-  function drawSeed() {
-    const [high, low] = globalThis.crypto.getRandomValues(new Uint32Array(2));
-    return (high & 2097151) * 2 ** 32 + low;
-  }
-  function toDoubles(bytes) {
-    if (LITTLE_ENDIAN3) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
-  }
-  function isDoubles(value) {
-    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
-  }
-  function shaped(values, at, shape) {
-    if (shape.length === 0) return values[at];
-    if (shape.length === 1) return values.slice(at, at + shape[0]);
-    const [rows, ...rest] = shape;
-    const size = rest.reduce((product2, n) => product2 * n, 1);
-    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
-  }
-  function decode(value, values, key, item, name = "") {
-    if (Array.isArray(value)) return value.map((element) => decode(element, values, key, item));
-    if (isDoubles(value)) return shaped(values, value.at, value.shape);
-    if (value !== null && typeof value === "object") {
-      return Object.fromEntries(
-        Object.entries(value).map(([k, element]) => [key(k), decode(element, values, key, item, k)])
-      );
-    }
-    return item(name, value);
-  }
-  function createCall({ compiler, call, feature, ErrorClass, key = camel, item = (_, value) => value }) {
-    const exports = compiler?.exports;
-    const missing = ["allocate", "deallocate", "memory", call].filter((name) => exports?.[name] === void 0);
-    if (missing.length > 0) {
-      throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature ${feature}`);
-    }
-    return (request, json2) => {
-      const text2 = new TextEncoder().encode(JSON.stringify(json2));
-      const bytes = request.bytes();
-      const { status, answer, doubles } = withBuffers(exports, "compiler.wasm", (buffers) => {
-        const input = buffers.put(text2);
-        const values = buffers.put(bytes);
-        const out = buffers.allocate(16);
-        const status2 = exports[call](...input, ...values, out);
-        const [answer2, doubles2] = buffers.results(out, 2);
-        return { status: status2, answer: answer2, doubles: doubles2 };
-      });
-      const parsed = JSON.parse(new TextDecoder().decode(answer));
-      if (status !== 1) {
-        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
-        throw new ErrorClass(parsed.kind, parsed.message);
-      }
-      return decode(parsed, toDoubles(doubles), key, item);
-    };
-  }
-  function isOptions(value) {
-    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-  }
-  function createCalls({ compiler, call, feature, ErrorClass, functions, kinds = {}, bigints = true }) {
-    const run = createCall({ compiler, call, feature, ErrorClass });
-    const all = { ...KINDS, ...kinds };
-    const module = {};
-    for (const [name, [positional, options = {}]] of Object.entries(functions)) {
-      const parameters = positional.map((parameter) => parameter.split(":"));
-      const jsName = camel(name);
-      const fn = (...args) => {
-        const request = new Request(jsName, { bigints });
-        let given = {};
-        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
-          given = args.pop() ?? {};
-        }
-        if (args.length !== parameters.length) {
-          throw new TypeError(
-            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
-          );
-        }
-        const json2 = { function: name };
-        parameters.forEach(([parameter, kind], k) => {
-          json2[parameter] = all[kind](request, args[k], parameter);
-        });
-        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
-        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
-        for (const [option, spec] of Object.entries(options)) {
-          const required = spec.endsWith("!");
-          const kind = required ? spec.slice(0, -1) : spec;
-          const value = given[option];
-          if (value === void 0 || value === null) {
-            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
-            continue;
-          }
-          json2[snake(option)] = all[kind](request, value, option);
-        }
-        return run(request, json2);
-      };
-      Object.defineProperty(fn, "name", { value: jsName });
-      module[jsName] = fn;
-    }
-    const constants = run(new Request("constants"), { function: "constants" });
-    return Object.assign(module, constants);
   }
 
   // stats.mjs
@@ -4423,7 +4698,7 @@ var sbmlsimCore = (() => {
   }
 
   // inline.mjs
-  var WORKER_SOURCE = '(() => {\n  // loader.mjs\n  var MODEL_CONTRACT = "model/2";\n  var MAX_MEMORY_PAGES = 32768;\n  var ENGINE_SECTION = "sbmlsim.engine";\n  var ENGINE_OUTPUT_FORMAT = 2;\n  var WASI = "wasi_snapshot_preview1";\n  var ENGINE_EXPORTS = [\n    "engine_alloc",\n    "engine_free",\n    "engine_load",\n    "engine_simulate",\n    "engine_output_ptr",\n    "engine_output_len",\n    "engine_stats_ptr"\n  ];\n  var STATS_NAMES = [\n    "steps",\n    "rhs_evals",\n    "jacobian_evals",\n    "jacobian_rhs_evals",\n    "jacobian_fallbacks",\n    "linear_setups",\n    "error_test_failures",\n    "nonlinear_iterations",\n    "nonlinear_convergence_failures",\n    "root_evals",\n    "integrations",\n    "probe_rhs_evals",\n    "steady_state_rhs_evals",\n    "linear_iterations",\n    "linear_convergence_failures",\n    "jacobian_vector_evals",\n    "preconditioner_evals",\n    "preconditioner_solves",\n    "sensitivity_rhs_evals",\n    "sensitivity_model_rhs_evals",\n    "sensitivity_jac_p_evals",\n    "stability_order_reductions",\n    "last_order",\n    "current_order",\n    "actual_initial_time_step",\n    "last_time_step",\n    "current_time_step",\n    "current_time"\n  ];\n  var STATS_COUNTS = 24;\n  var LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;\n  var EngineError = class extends Error {\n    constructor(kind, message, { flag, time } = {}) {\n      super(`${kind}: ${message}`);\n      this.name = "EngineError";\n      this.kind = kind;\n      this.detail = message;\n      if (flag !== void 0) this.flag = flag;\n      if (time !== void 0) this.time = time === null ? NaN : time;\n    }\n  };\n  var UnsupportedError = class extends EngineError {\n    constructor(message) {\n      super("unsupported", message);\n      this.name = "UnsupportedError";\n    }\n  };\n  var WasiExit = class extends Error {\n    constructor(code) {\n      super(`engine.wasm called proc_exit(${code})`);\n      this.name = "WasiExit";\n      this.code = code;\n    }\n  };\n  async function toModule(source, what) {\n    if (source instanceof WebAssembly.Module) return source;\n    try {\n      return await WebAssembly.compile(source);\n    } catch (error) {\n      throw new Error(`${what} does not compile: ${error.message}`);\n    }\n  }\n  function memoryMinimum(engineModule) {\n    const sections = WebAssembly.Module.customSections(engineModule, ENGINE_SECTION);\n    if (sections.length !== 1) {\n      throw new Error(\n        `engine.wasm has no custom section ${ENGINE_SECTION} with the minimum of its memory and the version of its output (the build script of sbmlsim-host adds it)`\n      );\n    }\n    const { memory_minimum_pages: pages, output_format: format } = JSON.parse(\n      new TextDecoder().decode(sections[0])\n    );\n    if (format === void 0) {\n      throw new Error(\n        `engine.wasm declares no output format in its section ${ENGINE_SECTION}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (format !== ENGINE_OUTPUT_FORMAT) {\n      throw new Error(\n        `engine.wasm writes the output format ${format}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (!Number.isInteger(pages) || pages < 0 || pages > MAX_MEMORY_PAGES) {\n      throw new Error(`engine.wasm declares a memory of ${pages} pages`);\n    }\n    return pages;\n  }\n  function wasiImports(engineModule, getMemory, out) {\n    let calls = 0;\n    const decoders = /* @__PURE__ */ new Map();\n    const lines = /* @__PURE__ */ new Map();\n    const view = () => new DataView(getMemory().buffer);\n    const write = (fd, bytes) => {\n      if (!decoders.has(fd)) decoders.set(fd, new TextDecoder());\n      let text = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });\n      let newline;\n      while ((newline = text.indexOf("\\n")) >= 0) {\n        (fd === 2 ? out.error : out.log)(text.slice(0, newline));\n        text = text.slice(newline + 1);\n      }\n      lines.set(fd, text);\n    };\n    const provided = {\n      fd_write(fd, iovs, iovsLen, nwritten) {\n        calls += 1;\n        if (fd !== 1 && fd !== 2) return 8;\n        const memory = view();\n        let total = 0;\n        for (let i = 0; i < iovsLen; i += 1) {\n          const ptr = memory.getUint32(iovs + 8 * i, true);\n          const len = memory.getUint32(iovs + 8 * i + 4, true);\n          write(fd, new Uint8Array(getMemory().buffer, ptr, len));\n          total += len;\n        }\n        memory.setUint32(nwritten, total, true);\n        return 0;\n      },\n      proc_exit(code) {\n        calls += 1;\n        throw new WasiExit(code);\n      },\n      environ_get() {\n        calls += 1;\n        return 0;\n      },\n      environ_sizes_get(count, size) {\n        calls += 1;\n        const memory = view();\n        memory.setUint32(count, 0, true);\n        memory.setUint32(size, 0, true);\n        return 0;\n      },\n      clock_time_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI clock_time_get: the engine reads no clock");\n      },\n      random_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI random_get: the engine draws no random bytes");\n      }\n    };\n    const imports = {};\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module !== WASI || kind !== "function") continue;\n      imports[name] = provided[name] ?? (() => {\n        calls += 1;\n        throw new Error(`engine.wasm called WASI ${name}, which the loader does not provide`);\n      });\n    }\n    return { imports, calls: () => calls };\n  }\n  function checkRuntime(engineModule, mathlibModule) {\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if ((module === "model" || module === WASI) && kind === "function") continue;\n      else throw new Error(`engine.wasm imports ${module}.${name}`);\n    }\n    if (!memory) throw new Error("engine.wasm imports no memory");\n    const exports = new Set(WebAssembly.Module.exports(engineModule).map((e) => e.name));\n    for (const name of ENGINE_EXPORTS) {\n      if (!exports.has(name)) throw new Error(`engine.wasm does not export ${name}`);\n    }\n    const [mathImport] = WebAssembly.Module.imports(mathlibModule);\n    if (mathImport) {\n      throw new Error(\n        `mathlib.wasm imports ${mathImport.module}.${mathImport.name}, it imports nothing`\n      );\n    }\n  }\n  function validateModelBytes(source) {\n    const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : null;\n    if (!bytes || bytes.length < 8) throw new Error("model.wasm is not a WASM binary");\n    let pos = 8;\n    const leb = (end) => {\n      let value = 0;\n      for (let shift = 0; shift < 35 && pos < end; shift += 7) {\n        const byte = bytes[pos++];\n        value += (byte & 127) * 2 ** shift;\n        if (!(byte & 128)) return value;\n      }\n      throw new Error("invalid model.wasm section encoding");\n    };\n    while (pos < bytes.length) {\n      const id = bytes[pos++];\n      const length = leb(bytes.length);\n      const end = pos + length;\n      if (end > bytes.length) throw new Error("invalid model.wasm section length");\n      if (id === 1) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          if (bytes[pos++] !== 96) throw new Error("model.wasm has an unsupported type");\n          for (let vector = 0; vector < 2; vector++) {\n            const n = leb(end);\n            for (let j = 0; j < n; j++) {\n              if (pos >= end || ![127, 126, 125, 124, 123].includes(bytes[pos++])) {\n                throw new Error("model.wasm has an unsupported reference type");\n              }\n            }\n          }\n        }\n      }\n      if (id === 13) throw new Error("model.wasm must not define exception tags");\n      if ([4, 5, 8, 9, 11, 12].includes(id)) {\n        if (id === 8 || id === 12 || leb(end) !== 0) {\n          throw new Error("model.wasm must not define tables, memories, a start function, elements or data");\n        }\n      }\n      if (id === 6) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          const type = bytes[pos++];\n          if (![127, 126, 125, 124].includes(type)) throw new Error("model.wasm has an unsupported global type");\n          if (bytes[pos++] !== 0) throw new Error("model.wasm must not define mutable globals");\n          const op = bytes[pos++];\n          if (op === 65 || op === 66) {\n            let n = 0;\n            while (pos < end && n++ < 10 && bytes[pos++] & 128) {\n            }\n          } else if (op === 67) pos += 4;\n          else if (op === 68) pos += 8;\n          else throw new Error("model.wasm has an unsupported global initializer");\n          if (pos >= end || bytes[pos++] !== 11) throw new Error("model.wasm has an invalid global initializer");\n        }\n      }\n      pos = end;\n    }\n  }\n  function checkModel(modelModule, mathlibModule) {\n    const math = new Set(\n      WebAssembly.Module.exports(mathlibModule).filter((e) => e.kind === "function").map((e) => e.name)\n    );\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(modelModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if (module === "math" && kind === "function" && math.has(name)) continue;\n      else {\n        throw new Error(\n          `model.wasm imports ${module}.${name}, which is neither env.memory nor a function of mathlib`\n        );\n      }\n    }\n    if (!memory) throw new Error("model.wasm does not import env.memory");\n  }\n  function jsonText(value) {\n    return typeof value === "string" ? value : JSON.stringify(value);\n  }\n  async function createRuntime({\n    engine,\n    mathlib,\n    console: out = globalThis.console,\n    maxMemoryPages = MAX_MEMORY_PAGES\n  }) {\n    const engineModule = await toModule(engine, "engine.wasm");\n    const mathlibModule = await toModule(mathlib, "mathlib.wasm");\n    checkRuntime(engineModule, mathlibModule);\n    const minimum = memoryMinimum(engineModule);\n    if (!Number.isSafeInteger(maxMemoryPages) || maxMemoryPages < minimum || maxMemoryPages > MAX_MEMORY_PAGES) {\n      throw new Error(`maxMemoryPages must be between ${minimum} and ${MAX_MEMORY_PAGES}`);\n    }\n    return {\n      /** The compiled modules, which a worker gets to create a runtime of its own. */\n      modules: { engine: engineModule, mathlib: mathlibModule },\n      /**\n       * Instantiates a model (a `WebAssembly.Module` or the bytes of `model.wasm`) with its\n       * description (the text of `model.json` or its object) and loads it into a new engine.\n       * Asynchronous (a Promise of the instance): bytes compile with `WebAssembly.compile`, which\n       * browsers require for modules above a few KB on the main thread.\n       */\n      async instantiate(modelWasm, description) {\n        const descText = jsonText(description);\n        const desc = typeof description === "string" ? JSON.parse(description) : description;\n        if (desc.contract !== MODEL_CONTRACT) {\n          throw new Error(`the description is of the contract ${desc.contract}, not ${MODEL_CONTRACT}`);\n        }\n        if (!(modelWasm instanceof WebAssembly.Module)) validateModelBytes(modelWasm);\n        const modelModule = await toModule(modelWasm, "model.wasm");\n        const history = WebAssembly.Module.customSections(modelModule, "sbmlsim.history");\n        const nDelays = desc.n_delays ?? 0;\n        if (history.length > 1 || history.length === 0 && nDelays !== 0) {\n          throw new Error("model.wasm history sites differ from its description");\n        }\n        if (history.length === 1) {\n          const info = new DataView(history[0]);\n          if (info.byteLength !== 8 || info.getUint32(0, true) !== 1 || info.getUint32(4, true) !== nDelays) {\n            throw new Error("model.wasm history metadata differs from its description");\n          }\n        }\n        checkModel(modelModule, mathlibModule);\n        const memory = new WebAssembly.Memory({ initial: minimum, maximum: maxMemoryPages });\n        const wasi = wasiImports(engineModule, () => memory, out);\n        const math = await WebAssembly.instantiate(mathlibModule, {});\n        const model = await WebAssembly.instantiate(modelModule, {\n          env: { memory },\n          math: math.exports\n        });\n        let engineInstance;\n        try {\n          engineInstance = await WebAssembly.instantiate(engineModule, {\n            env: { memory },\n            model: model.exports,\n            [WASI]: wasi.imports\n          });\n        } catch (error) {\n          if (error instanceof WebAssembly.LinkError) {\n            throw new Error(`engine.wasm does not instantiate with the model: ${error.message}`);\n          }\n          throw error;\n        }\n        const instance = new Instance(engineInstance.exports, memory, wasi.calls);\n        if (engineInstance.exports._initialize) {\n          instance.guard(() => engineInstance.exports._initialize());\n        }\n        instance.initializeCalls = wasi.calls();\n        instance.load(descText, desc.id);\n        return instance;\n      }\n    };\n  }\n  var preparedStates = /* @__PURE__ */ new WeakMap();\n  var PreparedSimulation = class {\n    constructor(token, state) {\n      if (token !== preparedStates) throw new TypeError("use instance.prepare()");\n      preparedStates.set(this, state);\n    }\n    get nValues() {\n      return preparedStates.get(this).nValues;\n    }\n    close() {\n      const state = preparedStates.get(this);\n      if (state.closed) return;\n      state.closed = true;\n      state.instance.plans.delete(this);\n      if (!state.instance.trapped) state.instance.guard(() => state.instance.exports.engine_release_prepared(state.handle));\n    }\n  };\n  var Instance = class {\n    constructor(exports, memory, calls) {\n      this.exports = exports;\n      this.memory = memory;\n      this.calls = calls;\n      this.trapped = false;\n      this.encoder = new TextEncoder();\n      this.decoder = new TextDecoder();\n      this.inputPtr = 0;\n      this.inputCapacity = 0;\n      this.plans = /* @__PURE__ */ new Set();\n    }\n    /** The number of calls of the engine into WASI since the instance was created. */\n    wasiCalls() {\n      return this.calls();\n    }\n    /** The size of the memory of the instance in bytes. */\n    memoryBytes() {\n      return this.memory.buffer.byteLength;\n    }\n    /**\n     * The statistics of the integrator of the last simulation: an object of the names of\n     * `STATS_NAMES` to numbers (`engine_stats_ptr`), the counts and, after them, the times and\n     * steps of the state of the solver.\n     */\n    stats() {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const ptr = this.guard(() => this.exports.engine_stats_ptr()) >>> 0;\n      const view = new DataView(this.memory.buffer, ptr, 8 * STATS_NAMES.length);\n      return Object.fromEntries(\n        STATS_NAMES.map((name, i) => [\n          name,\n          i < STATS_COUNTS ? Number(view.getBigUint64(8 * i, true)) : view.getFloat64(8 * i, true)\n        ])\n      );\n    }\n    /** The address of the output of the last call in the memory (aligned to 8). */\n    outputAddress() {\n      return this.exports.engine_output_ptr() >>> 0;\n    }\n    /**\n     * Simulates a request (an object of the contract `simulation/1` or its JSON text); gives\n     * `{ columns, nRows, values }`, the values a `Float64Array` of the rows, row major. The result\n     * does not depend on the simulations before. An error of the engine is an `EngineError`.\n     */\n    simulate(request) {\n      const code = this.call(this.exports.engine_simulate, jsonText(request));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (code === 1 && output.error) throw output.error;\n      throw new EngineError("internal", `engine_simulate returned ${code} with the output ${JSON.stringify(output.header)}`);\n    }\n    /** Prepares fixed request structure once; varying IDs define the raw value order. */\n    prepare(request, { varying = [] } = {}) {\n      if (!["engine_prepare", "engine_simulate_prepared", "engine_release_prepared"].every((name) => typeof this.exports[name] === "function")) {\n        throw new UnsupportedError("this engine does not support prepared requests");\n      }\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (this.plans.size >= 32) throw new EngineError("request", "prepared request limit reached (32)");\n      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? JSON.parse(request) : request, varying }));\n      const output = this.output();\n      if (code !== 0) throw output.error ?? new EngineError("internal", "engine_prepare failed without an error");\n      const { prepared: handle2, n_values: nValues } = output.header;\n      if (!Number.isInteger(handle2) || !Number.isSafeInteger(nValues) || nValues < 0) throw new EngineError("internal", "invalid prepared request output");\n      const plan = new PreparedSimulation(preparedStates, { instance: this, handle: handle2, nValues, closed: false });\n      this.plans.add(plan);\n      return plan;\n    }\n    simulatePrepared(plan, values = []) {\n      const state = preparedStates.get(plan);\n      if (!state || state.instance !== this || state.closed) throw new EngineError("request", "foreign or closed prepared request");\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (!Array.isArray(values) && !(values instanceof Float64Array) || values.length !== state.nValues || values.findIndex((value) => !Number.isFinite(value)) >= 0) {\n        throw new EngineError("request", `prepared request requires ${state.nValues} finite values`);\n      }\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i++) view.setFloat64(i * 8, values[i], true);\n      const code = this.guard(() => this.exports.engine_simulate_prepared(state.handle, ptr, values.length));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (output.error) throw output.error;\n      throw new EngineError("internal", "engine_simulate_prepared returned invalid output");\n    }\n    inputBuffer(length) {\n      if (length > this.inputCapacity) {\n        const capacity = Math.max(length, this.inputCapacity * 2, 256);\n        const ptr = this.guard(() => this.exports.engine_alloc(capacity)) >>> 0;\n        if (!ptr) throw new EngineError("internal", "engine_alloc found no memory for the input");\n        if (this.inputCapacity) this.guard(() => this.exports.engine_free(this.inputPtr, this.inputCapacity));\n        this.inputPtr = ptr;\n        this.inputCapacity = capacity;\n      }\n      return this.inputPtr;\n    }\n    /** Loads the description (`engine_load`). */\n    load(descText, id) {\n      const before = this.calls();\n      const code = this.call(this.exports.engine_load, descText);\n      this.loadCalls = this.calls() - before;\n      if (code !== 0) {\n        const { error } = this.output();\n        const message = error?.kind === "load" ? error.detail : `engine_load failed: ${error?.message}`;\n        throw new Error(`the engine refuses the description of model ${id}: ${message}`);\n      }\n    }\n    /** Calls `engine_load` or `engine_simulate` with `text` in a buffer of the engine. */\n    call(fn, text) {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const bytes = this.encoder.encode(text);\n      const ptr = this.inputBuffer(bytes.length);\n      new Uint8Array(this.memory.buffer, ptr, bytes.length).set(bytes);\n      const code = this.guard(() => fn(ptr, bytes.length));\n      return code;\n    }\n    /**\n     * Runs a call of the engine; whatever it throws marks the instance and is an `EngineError`\n     * `internal` ([`trapError`]), as a trap of the wasmtime host, but `WasiExit`.\n     */\n    guard(call) {\n      try {\n        return call();\n      } catch (error) {\n        this.trapped = true;\n        if (error instanceof WasiExit) throw error;\n        let panic = null;\n        try {\n          const { error: e } = this.output();\n          if (e?.engineKind === "panic") panic = e.detail;\n        } catch {\n        }\n        throw trapError(error, panic);\n      }\n    }\n    /** The output of the last call: `{ header, table }` or `{ header, error }`. */\n    output() {\n      const ptr = this.exports.engine_output_ptr() >>> 0;\n      const len = this.exports.engine_output_len() >>> 0;\n      const buffer = this.memory.buffer;\n      if (len < 4 || ptr + len > buffer.byteLength) {\n        throw new EngineError("internal", "the output of the engine is outside of the memory");\n      }\n      const view = new DataView(buffer, ptr, len);\n      const headerLength = view.getUint32(0, true);\n      if (4 + headerLength > len) {\n        throw new EngineError("internal", "the header of the output of the engine is cut off");\n      }\n      const header = JSON.parse(this.decoder.decode(new Uint8Array(buffer, ptr + 4, headerLength)));\n      if (header.error) {\n        const { kind, message, flag, time } = header.error;\n        const known = ["load", "request", "unsupported", "integration"];\n        const error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);\n        error.detail = message;\n        error.engineKind = kind;\n        return { header, error };\n      }\n      if (header.prepared !== void 0) return { header };\n      const { columns, n_rows: nRows } = header;\n      const start = 4 + headerLength + 7 & ~7;\n      const n = nRows * columns.length;\n      if (start + 8 * n !== len) {\n        throw new EngineError(\n          "internal",\n          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`\n        );\n      }\n      let values;\n      if (LITTLE_ENDIAN) {\n        values = new Float64Array(buffer, ptr + start, n).slice();\n      } else {\n        values = new Float64Array(n);\n        for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n      }\n      return { header, table: { columns, nRows, values } };\n    }\n  };\n  function trapError(error, panic = null) {\n    const what = error instanceof WebAssembly.RuntimeError ? "trapped" : `failed (${error?.name ?? "Error"})`;\n    const message = `engine.wasm ${what}: ${error?.message ?? String(error)}${panic ? ` (${panic})` : ""}`;\n    const mapped = new EngineError("internal", message);\n    mapped.cause = error;\n    return mapped;\n  }\n\n  // worker.mjs\n  var runtime = null;\n  var models = /* @__PURE__ */ new Map();\n  var post = null;\n  var queue = Promise.resolve();\n  function errorFields(error) {\n    const fields = { name: error?.name ?? "Error", message: error?.message ?? String(error) };\n    for (const name of ["kind", "detail", "flag", "time"]) {\n      if (error?.[name] !== void 0) fields[name] = error[name];\n    }\n    return fields;\n  }\n  async function instanceOf(key) {\n    const model = models.get(key);\n    if (!model) throw new Error(`the pool posted no model ${key} to this worker`);\n    if (!runtime) throw new Error("the pool posted no runtime to this worker");\n    if (!model.instance) model.instance = (await runtime).instantiate(model.module, model.description);\n    try {\n      return await model.instance;\n    } catch (error) {\n      model.instance = null;\n      throw error;\n    }\n  }\n  async function handle(message) {\n    switch (message.type) {\n      case "init":\n        runtime = createRuntime({ engine: message.engine, mathlib: message.mathlib, maxMemoryPages: message.maxMemoryPages });\n        runtime.catch(() => {\n        });\n        return;\n      case "model":\n        models.set(message.key, { module: message.module, description: message.description, instance: null, plans: /* @__PURE__ */ new Map(), definitions: /* @__PURE__ */ new Map() });\n        return;\n      case "releasePrepared": {\n        const model = models.get(message.key);\n        model?.plans.get(message.planId)?.close();\n        model?.plans.delete(message.planId);\n        model?.definitions.delete(message.planId);\n        return;\n      }\n      case "removeModel":\n        for (const plan of models.get(message.key)?.plans.values() ?? []) plan.close();\n        models.delete(message.key);\n        return;\n      case "prepare":\n      case "simulatePrepared":\n      case "simulate": {\n        let instance = null;\n        try {\n          instance = await instanceOf(message.key);\n          const model = models.get(message.key);\n          let plan;\n          if (message.type !== "simulate") {\n            if (message.request !== void 0) model.definitions.set(message.planId, { request: message.request, varying: message.varying });\n            plan = model.plans.get(message.planId);\n            if (!plan) {\n              const definition = model.definitions.get(message.planId);\n              if (!definition) throw new Error("missing prepared request definition");\n              plan = instance.prepare(definition.request, { varying: definition.varying });\n              model.plans.set(message.planId, plan);\n            }\n          }\n          if (message.type === "prepare") {\n            post({ type: "prepared", id: message.id, nValues: plan.nValues });\n            return;\n          }\n          const { columns, nRows, values } = plan ? instance.simulatePrepared(plan, message.values) : instance.simulate(message.request);\n          post({ type: "result", id: message.id, columns, nRows, values }, [values.buffer]);\n        } catch (error) {\n          if (instance?.trapped) {\n            const model = models.get(message.key);\n            model.instance = null;\n            model.plans.clear();\n          }\n          post({ type: "error", id: message.id, error: errorFields(error) });\n        }\n        return;\n      }\n      default:\n        throw new Error(`a message of the unknown type ${message.type}`);\n    }\n  }\n  function receive(message) {\n    queue = queue.then(() => handle(message)).catch((error) => console.error("sbmlsim-core worker:", error));\n  }\n  if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {\n    post = (message, transfer = []) => globalThis.postMessage(message, transfer);\n    globalThis.addEventListener("message", (event) => receive(event.data));\n  } else {\n    const specifier = "node:worker_threads";\n    import(specifier).then(({ parentPort }) => {\n      if (!parentPort) throw new Error("worker.mjs runs as a Web Worker or as a worker thread of Node");\n      post = (message, transfer = []) => parentPort.postMessage(message, transfer);\n      parentPort.on("message", receive);\n    });\n  }\n})();\n';
+  var WORKER_SOURCE = '(() => {\n  // stepper.mjs\n  var STEPPER_EXPORTS = [\n    "engine_stepper_new",\n    "engine_stepper_advance",\n    "engine_stepper_set_state",\n    "engine_stepper_state",\n    "engine_stepper_parameters",\n    "engine_stepper_set_parameters",\n    "engine_stepper_set_values",\n    "engine_stepper_readout",\n    "engine_stepper_values",\n    "engine_stepper_copy",\n    "engine_stepper_release"\n  ];\n  var TOKEN = /* @__PURE__ */ Symbol("stepper");\n  function pairsOf(values, what) {\n    let pairs;\n    if (values instanceof Map) pairs = [...values];\n    else if (values !== null && typeof values === "object" && typeof values[Symbol.iterator] === "function") {\n      pairs = [...values];\n    } else if (values !== null && typeof values === "object") pairs = Object.entries(values);\n    else throw new TypeError(`${what} are neither an object nor pairs of id and value`);\n    for (const pair of pairs) {\n      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") {\n        throw new TypeError(`${what} are no pairs of an id and a value`);\n      }\n    }\n    return pairs;\n  }\n  function doublesOf(values, what) {\n    if (values instanceof Float64Array) return values;\n    if (Array.isArray(values) || ArrayBuffer.isView(values)) return Float64Array.from(values, Number);\n    throw new TypeError(`${what} is no array of numbers`);\n  }\n  function stateIdsOf(description) {\n    return description.states.map(\n      (state) => state.kind?.species?.stores_concentration ? `[${state.id}]` : state.id\n    );\n  }\n  function createStepper(instance, { settings = {}, changes = {} } = {}) {\n    if (!STEPPER_EXPORTS.every((name) => typeof instance.exports[name] === "function")) {\n      throw new UnsupportedError("this engine has no steppers");\n    }\n    if (settings === null || typeof settings !== "object" || Array.isArray(settings)) {\n      throw new TypeError("the settings of a stepper are no object");\n    }\n    const pairs = pairsOf(changes, "the changes of a stepper");\n    for (const [id, value] of pairs) {\n      if (typeof value !== "number" || !Number.isFinite(value)) {\n        throw new TypeError(`the change of ${id} is ${value}, no finite number`);\n      }\n    }\n    const code = instance.call(instance.exports.engine_stepper_new, JSON.stringify({ settings, changes: pairs }));\n    const { header, values } = instance.valuesOutput(code, "engine_stepper_new");\n    const shared = {\n      instance,\n      stateIds: stateIdsOf(instance.description),\n      parameterIds: instance.description.parameters.map((p) => p.id),\n      parameterIndex: /* @__PURE__ */ new Map()\n    };\n    instance.description.parameters.forEach((p, at) => {\n      if (!shared.parameterIndex.has(p.id)) shared.parameterIndex.set(p.id, at);\n    });\n    return new Stepper(TOKEN, shared, header, values);\n  }\n  var Stepper = class _Stepper {\n    constructor(token, shared, { stepper, time }, state) {\n      if (token !== TOKEN) throw new TypeError("use instance.stepper()");\n      this._shared = shared;\n      this._id = stepper;\n      this._time = time;\n      this._state = state;\n      this._readout = null;\n      this._closed = false;\n    }\n    /** The selection of every value of the state: `[S]` of a species which stores its concentration. */\n    get stateIds() {\n      return [...this._shared.stateIds];\n    }\n    /** The ids of the parameters of the model, in their order. */\n    get parameterIds() {\n      return [...this._shared.parameterIds];\n    }\n    /** The state, a new `Float64Array` in the order of `stateIds`. */\n    get state() {\n      this._check();\n      return Float64Array.from(this._state);\n    }\n    /** The time of the state. */\n    get time() {\n      this._check();\n      return this._time;\n    }\n    /** The parameters, a new `Float64Array` in the order of `parameterIds`. */\n    get parameters() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_parameters(this._id));\n      return instance.valuesOutput(code, "engine_stepper_parameters").values;\n    }\n    /**\n     * Integrates from `state` at `t0` (the state and the time of the stepper without them) to `t1`\n     * and gives `{ state, time, steps, rejected }`; the stepper holds that state afterwards.\n     */\n    advance(t1, { state, t0 } = {}) {\n      const instance = this._instance();\n      const y = state === void 0 || state === null ? this._state : doublesOf(state, "the state");\n      const start = t0 === void 0 || t0 === null ? this._time : Number(t0);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_advance(this._id, ptr, y.length, start, Number(t1))\n      );\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_advance");\n      this._state = values;\n      this._time = header.time;\n      return { state: Float64Array.from(values), time: header.time, steps: header.steps, rejected: header.rejected };\n    }\n    /** Sets the state and its time (the time of the stepper without one), without integrating. */\n    setState(state, time) {\n      const instance = this._instance();\n      const y = Float64Array.from(doublesOf(state, "the state"));\n      const t = time === void 0 || time === null ? this._time : Number(time);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(() => instance.exports.engine_stepper_set_state(this._id, ptr, y.length, t));\n      instance.valuesOutput(code, "engine_stepper_set_state");\n      this._state = y;\n      this._time = t;\n    }\n    /** Sets parameters by their id (an object, a `Map` or pairs) for the advances after it. */\n    setParameters(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the parameters");\n      const flat = new Float64Array(2 * pairs.length);\n      pairs.forEach(([id, value], i) => {\n        const at = this._shared.parameterIndex.get(id);\n        if (at === void 0) {\n          throw new EngineError("request", `model ${instance.description.id} has no parameter ${id}`);\n        }\n        flat[2 * i] = at;\n        flat[2 * i + 1] = typeof value === "number" ? value : NaN;\n      });\n      const ptr = instance.writeDoubles(flat);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_set_parameters(this._id, ptr, pairs.length)\n      );\n      instance.valuesOutput(code, "engine_stepper_set_parameters");\n    }\n    /**\n     * Sets values by selection (an object, a `Map` or pairs), one after the other in their order:\n     * `S` the amount of a species, `[S]` its concentration (converted with the size of its\n     * compartment at that point), any other id the value of its entity; a compartment keeps the\n     * amounts of the species which store their amount (a species which stores its concentration\n     * keeps it). Each value a finite number.\n     */\n    setValues(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the values");\n      for (const [id, value] of pairs) {\n        if (typeof value !== "number" || !Number.isFinite(value)) {\n          throw new TypeError(`the value of ${id} is ${value}, no finite number`);\n        }\n      }\n      const code = instance.guard(() => {\n        const bytes = instance.encoder.encode(JSON.stringify(pairs));\n        const ptr = instance.inputBuffer(bytes.length);\n        new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n        return instance.exports.engine_stepper_set_values(this._id, ptr, bytes.length);\n      });\n      const { header, values: state } = instance.valuesOutput(code, "engine_stepper_set_values");\n      this._state = state;\n      this._time = header.time;\n    }\n    /**\n     * The values of the selections at the time and the state of the stepper, a `Float64Array` in\n     * their order: the selections of a simulation, the rates of change `X\'` and the elasticities\n     * `uec(R, S)` (see `Readout` of the engine); the selections are resolved once and kept for the\n     * reads of the same ones.\n     */\n    values(selections) {\n      const instance = this._instance();\n      if (!Array.isArray(selections) || !selections.every((id) => typeof id === "string")) {\n        throw new TypeError("the selections are no array of ids");\n      }\n      const key = JSON.stringify(selections);\n      if (this._readout !== key) {\n        const code2 = instance.guard(() => {\n          const bytes = instance.encoder.encode(key);\n          const ptr = instance.inputBuffer(bytes.length);\n          new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n          return instance.exports.engine_stepper_readout(this._id, ptr, bytes.length);\n        });\n        this._readout = null;\n        instance.valuesOutput(code2, "engine_stepper_readout");\n        this._readout = key;\n      }\n      const code = instance.guard(() => instance.exports.engine_stepper_values(this._id));\n      return instance.valuesOutput(code, "engine_stepper_values").values;\n    }\n    /** A copy by its state in the same instance, which advances with the bits of this one. */\n    copy() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_copy(this._id));\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_copy");\n      return new _Stepper(TOKEN, this._shared, header, values);\n    }\n    /** Releases the stepper in its instance; a repeated close is harmless. */\n    close() {\n      if (this._closed) return;\n      this._closed = true;\n      const { instance } = this._shared;\n      if (!instance.trapped) instance.guard(() => instance.exports.engine_stepper_release(this._id));\n    }\n    /** Throws for a closed stepper. */\n    _check() {\n      if (this._closed) throw new EngineError("request", "the stepper is closed");\n    }\n    /** The instance of an open stepper which did not trap. */\n    _instance() {\n      this._check();\n      const { instance } = this._shared;\n      if (instance.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      return instance;\n    }\n  };\n\n  // loader.mjs\n  var MODEL_CONTRACT = "model/2";\n  var MAX_MEMORY_PAGES = 32768;\n  var ENGINE_SECTION = "sbmlsim.engine";\n  var ENGINE_OUTPUT_FORMAT = 2;\n  var WASI = "wasi_snapshot_preview1";\n  var ENGINE_EXPORTS = [\n    "engine_alloc",\n    "engine_free",\n    "engine_load",\n    "engine_simulate",\n    "engine_output_ptr",\n    "engine_output_len",\n    "engine_stats_ptr"\n  ];\n  var STATS_NAMES = [\n    "steps",\n    "rhs_evals",\n    "jacobian_evals",\n    "jacobian_rhs_evals",\n    "jacobian_fallbacks",\n    "linear_setups",\n    "error_test_failures",\n    "nonlinear_iterations",\n    "nonlinear_convergence_failures",\n    "root_evals",\n    "integrations",\n    "probe_rhs_evals",\n    "steady_state_rhs_evals",\n    "linear_iterations",\n    "linear_convergence_failures",\n    "jacobian_vector_evals",\n    "preconditioner_evals",\n    "preconditioner_solves",\n    "sensitivity_rhs_evals",\n    "sensitivity_model_rhs_evals",\n    "sensitivity_jac_p_evals",\n    "stability_order_reductions",\n    "last_order",\n    "current_order",\n    "actual_initial_time_step",\n    "last_time_step",\n    "current_time_step",\n    "current_time"\n  ];\n  var STATS_COUNTS = 24;\n  var LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;\n  var EngineError = class extends Error {\n    constructor(kind, message, { flag, time } = {}) {\n      super(`${kind}: ${message}`);\n      this.name = "EngineError";\n      this.kind = kind;\n      this.detail = message;\n      if (flag !== void 0) this.flag = flag;\n      if (time !== void 0) this.time = time === null ? NaN : time;\n    }\n  };\n  var UnsupportedError = class extends EngineError {\n    constructor(message) {\n      super("unsupported", message);\n      this.name = "UnsupportedError";\n    }\n  };\n  var WasiExit = class extends Error {\n    constructor(code) {\n      super(`engine.wasm called proc_exit(${code})`);\n      this.name = "WasiExit";\n      this.code = code;\n    }\n  };\n  async function toModule(source, what) {\n    if (source instanceof WebAssembly.Module) return source;\n    try {\n      return await WebAssembly.compile(source);\n    } catch (error) {\n      throw new Error(`${what} does not compile: ${error.message}`);\n    }\n  }\n  function memoryMinimum(engineModule) {\n    const sections = WebAssembly.Module.customSections(engineModule, ENGINE_SECTION);\n    if (sections.length !== 1) {\n      throw new Error(\n        `engine.wasm has no custom section ${ENGINE_SECTION} with the minimum of its memory and the version of its output (the build script of sbmlsim-host adds it)`\n      );\n    }\n    const { memory_minimum_pages: pages, output_format: format } = JSON.parse(\n      new TextDecoder().decode(sections[0])\n    );\n    if (format === void 0) {\n      throw new Error(\n        `engine.wasm declares no output format in its section ${ENGINE_SECTION}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (format !== ENGINE_OUTPUT_FORMAT) {\n      throw new Error(\n        `engine.wasm writes the output format ${format}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (!Number.isInteger(pages) || pages < 0 || pages > MAX_MEMORY_PAGES) {\n      throw new Error(`engine.wasm declares a memory of ${pages} pages`);\n    }\n    return pages;\n  }\n  function wasiImports(engineModule, getMemory, out) {\n    let calls = 0;\n    const decoders = /* @__PURE__ */ new Map();\n    const lines = /* @__PURE__ */ new Map();\n    const view = () => new DataView(getMemory().buffer);\n    const write = (fd, bytes) => {\n      if (!decoders.has(fd)) decoders.set(fd, new TextDecoder());\n      let text = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });\n      let newline;\n      while ((newline = text.indexOf("\\n")) >= 0) {\n        (fd === 2 ? out.error : out.log)(text.slice(0, newline));\n        text = text.slice(newline + 1);\n      }\n      lines.set(fd, text);\n    };\n    const provided = {\n      fd_write(fd, iovs, iovsLen, nwritten) {\n        calls += 1;\n        if (fd !== 1 && fd !== 2) return 8;\n        const memory = view();\n        let total = 0;\n        for (let i = 0; i < iovsLen; i += 1) {\n          const ptr = memory.getUint32(iovs + 8 * i, true);\n          const len = memory.getUint32(iovs + 8 * i + 4, true);\n          write(fd, new Uint8Array(getMemory().buffer, ptr, len));\n          total += len;\n        }\n        memory.setUint32(nwritten, total, true);\n        return 0;\n      },\n      proc_exit(code) {\n        calls += 1;\n        throw new WasiExit(code);\n      },\n      environ_get() {\n        calls += 1;\n        return 0;\n      },\n      environ_sizes_get(count, size) {\n        calls += 1;\n        const memory = view();\n        memory.setUint32(count, 0, true);\n        memory.setUint32(size, 0, true);\n        return 0;\n      },\n      clock_time_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI clock_time_get: the engine reads no clock");\n      },\n      random_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI random_get: the engine draws no random bytes");\n      }\n    };\n    const imports = {};\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module !== WASI || kind !== "function") continue;\n      imports[name] = provided[name] ?? (() => {\n        calls += 1;\n        throw new Error(`engine.wasm called WASI ${name}, which the loader does not provide`);\n      });\n    }\n    return { imports, calls: () => calls };\n  }\n  function checkRuntime(engineModule, mathlibModule) {\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if ((module === "model" || module === WASI) && kind === "function") continue;\n      else throw new Error(`engine.wasm imports ${module}.${name}`);\n    }\n    if (!memory) throw new Error("engine.wasm imports no memory");\n    const exports = new Set(WebAssembly.Module.exports(engineModule).map((e) => e.name));\n    for (const name of ENGINE_EXPORTS) {\n      if (!exports.has(name)) throw new Error(`engine.wasm does not export ${name}`);\n    }\n    const [mathImport] = WebAssembly.Module.imports(mathlibModule);\n    if (mathImport) {\n      throw new Error(\n        `mathlib.wasm imports ${mathImport.module}.${mathImport.name}, it imports nothing`\n      );\n    }\n  }\n  function validateModelBytes(source) {\n    const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : null;\n    if (!bytes || bytes.length < 8) throw new Error("model.wasm is not a WASM binary");\n    let pos = 8;\n    const leb = (end) => {\n      let value = 0;\n      for (let shift = 0; shift < 35 && pos < end; shift += 7) {\n        const byte = bytes[pos++];\n        value += (byte & 127) * 2 ** shift;\n        if (!(byte & 128)) return value;\n      }\n      throw new Error("invalid model.wasm section encoding");\n    };\n    while (pos < bytes.length) {\n      const id = bytes[pos++];\n      const length = leb(bytes.length);\n      const end = pos + length;\n      if (end > bytes.length) throw new Error("invalid model.wasm section length");\n      if (id === 1) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          if (bytes[pos++] !== 96) throw new Error("model.wasm has an unsupported type");\n          for (let vector = 0; vector < 2; vector++) {\n            const n = leb(end);\n            for (let j = 0; j < n; j++) {\n              if (pos >= end || ![127, 126, 125, 124, 123].includes(bytes[pos++])) {\n                throw new Error("model.wasm has an unsupported reference type");\n              }\n            }\n          }\n        }\n      }\n      if (id === 13) throw new Error("model.wasm must not define exception tags");\n      if ([4, 5, 8, 9, 11, 12].includes(id)) {\n        if (id === 8 || id === 12 || leb(end) !== 0) {\n          throw new Error("model.wasm must not define tables, memories, a start function, elements or data");\n        }\n      }\n      if (id === 6) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          const type = bytes[pos++];\n          if (![127, 126, 125, 124].includes(type)) throw new Error("model.wasm has an unsupported global type");\n          if (bytes[pos++] !== 0) throw new Error("model.wasm must not define mutable globals");\n          const op = bytes[pos++];\n          if (op === 65 || op === 66) {\n            let n = 0;\n            while (pos < end && n++ < 10 && bytes[pos++] & 128) {\n            }\n          } else if (op === 67) pos += 4;\n          else if (op === 68) pos += 8;\n          else throw new Error("model.wasm has an unsupported global initializer");\n          if (pos >= end || bytes[pos++] !== 11) throw new Error("model.wasm has an invalid global initializer");\n        }\n      }\n      pos = end;\n    }\n  }\n  function checkModel(modelModule, mathlibModule) {\n    const math = new Set(\n      WebAssembly.Module.exports(mathlibModule).filter((e) => e.kind === "function").map((e) => e.name)\n    );\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(modelModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if (module === "math" && kind === "function" && math.has(name)) continue;\n      else {\n        throw new Error(\n          `model.wasm imports ${module}.${name}, which is neither env.memory nor a function of mathlib`\n        );\n      }\n    }\n    if (!memory) throw new Error("model.wasm does not import env.memory");\n  }\n  function jsonText(value) {\n    return typeof value === "string" ? value : JSON.stringify(value);\n  }\n  async function createRuntime({\n    engine,\n    mathlib,\n    console: out = globalThis.console,\n    maxMemoryPages = MAX_MEMORY_PAGES\n  }) {\n    const engineModule = await toModule(engine, "engine.wasm");\n    const mathlibModule = await toModule(mathlib, "mathlib.wasm");\n    checkRuntime(engineModule, mathlibModule);\n    const minimum = memoryMinimum(engineModule);\n    if (!Number.isSafeInteger(maxMemoryPages) || maxMemoryPages < minimum || maxMemoryPages > MAX_MEMORY_PAGES) {\n      throw new Error(`maxMemoryPages must be between ${minimum} and ${MAX_MEMORY_PAGES}`);\n    }\n    return {\n      /** The compiled modules, which a worker gets to create a runtime of its own. */\n      modules: { engine: engineModule, mathlib: mathlibModule },\n      /**\n       * Instantiates a model (a `WebAssembly.Module` or the bytes of `model.wasm`) with its\n       * description (the text of `model.json` or its object) and loads it into a new engine.\n       * Asynchronous (a Promise of the instance): bytes compile with `WebAssembly.compile`, which\n       * browsers require for modules above a few KB on the main thread.\n       */\n      async instantiate(modelWasm, description) {\n        const descText = jsonText(description);\n        const desc = typeof description === "string" ? JSON.parse(description) : description;\n        if (desc.contract !== MODEL_CONTRACT) {\n          throw new Error(`the description is of the contract ${desc.contract}, not ${MODEL_CONTRACT}`);\n        }\n        if (!(modelWasm instanceof WebAssembly.Module)) validateModelBytes(modelWasm);\n        const modelModule = await toModule(modelWasm, "model.wasm");\n        const history = WebAssembly.Module.customSections(modelModule, "sbmlsim.history");\n        const nDelays = desc.n_delays ?? 0;\n        if (history.length > 1 || history.length === 0 && nDelays !== 0) {\n          throw new Error("model.wasm history sites differ from its description");\n        }\n        if (history.length === 1) {\n          const info = new DataView(history[0]);\n          if (info.byteLength !== 8 || info.getUint32(0, true) !== 1 || info.getUint32(4, true) !== nDelays) {\n            throw new Error("model.wasm history metadata differs from its description");\n          }\n        }\n        checkModel(modelModule, mathlibModule);\n        const memory = new WebAssembly.Memory({ initial: minimum, maximum: maxMemoryPages });\n        const wasi = wasiImports(engineModule, () => memory, out);\n        const math = await WebAssembly.instantiate(mathlibModule, {});\n        const model = await WebAssembly.instantiate(modelModule, {\n          env: { memory },\n          math: math.exports\n        });\n        let engineInstance;\n        try {\n          engineInstance = await WebAssembly.instantiate(engineModule, {\n            env: { memory },\n            model: model.exports,\n            [WASI]: wasi.imports\n          });\n        } catch (error) {\n          if (error instanceof WebAssembly.LinkError) {\n            throw new Error(`engine.wasm does not instantiate with the model: ${error.message}`);\n          }\n          throw error;\n        }\n        const instance = new Instance(engineInstance.exports, memory, wasi.calls);\n        instance.description = desc;\n        if (engineInstance.exports._initialize) {\n          instance.guard(() => engineInstance.exports._initialize());\n        }\n        instance.initializeCalls = wasi.calls();\n        instance.load(descText, desc.id);\n        return instance;\n      }\n    };\n  }\n  var preparedStates = /* @__PURE__ */ new WeakMap();\n  var PreparedSimulation = class {\n    constructor(token, state) {\n      if (token !== preparedStates) throw new TypeError("use instance.prepare()");\n      preparedStates.set(this, state);\n    }\n    get nValues() {\n      return preparedStates.get(this).nValues;\n    }\n    close() {\n      const state = preparedStates.get(this);\n      if (state.closed) return;\n      state.closed = true;\n      state.instance.plans.delete(this);\n      if (!state.instance.trapped) state.instance.guard(() => state.instance.exports.engine_release_prepared(state.handle));\n    }\n  };\n  var Instance = class {\n    constructor(exports, memory, calls) {\n      this.exports = exports;\n      this.memory = memory;\n      this.calls = calls;\n      this.trapped = false;\n      this.encoder = new TextEncoder();\n      this.decoder = new TextDecoder();\n      this.inputPtr = 0;\n      this.inputCapacity = 0;\n      this.plans = /* @__PURE__ */ new Set();\n    }\n    /** The number of calls of the engine into WASI since the instance was created. */\n    wasiCalls() {\n      return this.calls();\n    }\n    /** The size of the memory of the instance in bytes. */\n    memoryBytes() {\n      return this.memory.buffer.byteLength;\n    }\n    /**\n     * The statistics of the integrator of the last simulation: an object of the names of\n     * `STATS_NAMES` to numbers (`engine_stats_ptr`), the counts and, after them, the times and\n     * steps of the state of the solver.\n     */\n    stats() {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const ptr = this.guard(() => this.exports.engine_stats_ptr()) >>> 0;\n      const view = new DataView(this.memory.buffer, ptr, 8 * STATS_NAMES.length);\n      return Object.fromEntries(\n        STATS_NAMES.map((name, i) => [\n          name,\n          i < STATS_COUNTS ? Number(view.getBigUint64(8 * i, true)) : view.getFloat64(8 * i, true)\n        ])\n      );\n    }\n    /** The address of the output of the last call in the memory (aligned to 8). */\n    outputAddress() {\n      return this.exports.engine_output_ptr() >>> 0;\n    }\n    /**\n     * Simulates a request (an object of the contract `simulation/1` or its JSON text); gives\n     * `{ columns, nRows, values }`, the values a `Float64Array` of the rows, row major. The result\n     * does not depend on the simulations before. An error of the engine is an `EngineError`.\n     */\n    simulate(request) {\n      const code = this.call(this.exports.engine_simulate, jsonText(request));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (code === 1 && output.error) throw output.error;\n      throw new EngineError("internal", `engine_simulate returned ${code} with the output ${JSON.stringify(output.header)}`);\n    }\n    /**\n     * A stepper of the model (since 0.49.0): an instance of its own in the memory of this one,\n     * advanced from a given state one interval at a time, see `stepper.mjs`. `settings` are the\n     * settings of the integrator of `simulation/1`, every field left out at its default, `changes`\n     * the pre-initialization values of a request (an object, a `Map` or pairs of id and value).\n     */\n    stepper(options = {}) {\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      return createStepper(this, options);\n    }\n    /** Writes doubles into the input buffer of the engine and gives their address (aligned to 8). */\n    writeDoubles(values) {\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i += 1) view.setFloat64(i * 8, values[i], true);\n      return ptr;\n    }\n    /**\n     * The header and the values of the output of a call which answers a header with values behind\n     * it (the calls of a stepper), the values a new `Float64Array`; throws the error of an output of\n     * an error.\n     */\n    valuesOutput(code, name) {\n      const { header, error, read } = this.readOutput();\n      if (code !== 0) throw error ?? new EngineError("internal", `${name} returned ${code} without an error`);\n      if (error) throw error;\n      const n = read.available / 8;\n      if (!Number.isInteger(n)) throw new EngineError("internal", `the output of ${name} holds no whole doubles`);\n      return { header, values: read.doubles(n) };\n    }\n    /** Prepares fixed request structure once; varying IDs define the raw value order. */\n    prepare(request, { varying = [] } = {}) {\n      if (!["engine_prepare", "engine_simulate_prepared", "engine_release_prepared"].every((name) => typeof this.exports[name] === "function")) {\n        throw new UnsupportedError("this engine does not support prepared requests");\n      }\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (this.plans.size >= 32) throw new EngineError("request", "prepared request limit reached (32)");\n      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? JSON.parse(request) : request, varying }));\n      const output = this.output();\n      if (code !== 0) throw output.error ?? new EngineError("internal", "engine_prepare failed without an error");\n      const { prepared: handle2, n_values: nValues } = output.header;\n      if (!Number.isInteger(handle2) || !Number.isSafeInteger(nValues) || nValues < 0) throw new EngineError("internal", "invalid prepared request output");\n      const plan = new PreparedSimulation(preparedStates, { instance: this, handle: handle2, nValues, closed: false });\n      this.plans.add(plan);\n      return plan;\n    }\n    simulatePrepared(plan, values = []) {\n      const state = preparedStates.get(plan);\n      if (!state || state.instance !== this || state.closed) throw new EngineError("request", "foreign or closed prepared request");\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (!Array.isArray(values) && !(values instanceof Float64Array) || values.length !== state.nValues || values.findIndex((value) => !Number.isFinite(value)) >= 0) {\n        throw new EngineError("request", `prepared request requires ${state.nValues} finite values`);\n      }\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i++) view.setFloat64(i * 8, values[i], true);\n      const code = this.guard(() => this.exports.engine_simulate_prepared(state.handle, ptr, values.length));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (output.error) throw output.error;\n      throw new EngineError("internal", "engine_simulate_prepared returned invalid output");\n    }\n    inputBuffer(length) {\n      if (length > this.inputCapacity) {\n        const capacity = Math.max(length, this.inputCapacity * 2, 256);\n        const ptr = this.guard(() => this.exports.engine_alloc(capacity)) >>> 0;\n        if (!ptr) throw new EngineError("internal", "engine_alloc found no memory for the input");\n        if (this.inputCapacity) this.guard(() => this.exports.engine_free(this.inputPtr, this.inputCapacity));\n        this.inputPtr = ptr;\n        this.inputCapacity = capacity;\n      }\n      return this.inputPtr;\n    }\n    /** Loads the description (`engine_load`). */\n    load(descText, id) {\n      const before = this.calls();\n      const code = this.call(this.exports.engine_load, descText);\n      this.loadCalls = this.calls() - before;\n      if (code !== 0) {\n        const { error } = this.output();\n        const message = error?.kind === "load" ? error.detail : `engine_load failed: ${error?.message}`;\n        throw new Error(`the engine refuses the description of model ${id}: ${message}`);\n      }\n    }\n    /** Calls `engine_load` or `engine_simulate` with `text` in a buffer of the engine. */\n    call(fn, text) {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const bytes = this.encoder.encode(text);\n      const ptr = this.inputBuffer(bytes.length);\n      new Uint8Array(this.memory.buffer, ptr, bytes.length).set(bytes);\n      const code = this.guard(() => fn(ptr, bytes.length));\n      return code;\n    }\n    /**\n     * Runs a call of the engine; whatever it throws marks the instance and is an `EngineError`\n     * `internal` ([`trapError`]), as a trap of the wasmtime host, but `WasiExit`.\n     */\n    guard(call) {\n      try {\n        return call();\n      } catch (error) {\n        this.trapped = true;\n        if (error instanceof WasiExit) throw error;\n        let panic = null;\n        try {\n          const { error: e } = this.output();\n          if (e?.engineKind === "panic") panic = e.detail;\n        } catch {\n        }\n        throw trapError(error, panic);\n      }\n    }\n    /** The output of the last call: `{ header, table }` or `{ header, error }`. */\n    output() {\n      const { header, error, read } = this.readOutput();\n      if (error) return { header, error };\n      if (header.prepared !== void 0) return { header };\n      const { columns, n_rows: nRows } = header;\n      const n = nRows * columns.length;\n      if (8 * n !== read.available) {\n        throw new EngineError(\n          "internal",\n          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`\n        );\n      }\n      return { header, table: { columns, nRows, values: read.doubles(n) } };\n    }\n    /**\n     * The output of the last call, read once for every caller (`output`, `valuesOutput`): its\n     * header, the `EngineError` of a header of an error, and `read`, the bytes after the header\n     * (`available`) and `doubles(n)`, the first `n` values behind the header as a new\n     * `Float64Array` (the output is aligned to 8, so they are a view of the memory, copied once,\n     * since the memory is reused by the next call; the bits are kept, NaN payloads too).\n     */\n    readOutput() {\n      const ptr = this.exports.engine_output_ptr() >>> 0;\n      const len = this.exports.engine_output_len() >>> 0;\n      const buffer = this.memory.buffer;\n      if (len < 4 || ptr + len > buffer.byteLength) {\n        throw new EngineError("internal", "the output of the engine is outside of the memory");\n      }\n      const view = new DataView(buffer, ptr, len);\n      const headerLength = view.getUint32(0, true);\n      if (4 + headerLength > len) {\n        throw new EngineError("internal", "the header of the output of the engine is cut off");\n      }\n      const header = JSON.parse(this.decoder.decode(new Uint8Array(buffer, ptr + 4, headerLength)));\n      let error = null;\n      if (header.error) {\n        const { kind, message, flag, time } = header.error;\n        const known = ["load", "request", "unsupported", "integration"];\n        error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);\n        error.detail = message;\n        error.engineKind = kind;\n      }\n      const start = Math.min(4 + headerLength + 7 & ~7, len);\n      const read = {\n        available: len - start,\n        doubles(n) {\n          if (LITTLE_ENDIAN) return new Float64Array(buffer, ptr + start, n).slice();\n          const values = new Float64Array(n);\n          for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n          return values;\n        }\n      };\n      return { header, error, read };\n    }\n  };\n  function trapError(error, panic = null) {\n    const what = error instanceof WebAssembly.RuntimeError ? "trapped" : `failed (${error?.name ?? "Error"})`;\n    const message = `engine.wasm ${what}: ${error?.message ?? String(error)}${panic ? ` (${panic})` : ""}`;\n    const mapped = new EngineError("internal", message);\n    mapped.cause = error;\n    return mapped;\n  }\n\n  // worker.mjs\n  var runtime = null;\n  var models = /* @__PURE__ */ new Map();\n  var post = null;\n  var queue = Promise.resolve();\n  function errorFields(error) {\n    const fields = { name: error?.name ?? "Error", message: error?.message ?? String(error) };\n    for (const name of ["kind", "detail", "flag", "time"]) {\n      if (error?.[name] !== void 0) fields[name] = error[name];\n    }\n    return fields;\n  }\n  async function instanceOf(key) {\n    const model = models.get(key);\n    if (!model) throw new Error(`the pool posted no model ${key} to this worker`);\n    if (!runtime) throw new Error("the pool posted no runtime to this worker");\n    if (!model.instance) model.instance = (await runtime).instantiate(model.module, model.description);\n    try {\n      return await model.instance;\n    } catch (error) {\n      model.instance = null;\n      throw error;\n    }\n  }\n  async function handle(message) {\n    switch (message.type) {\n      case "init":\n        runtime = createRuntime({ engine: message.engine, mathlib: message.mathlib, maxMemoryPages: message.maxMemoryPages });\n        runtime.catch(() => {\n        });\n        return;\n      case "model":\n        models.set(message.key, { module: message.module, description: message.description, instance: null, plans: /* @__PURE__ */ new Map(), definitions: /* @__PURE__ */ new Map() });\n        return;\n      case "releasePrepared": {\n        const model = models.get(message.key);\n        model?.plans.get(message.planId)?.close();\n        model?.plans.delete(message.planId);\n        model?.definitions.delete(message.planId);\n        return;\n      }\n      case "removeModel":\n        for (const plan of models.get(message.key)?.plans.values() ?? []) plan.close();\n        models.delete(message.key);\n        return;\n      case "prepare":\n      case "simulatePrepared":\n      case "simulate": {\n        let instance = null;\n        try {\n          instance = await instanceOf(message.key);\n          const model = models.get(message.key);\n          let plan;\n          if (message.type !== "simulate") {\n            if (message.request !== void 0) model.definitions.set(message.planId, { request: message.request, varying: message.varying });\n            plan = model.plans.get(message.planId);\n            if (!plan) {\n              const definition = model.definitions.get(message.planId);\n              if (!definition) throw new Error("missing prepared request definition");\n              plan = instance.prepare(definition.request, { varying: definition.varying });\n              model.plans.set(message.planId, plan);\n            }\n          }\n          if (message.type === "prepare") {\n            post({ type: "prepared", id: message.id, nValues: plan.nValues });\n            return;\n          }\n          const { columns, nRows, values } = plan ? instance.simulatePrepared(plan, message.values) : instance.simulate(message.request);\n          post({ type: "result", id: message.id, columns, nRows, values }, [values.buffer]);\n        } catch (error) {\n          if (instance?.trapped) {\n            const model = models.get(message.key);\n            model.instance = null;\n            model.plans.clear();\n          }\n          post({ type: "error", id: message.id, error: errorFields(error) });\n        }\n        return;\n      }\n      default:\n        throw new Error(`a message of the unknown type ${message.type}`);\n    }\n  }\n  function receive(message) {\n    queue = queue.then(() => handle(message)).catch((error) => console.error("sbmlsim-core worker:", error));\n  }\n  if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {\n    post = (message, transfer = []) => globalThis.postMessage(message, transfer);\n    globalThis.addEventListener("message", (event) => receive(event.data));\n  } else {\n    const specifier = "node:worker_threads";\n    import(specifier).then(({ parentPort }) => {\n      if (!parentPort) throw new Error("worker.mjs runs as a Web Worker or as a worker thread of Node");\n      post = (message, transfer = []) => parentPort.postMessage(message, transfer);\n      parentPort.on("message", receive);\n    });\n  }\n})();\n';
   var ORIGIN = "https://sbmlsim-core.invalid";
   var BUNDLE_URL = `${ORIGIN}/bundle/bundle.json`;
   function blobWorkers(source = WORKER_SOURCE) {
