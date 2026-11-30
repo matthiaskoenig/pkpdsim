@@ -165,20 +165,20 @@ def temperature_objects(
         f"f_Ea = {f_ea.value} and the reference {t_ref.value} C of the perfusion "
         f"table; {f_ea.notes}",
     )
-    t_abs = f"{ABSOLUTE_ZERO} {PU.degC.sid}"
+    t_abs = f"{ABSOLUTE_ZERO} {PU.delta_degC.sid}"
     return core.CoreObjects(
         parameters=[
             value_parameter(
                 variable,
                 temperature,
-                PU.degC,
+                PU.delta_degC,
                 "temperature",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),
             value_parameter(
                 ids.TEMPERATURE_REF,
                 t_ref,
-                PU.degC,
+                PU.delta_degC,
                 "reference temperature of the rates",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),
@@ -241,7 +241,7 @@ def oxygen_objects() -> core.CoreObjects:
             value_parameter(
                 ids.SOLUBILITY_TEMPERATURE,
                 table_value("oxygen", "temperature"),
-                PU.degC,
+                PU.delta_degC,
                 "reference temperature of the solubility of oxygen",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),

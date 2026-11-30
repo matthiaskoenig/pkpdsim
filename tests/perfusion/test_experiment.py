@@ -543,6 +543,29 @@ def test_sbmlsim_reads_a_temperature_quantity_in_kelvin_as_kelvin(
     assert _column(result, ids.F_T)[0] > 100.0
 
 
+def test_sbmlsim_reads_the_unit_of_the_temperature_as_pint_delta_degc(
+    liver_path: Path,
+) -> None:
+    """`T` is in `delta_degC`, pint's kelvin step: `Q(37, "delta_degC")` is 37.
+
+    A quantity in `degC` keeps its offset to kelvin, 310.15, which the guard
+    of the experiments refuses.
+    """
+    simulator = Simulator(n_workers=1)
+    model = simulator.load(liver_path)
+    model.selections = ["time", ids.TEMPERATURE, ids.F_T]
+    result = simulator.simulate(
+        model,
+        Simulation(
+            end=1.0,
+            steps=1,
+            preinit_changes={ids.TEMPERATURE: Q(37.0, "delta_degC")},
+        ),
+    )
+    assert _column(result, ids.TEMPERATURE)[0] == pytest.approx(37.0)
+    assert _column(result, ids.F_T)[0] == pytest.approx(1.0)
+
+
 def test_an_experiment_refuses_a_temperature_quantity(
     experiment: type[PerfusionSimulationExperiment],
 ) -> None:

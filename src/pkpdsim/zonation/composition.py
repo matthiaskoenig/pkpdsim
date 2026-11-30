@@ -378,7 +378,7 @@ def compose(
         else Parameter(
             ids.TEMPERATURE,
             REFERENCE_TEMPERATURE,
-            unit=OrganUnits.degC,
+            unit=OrganUnits.delta_degC,
             name="temperature of the liver, the same in all zones",
             constant=True,
             sboTerm=SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,

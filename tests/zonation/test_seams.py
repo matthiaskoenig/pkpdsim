@@ -223,7 +223,7 @@ def test_a_given_temperature_parameter_replaces_the_default() -> None:
     mine = Parameter(
         "T",
         25.0,
-        unit=PU.degC,
+        unit=PU.delta_degC,
         name="temperature of the circuit",
         constant=False,
     )

@@ -73,7 +73,7 @@ _TABLE_UNITS: dict[str, UnitDefinition] = {
     "mM/kPa": PU.mM_per_kPa,
     "1/min": U.per_min,
     "1/K": PU.per_K,
-    "degC": PU.degC,
+    "degC": PU.delta_degC,
     "J/mol/K": PU.J_per_mole_K,
     "ukat/mmol": PU.ukat_per_mmole,
     "dimensionless": U.dimensionless,
@@ -789,7 +789,7 @@ class PerfusionDefinition:
             out.append(f"the id '{self.sid}' is no SId")
         out += self.circuit.problems()
         out += self.perfusate.problems()
-        out += _unit("temperature", "temperature", self.temperature, PU.degC)
+        out += _unit("temperature", "temperature", self.temperature, PU.delta_degC)
         if not self.temperature.value > -273.15:
             out.append("temperature: below the absolute zero")
         out += self._organ_problems()
@@ -881,8 +881,8 @@ class PerfusionDefinition:
 def _unit(where: str, name: str, value: Value | None, unit: UnitType) -> list[str]:
     """Check that a value is given in a unit, compared by the id of the unit.
 
-    The ids tell a temperature in `degC` from one in `kelvin`, which have
-    the same definition.
+    The ids tell a temperature in `delta_degC` from one in `kelvin`, which
+    have the same definition.
     """
     if value is None or _unit_id(value.unit) == _unit_id(unit):
         return []

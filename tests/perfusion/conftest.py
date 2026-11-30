@@ -177,7 +177,9 @@ def liver_definition(
         organ=LiverOrgan.default(zones=zones, profiles=profiles or {}),
         circuit=Circuit.default(),
         perfusate=perfusate,
-        temperature=Value(temperature, PU.degC, "ModelChoice", "the test temperature"),
+        temperature=Value(
+            temperature, PU.delta_degC, "ModelChoice", "the test temperature"
+        ),
         core=core.CoreParameters.default(),
     )
 
@@ -201,7 +203,7 @@ def _definition(
         organ=organ,
         circuit=Circuit.default(),
         perfusate=perfusate,
-        temperature=Value(37.0, PU.degC, "ModelChoice", "the test temperature"),
+        temperature=Value(37.0, PU.delta_degC, "ModelChoice", "the test temperature"),
         core=core.CoreParameters.default(core_section),
     )
 

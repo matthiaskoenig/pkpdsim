@@ -113,7 +113,7 @@ def toy_cell_model(
             Parameter(
                 "temperature",
                 37.0,
-                unit=PU.degC,
+                unit=PU.delta_degC,
                 name="temperature",
                 constant=True,
                 port=True,

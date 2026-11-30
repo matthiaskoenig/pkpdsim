@@ -617,7 +617,7 @@ def test_the_validation_of_a_definition(tmp_path: Path) -> None:
         temperature=Value(37.0, PU.kelvin, "ModelChoice", "wrong unit"),
     )
     problems = "\n".join(bad.validate())
-    for text in ("OXPHOS", "NEC", "rbc", "'glc'", "'1x'", "degC"):
+    for text in ("OXPHOS", "NEC", "rbc", "'glc'", "'1x'", "delta_degC"):
         assert text in problems, text
     with pytest.raises(ValueError, match="Invalid perfusion definition"):
         build(bad, tmp_path)
