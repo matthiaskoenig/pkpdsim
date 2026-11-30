@@ -1145,9 +1145,8 @@ def check_built(plan: SteadyPlan, flat_path: Path) -> None:
     `pkpdsim.pbpk.flat_model`), compiled once per process in a compatible
     engine: the build
     has just written the flat model, so the check compiles it and the
-    equilibration and the validity of the kidney outflow take it from the
-    cache instead of compiling it a second time (a compile of a model of the
-    library takes seconds).
+    equilibration takes it from the cache instead of compiling it a second
+    time (a compile of a model of the library takes seconds).
 
     Args:
         plan: the plan of the definition.

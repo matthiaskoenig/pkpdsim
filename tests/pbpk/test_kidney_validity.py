@@ -24,6 +24,7 @@ import roadrunner
 from sbmlsim import Q
 from sbmlsim.distrib import UNCERTAINTY_DIMENSION
 from sbmlsim.model import AbstractModel
+from sbmlsim.model.model_core import CoreSBMLModel
 from sbmlsim.model.model_roadrunner import RoadrunnerSBMLModel
 from sbmlsim.result.scan import start_values
 from sbmlsim.simulation import Change as TimedChange
@@ -48,9 +49,10 @@ from pkpdsim.pbpk import (
     ids,
     kidney_validity,
 )
+from pkpdsim.pbpk import flat_model as flat_model_module
 from pkpdsim.pbpk.builder import BuildResult
 from pkpdsim.pbpk.experiment import PBPKSimulationExperiment
-from pkpdsim.pbpk.flat_model import flat_model, loaded_model
+from pkpdsim.pbpk.flat_model import flat_model, loaded_model, reference_model
 from pkpdsim.pbpk.kidney_validity import (
     KidneyOutflow,
     covariate_changes,
@@ -448,6 +450,64 @@ def test_doses_and_draws_make_no_individual(
     monkeypatch.setattr(kidney_validity, "references", counted)
     study.initialize()
     assert initializations == 1
+
+
+def test_the_check_loads_its_model_once_and_compiles_none(
+    built: BuildResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Many individuals of several experiments: one load in the engine core, no compile of roadrunner.
+
+    The start values of an individual are evaluated by the engine core on the
+    model of `reference_model`, loaded once per model file; the check never
+    compiles the model of the equilibration (`loaded_model`, seconds for a
+    model of the library), and still refuses an individual outside the
+    validity once the model is loaded.
+    """
+    base = _experiment(built)
+    high = base.renal_function_limits()[1]
+    loads: list[Path] = []
+
+    class CountedModel(CoreSBMLModel):
+        def __init__(self, source: Path) -> None:
+            loads.append(Path(source))
+            super().__init__(source=source)
+
+    def no_compile(model_path: Path, mtime_ns: int) -> None:
+        raise AssertionError(f"the check compiled the model '{model_path}'")
+
+    monkeypatch.setattr(flat_model_module, "CoreSBMLModel", CountedModel)
+    monkeypatch.setattr(flat_model_module, "_loaded", no_compile)
+    flat_model_module._reference.cache_clear()
+    kidney_validity._individual_values.cache_clear()
+    renal = np.linspace(0.1, 0.99 * high, 12)
+    for k in range(2):
+        _study(
+            base,
+            f"ScanStudy{k}",
+            {
+                "scan": Scan(
+                    Simulation(end=10, preinit_changes={"BW": Q(70.0 + k, "kg")}),
+                    [Dimension("renal", values={ids.F_RENAL_FUNCTION: renal})],
+                )
+            },
+        ).initialize()
+    assert kidney_validity._individual_values.cache_info().misses == 24
+    with pytest.raises(ValueError, match=r"'InvalidStudy' simulates in 'high'"):
+        _study(
+            base,
+            "InvalidStudy",
+            {"high": Simulation(end=10, preinit_changes=_renal(1.01 * high))},
+        ).initialize()
+    assert loads == [built.flat_path]
+    flat_model_module._reference.cache_clear()
+
+
+def test_the_reference_model_shares_the_compile_of_the_runner(
+    built: BuildResult,
+) -> None:
+    """The model of the runner in the engine core and the reference model are one compile."""
+    runner = CoreSBMLModel(source=built.flat_path)
+    assert reference_model(built.flat_path).loaded is runner.loaded
 
 
 @pytest.fixture(scope="module")
