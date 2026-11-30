@@ -175,7 +175,11 @@ from sbmlsim.fit.cli import (
 )
 from sbmlsim.fit.fisher import FisherInformation
 from sbmlsim.fit.identifiability import IdentifiabilityResult, ProfileSettings
-from sbmlsim.fit.options import OptimizationAlgorithmType, OptimizationStrategy
+from sbmlsim.fit.options import (
+    OptimizationAlgorithmType,
+    OptimizationStrategy,
+    SamplingType,
+)
 from sbmlsim.fit.project_fits import (
     FIXED_FITS,
     fixed_values,
@@ -185,7 +189,6 @@ from sbmlsim.fit.project_fits import (
 )
 from sbmlsim.fit.records import adopt_fit
 from sbmlsim.fit.result import FIT_ID, fit_id, fit_subset
-from sbmlsim.fit.sampling import SamplingType
 from sbmlsim.project import Project, collect_figure_files, load_project, resolve
 from sbmlsim.run import ConfigurationError, execute, list_analyses, plan
 from sbmlsim.run.context import RUN_FILE, SPEC_FILE
