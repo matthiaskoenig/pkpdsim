@@ -8,8 +8,8 @@ experiments state, so it needs nothing written by hand:
 
 - the readouts: one small panel per output which the experiments with data
   compare with their studies, the observables of their fit mappings
-  (`READOUTS` at most, the most compared first), in their units of the model
-  (a concentration in uM and an amount in umol);
+  (`READOUTS` at most, the most compared first), in the house units
+  (`house_unit`: a concentration in uM, an amount in umol, a rate in umol/hr);
 - the page `dose`: a knob of the dose of every route and substance the
   experiments with data dose (`PODOSE_<s>`, `IVDOSE_<s>`, ... of
   `DOSE_TARGETS`, `DOSE_KNOBS` at most, the most studied first), a range from
@@ -80,11 +80,14 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "DOSE_KNOBS",
     "DOSE_TARGETS",
+    "HOUSE_UNITS",
     "INTERVALS",
     "PROTOCOL_DAYS",
     "READOUTS",
     "body_figure",
     "default_app",
+    "house_unit",
+    "readout_unit",
 ]
 
 #: the targets of a dose of the PBPK library: the route and the substance
@@ -388,7 +391,9 @@ def body_figure(
 
     The curves are labelled as the panels of an app label theirs, the
     compartment alone where the panel names one substance and the substance
-    beside it where it draws several (`_labelled`).
+    beside it where it draws several (`_labelled`), and drawn in the house
+    units of the app (`readout_unit`), a concentration in uM and not in the
+    mmole/liter of the model.
 
     Args:
         svg: the drawing of the interactive figure, as `write_readouts` wrote
@@ -442,6 +447,7 @@ def body_figure(
             credit=credit,
             knobs=tuple(knobs),
             group=group,
+            unit=readout_unit,
         ),
         lambda selection: selection in selectable,
     )
@@ -702,25 +708,65 @@ def _end(ends: Sequence[float], time_unit: str) -> float:
 
 
 def _units(sbml: Path, readouts: Sequence[str]) -> dict[str, str | None]:
-    """The units the readouts are drawn in: uM for a concentration, umol for an amount."""
+    """The units the readouts are drawn in, the house units of `house_unit`."""
     from sbmlsim.units import UnitsInformation
 
     uinfo = UnitsInformation.from_sbml(sbml)
-    units: dict[str, str | None] = {}
-    for readout in readouts:
-        unit = uinfo.get(readout)
-        shown: str | None = None
-        if unit:
-            try:
-                quantity = ureg.Quantity(1.0, unit)
-                if quantity.check("[substance]/[length]**3"):
-                    shown = "uM"
-                elif quantity.check("[substance]"):
-                    shown = "umol"
-            except PintError, ValueError, TypeError:
-                shown = None
-        units[readout] = shown
-    return units
+    return {readout: house_unit(uinfo.get(readout)) for readout in readouts}
+
+
+#: the house units the readouts of a model are drawn in, by the dimension of
+#: the unit of the model: a concentration in uM, an amount in umol and a rate of
+#: an amount in umol/hr, per the hours of the time axis of an app
+HOUSE_UNITS: Final = (
+    ("[substance]/[length]**3", "uM"),
+    ("[substance]", "umol"),
+    ("[substance]/[time]", "umol/hr"),
+)
+
+
+def house_unit(unit: str | None) -> str | None:
+    """The unit a readout of a model is drawn in, by the unit of the model.
+
+    The PK models count amounts in mmole, so the plots of an app would read
+    a plasma concentration of 0.002 mmole/liter; they are drawn in the units
+    of the plots of the studies instead (`HOUSE_UNITS`): a concentration in
+    uM, an amount in umol and a rate in umol/hr.
+
+    Args:
+        unit: the unit of the model, e.g. `mmole/liter`.
+
+    Returns:
+        The house unit of its dimension, `None` for no unit, a unit of another
+        dimension and a text which is no unit, which are drawn as the model
+        gives them.
+    """
+    if not unit:
+        return None
+    try:
+        quantity = ureg.Quantity(1.0, unit)
+        for dimension, shown in HOUSE_UNITS:
+            if quantity.check(dimension):
+                return shown
+    except PintError, ValueError, TypeError:
+        return None
+    return None
+
+
+def readout_unit(readout: Mapping[str, str]) -> str | None:
+    """The unit the curve of a readout of a body figure is drawn in.
+
+    The `unit` of `sbmlsim.panel_figure.panels_from_figure`: the house unit
+    (`house_unit`) of the unit of the readouts sidecar, which is the unit of
+    the model, so the plots of a figure read as the other plots of the app.
+
+    Args:
+        readout: a readout of the sidecar, its `id`, `label`, `unit`, `kind`.
+
+    Returns:
+        The house unit, `None` for the unit of the sidecar.
+    """
+    return house_unit(readout.get("unit"))
 
 
 def _label(sbml: Path, selection: str) -> str:
