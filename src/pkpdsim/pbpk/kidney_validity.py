@@ -23,8 +23,12 @@ experiment simulates. `PBPKSimulationExperiment`
 What makes an individual is the changes of the ids which the flows depend on
 through initial assignments and assignment rules of the flat model, so a dose
 makes no individual. The values are cached per model file, its modification
-time and the individual, and the model is parsed and loaded once per process
-(`pkpdsim.pbpk.flat_model`, shared with the equilibration). The check
+time and the individual, the model is parsed once per process (`flat_model`
+of `pkpdsim.pbpk.flat_model`, shared with the equilibration) and its start
+values are read from the model in the engine core (`reference_model`), whose
+compile is the one of the runner of the experiments, so the check compiles
+no model and costs the evaluation of the initial assignments of every
+individual (milliseconds). The check
 reads the start of a simulation: its changes before the initialization (of
 its presimulation as well) and the values of the dimensions of a scan without
 a time. It does not check a change during a simulation (`Simulation.changes`,
@@ -53,7 +57,7 @@ from sbmlsim.simulation.scan import DimensionKind
 from sbmlsim.units import Quantity
 
 from pkpdsim.pbpk import ids
-from pkpdsim.pbpk.flat_model import flat_model, loaded_model
+from pkpdsim.pbpk.flat_model import flat_model, reference_model
 from pkpdsim.pbpk.organs import Organ
 
 __all__ = [
@@ -348,7 +352,7 @@ def _individual_values(
 ) -> IndividualValues:
     """Read the kidney values after the individual's pre-initialization."""
     quantities = flat_model(model_path).quantities
-    model = loaded_model(model_path)
+    model = reference_model(model_path)
     values = references(
         model,
         quantities,

@@ -440,11 +440,12 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         experiments (`SimulationExperiment.preload_in_forkserver`): it loads
         the build of every sex the class simulates (`sex`,
         `simulation_sexes`) into the cache of the flat models
-        (`pkpdsim.pbpk.flat_model.preload`), which the equilibration and the
-        validity of the kidney outflow read, so a worker inherits the
-        compiled model instead of compiling it (1 to 2 s of every worker of
-        a run of the HCTZ model of pkdb_models). A class without a model
-        object preloads nothing.
+        (`pkpdsim.pbpk.flat_model.preload`): the parsed model, which the
+        equilibration and the validity of the kidney outflow read, and the
+        model the equilibration simulates, so a worker inherits the compiled
+        model instead of compiling it (1 to 2 s of every worker of a run of
+        the HCTZ model of pkdb_models). A class without a model object
+        preloads nothing.
         """
         if not hasattr(cls, "pkpd_model"):
             return

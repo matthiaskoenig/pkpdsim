@@ -7,10 +7,18 @@ drains, the reactions, the filtered substances and the ids the flows of the
 kidney depend on. `flat_model` parses the file once per process (by its path
 and modification time, so a file which is built again is read again) and
 gives all of it as a `FlatModel`; `loaded_model` compiles the model once
-(roadrunner at LLJIT `O0`, or the sbmlsim core engine for algebraic rules) with the
-selections of both, so a model with two builds compiles each build once for
-both checks. `preload` loads both in the forkserver of a pool, whose workers
-inherit them. `math_names` is the one walker of the names a formula of the
+(roadrunner at LLJIT `O0`, or the sbmlsim core engine for algebraic rules)
+for the equilibration, which simulates it. The validity of the kidney outflow
+simulates nothing: it reads the start values of its individuals, which the
+engine core computes whatever the engine of a model
+(`sbmlsim.simulation.sampling.references`), from `reference_model`, the model
+loaded once in the engine core. Its compile is the one of the engine core
+which the runner of the experiments loads the model with
+(`sbmlsim.model.model_core.compiled_model`, shared by every model of the same
+SBML in a process), so the check compiles no model of its own, where a
+compile of `loaded_model` takes seconds. `preload` loads the
+model of the equilibration in the forkserver of a pool, whose workers
+inherit it. `math_names` is the one walker of the names a formula of the
 model reads.
 
 The module imports sbmlsim and libsbml; it is internal to the library.
@@ -170,9 +178,10 @@ def loaded_model(model_path: Path) -> SBMLModel:
     Algebraic rules require the core engine and its IDA solver. Other models
     retain roadrunner at `O0`.
 
-    The selections are those of the equilibration and of the validity of the
-    kidney outflow (`FlatModel.selections`); the four models used last stay
-    loaded.
+    The selections are those of the equilibration and of the flows of the
+    kidney (`FlatModel.selections`); the four models used last stay loaded.
+    The validity of the kidney outflow does not read it, see
+    `reference_model`.
 
     Args:
         model_path: the flat SBML model.
@@ -184,15 +193,39 @@ def loaded_model(model_path: Path) -> SBMLModel:
     return _loaded(path, path.stat().st_mtime_ns)
 
 
+def reference_model(model_path: Path) -> CoreSBMLModel:
+    """Get a flat model file loaded in the engine core once per process, for the start values of its individuals.
+
+    The validity of the kidney outflow reads the start values of an
+    individual with `sbmlsim.simulation.sampling.references`, which the engine
+    core computes whatever the engine of the model. The model is loaded with
+    the compile options of the engine core of sbmlsim, those of the runner of
+    the experiments, so it shares the compiled model of the runner
+    (`sbmlsim.model.model_core.compiled_model`) and its load reads only the
+    SBML and its units. It carries no changes: the individual is the changes
+    of the simulation, on the model of the file.
+
+    Args:
+        model_path: the flat SBML model.
+
+    Returns:
+        The model in the engine core, cached by the path and the modification
+        time; the four models used last stay loaded.
+    """
+    path = Path(model_path)
+    return _reference(path, path.stat().st_mtime_ns)
+
+
 def preload(model_path: Path) -> None:
     """Load a flat model file into the caches of the process, for its child processes.
 
     The forkserver of a pool loads the model once and the workers it forks
     inherit `flat_model` and `loaded_model` of it, see
     `pkpdsim.pbpk.experiment.PBPKSimulationExperiment.preload_in_forkserver`.
-    A model with algebraic rules is parsed only: the core engine starts
-    threads when it loads a model, and a fork of a process which runs threads
-    may deadlock.
+    A model with algebraic rules is parsed only, and `reference_model` is
+    not preloaded: the core engine starts threads when it loads a model, and
+    a fork of a process which runs threads may deadlock. A worker loads the
+    reference model itself, from the compiled model of its runner.
 
     Args:
         model_path: the flat SBML model.
@@ -215,6 +248,12 @@ def _loaded(model_path: Path, mtime_ns: int) -> SBMLModel:
         selections=list(description.selections),
         jit_optimization="O0",
     )
+
+
+@lru_cache(maxsize=4)
+def _reference(model_path: Path, mtime_ns: int) -> CoreSBMLModel:
+    """Load a model in the engine core, `mtime_ns` a key of the cache."""
+    return CoreSBMLModel(source=model_path)
 
 
 @lru_cache(maxsize=8)
