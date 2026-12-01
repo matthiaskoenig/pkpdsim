@@ -43,7 +43,7 @@ The models are simulated, fitted and assessed with sbmlsim; these pages are its 
 - **[Uncertainty of the fitted parameters](uncertainty.md)** - adopted fits whose values the factory takes, their confidence intervals as distrib uncertainties of the SBML parameters, and the run of the experiments over draws of the fitted parameters with bands (`run_simulation <package> --uncertainty`).
 - **[Context of use and credibility](credibility.md)** - what a model is credible for, which evidence supports each use and when the use is accepted.
 - **[Models and their commands](models.md)** - the model object of a package, the [commands](commands.md) which work with every model, the tests of a model as functions and the verification of a change (`pkpdsim-verify`).
-- **[Study data](data.md)**, **[timecourses in parts](timecourse.md)**, **[licenses](licenses.md)** and the **[release of a model repository](release.md)** - the studies of PK-DB a model keeps in its own folder, a model simulated directly with roadrunner in parts, the license texts of a COMBINE archive and the complete release of the repository of a model.
+- **[Study data](data.md)**, **[timecourses in parts](timecourse.md)**, **[licenses](licenses.md)** and the **[release of a model repository](release.md)** - the studies of PK-DB a model keeps in its own folder, a model simulated directly with the simulator of sbmlsim in parts, the license texts of a COMBINE archive and the complete release of the repository of a model.
 
 ## Quickstart
 

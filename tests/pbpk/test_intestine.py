@@ -264,8 +264,7 @@ def test_placement_by_expression(tmp_path: Path) -> None:
 
     The colon has no CYP3A4 in the data: no reaction there; the duodenum and
     the upper jejunum (31 pmol/mg both, the jejunum taken as the duodenum)
-    have the highest expression per volume, equal to the last bits, which
-    differ between the levels of the JIT.
+    have the highest expression per volume, equal to the last bits.
     """
     d = _definition("placement", chemistry=[_gut_metabolism()])
     result = build(d, tmp_path)

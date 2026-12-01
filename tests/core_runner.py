@@ -50,6 +50,8 @@ from sbmlsim.model import AbstractModel, SBMLModel
 from sbmlsim.simulation import Change, Simulation
 from sbmlsim.simulator import Simulator
 
+from pkpdsim.timecourse import START_END
+
 #: the most values of the state a simulation selects next to its selections at
 #: every output time, above which the state at its end is simulated apart
 STATE_VALUES = 2_000_000
@@ -296,6 +298,7 @@ class CoreRunner:
         if selection.startswith("init(") and selection.endswith(")"):
             self._init[selection[5:-1]] = float(value)
             self._initial = None
+            self._row = None
             return
         self._pending[selection] = float(value)
         self._row = None
@@ -384,7 +387,11 @@ class CoreRunner:
                 "whole timecourse at once."
             )
         self._settle()
-        preinit = {**self._init, **(self._state or {})}
+        state = self._state or {}
+        # the state holds the amount of a species which an initial value set
+        # as its concentration, `[S]`, set before
+        initial = {k: v for k, v in self._init.items() if k.strip("[]") not in state}
+        preinit = {**initial, **state}
         changes = (
             [Change(times=start, values=dict(self._pending))] if self._pending else []
         )
@@ -424,7 +431,7 @@ class CoreRunner:
     def _instant(self) -> Simulation:
         """The simulation of no duration at the time of the model."""
         t = self._time
-        return self._simulation(t, t + max(1e-9, abs(t) * 1e-12), [t])
+        return self._simulation(t, t + max(START_END, abs(t) * 1e-12), [t])
 
     def _read(self, selections: Sequence[str]) -> dict[str, float]:
         """Get values at the time of the model."""
@@ -441,13 +448,13 @@ class CoreRunner:
         """The value of an id at the initialization."""
         if self._initial is None:
             simulation = Simulation(
-                end=1e-9, times=[0.0], preinit_changes=dict(self._init)
+                end=START_END, times=[0.0], preinit_changes=dict(self._init)
             )
             values = self._values(simulation, self._state_ids)
             self._initial = {c: float(v[0]) for c, v in values.items()}
         if sid not in self._initial:
             simulation = Simulation(
-                end=1e-9, times=[0.0], preinit_changes=dict(self._init)
+                end=START_END, times=[0.0], preinit_changes=dict(self._init)
             )
             self._initial[sid] = float(self._values(simulation, [sid])[sid][0])
         return self._initial[sid]

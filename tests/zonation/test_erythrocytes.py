@@ -372,8 +372,7 @@ def test_the_balance_of_the_observers_stays_at_zero_with_the_exchange(
     r = _runner(tmp_path, EQUILIBRIUM, observed=True)
     for layer in (Layer.PLASMA, Layer.DISSE, Layer.ENDOTHELIUM, Layer.CELL):
         for k in range(1, N + 1):
-            r[f"[{ids.species('tr', layer, ids.zone(k))}]"] = 0.5
-    observers.sync_dose(r, [_tracer(EQUILIBRIUM)])
+            r[f"init([{ids.species('tr', layer, ids.zone(k))}])"] = 0.5
     dose = r[observers.ledger("dose", "tr")]
     r[ids.species("tr", Layer.PLASMA, ids.INFLOW)] = 1.0
     r.simulate(0.0, 20.0, 200)

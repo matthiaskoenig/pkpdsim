@@ -29,6 +29,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: the end of a simulation which reads the values of a model at its start, an
+#: output at the time 0 only (`Simulation(end=START_END, times=[0.0])`): sbmlsim
+#: needs an end after the start, which this end is without integrating more
+START_END = 1e-9
+
 
 @dataclass
 class SimPart:
@@ -149,18 +154,37 @@ def _parts(
     A part has a row at every time of its grid; the time of a change has two
     rows, the state before the change ends the part before and the state
     after it starts the part, a time without a change one row, which both
-    take.
+    take. The output time of a time of a grid is the nearest one, which lies
+    within the resolution of the time of sbmlsim (`time_tolerance`).
+
+    Raises:
+        ValueError: if a time of a grid has no output time.
     """
+    from sbmlsim.simulator.plan import time_tolerance
+
     rows_at: dict[float, list[int]] = {}
     for row, t in enumerate(times):
         rows_at.setdefault(float(t), []).append(row)
     known = np.array(sorted(rows_at))
+    tolerance = time_tolerance(float(known[0]), float(known[-1]))
     dfs: list[pd.DataFrame] = []
     for k, (grid, part) in enumerate(zip(grids, parts, strict=True)):
+        if len(known) == 1:
+            nearest = np.zeros(len(grid), dtype=int)
+        else:
+            right = np.clip(np.searchsorted(known, grid), 1, len(known) - 1)
+            left = right - 1
+            closer = np.abs(known[left] - grid) <= np.abs(known[right] - grid)
+            nearest = np.where(closer, left, right)
+        missed = np.abs(known[nearest] - grid) > tolerance
+        if missed.any():
+            raise ValueError(
+                f"The times {grid[missed].tolist()} of the part {k} have no output "
+                "time of the simulation."
+            )
         rows = []
-        for j, t in enumerate(grid):
-            nearest = float(known[np.argmin(np.abs(known - t))])
-            found = rows_at[nearest]
+        for j, index in enumerate(nearest):
+            found = rows_at[float(known[index])]
             after = k > 0 and j == 0 and bool(part.changes)
             rows.append(found[-1] if after else found[0])
         dfs.append(frame.iloc[rows].reset_index(drop=True))

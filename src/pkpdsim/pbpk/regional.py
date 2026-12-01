@@ -39,6 +39,7 @@ from pkpdsim.pbpk.variants.lumen_options import ABSORBING, COLON, LARGE
 
 if TYPE_CHECKING:
     from sbmlsim.model import SBMLModel
+    from sbmlsim.simulation import Simulation
     from sbmlsim.simulator import Simulator
 
 __all__ = [
@@ -103,23 +104,25 @@ def _start_values(
     """The values of ids at the start in the condition of the study."""
     from sbmlsim.simulation import Simulation
 
+    from pkpdsim.timecourse import START_END
+
     result = _simulate(
         model,
         simulator,
-        Simulation(end=1e-9, times=[0.0], preinit_changes=dict(condition)),
+        Simulation(end=START_END, times=[0.0], preinit_changes=dict(condition)),
         sids,
     )
     return {sid: float(result[sid][0]) for sid in sids}
 
 
 def _simulate(
-    model: SBMLModel, simulator: Simulator, simulation: object, sids: Sequence[str]
+    model: SBMLModel, simulator: Simulator, simulation: Simulation, sids: Sequence[str]
 ) -> dict[str, np.ndarray]:
     """Simulate the model with selections, its own selections kept."""
     selections = model.selections
     model.set_selections(["time", *sids])
     try:
-        result = simulator.simulate(model, simulation)  # ty: ignore[invalid-argument-type]
+        result = simulator.simulate(model, simulation)
     finally:
         model.set_selections(selections)
     return {c: result.values[:, k] for k, c in enumerate(result.columns)}

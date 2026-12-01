@@ -45,7 +45,6 @@ The axial profile is the species of the zones themselves, `<s>_<layer>_z<k>`;
 """
 
 from collections.abc import Mapping, Sequence
-from typing import Protocol
 
 from sbmlutils.factory import Model, Parameter, RateRule
 from sbmlutils.metadata import SBO
@@ -72,7 +71,6 @@ __all__ = [
     "observer_objects",
     "outflow_concentration",
     "profile_ids",
-    "sync_dose",
 ]
 
 PERIPORTAL = "pp"
@@ -179,11 +177,13 @@ def balance_expression(substance: str, duct: bool) -> str:
     (`FlowBoundary.OPEN`); a model whose ends a caller supplies has no inflow
     and no outflow ledger of its own and therefore no residual of its own.
 
-    A caller who sets species after loading the model calls `sync_dose` once
-    before the simulation: the initial assignment of `cum_dose_<s>` is
-    evaluated when the model is loaded and reset, not when a caller writes a
-    species (the behaviour of roadrunner), so without the call the residual
-    equals the amount set by hand.
+    A caller sets the species of a model before its initialization (the
+    `preinit_changes` of a `sbmlsim.simulation.Simulation`): the initial
+    assignment of `cum_dose_<s>` is then evaluated with them, so the ledger
+    takes the amount present at the start by itself. A species set by a
+    change during the simulation, also at its start, is no dose of the
+    ledger: the residual equals the amount set, unless the same change adds
+    it to `cum_dose_<s>`.
 
     The observers are read-only, but the ledgers are states the integrator
     controls the error of, so a model with observers and one without agree to
@@ -410,43 +410,3 @@ def add_observers(model: Model, objects: SbmlObjects) -> None:
     model.rules.extend(objects.rules)
     model.rate_rules.extend(objects.rate_rules)
     model.assignments.extend(objects.assignments)
-
-
-class ModelValues(Protocol):
-    """The values of a model with a state, read and set by their selections."""
-
-    def __getitem__(self, selection: str, /) -> float:
-        """Get the value of a selection."""
-        ...
-
-    def __setitem__(self, selection: str, value: float, /) -> None:
-        """Set the value of a selection."""
-        ...
-
-
-def sync_dose(runner: ModelValues, substances: Sequence[Solute | str]) -> None:
-    """Bring the dose ledger in line with the amounts present at the start.
-
-    Sets `cum_dose_<s>` to `amount_<s>`, the amount of the substance in the organ,
-    for a model whose species a caller wrote after loading it. Call it once,
-    after setting the species and before the first simulation; a dose given
-    during a run is added to `cum_dose_<s>` by the caller. Amounts which a
-    cell model holds in its own species are not in `amount_<s>`; the cell
-    model's uptake into them is declared as consumption.
-
-    Args:
-        runner: the values of the loaded model with the observers.
-        substances: the substances (or their ids).
-
-    Raises:
-        ValueError: if the simulation has started (time above 0), when the
-            amount present is no longer the dose.
-    """
-    if runner["time"] != 0.0:
-        raise ValueError(
-            "sync_dose sets the dose to the amount present, which is only the dose "
-            f"at the start; the model is at time {runner['time']}."
-        )
-    for substance in substances:
-        s = substance.sid if isinstance(substance, Solute) else substance
-        runner[ledger("dose", s)] = runner[amount(s)]

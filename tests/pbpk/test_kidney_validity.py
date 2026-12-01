@@ -20,7 +20,6 @@ from typing import cast
 import libsbml
 import numpy as np
 import pytest
-from core_runner import CoreRunner
 from sbmlsim import Q
 from sbmlsim.distrib import UNCERTAINTY_DIMENSION
 from sbmlsim.model import AbstractModel, SBMLModel
@@ -270,7 +269,7 @@ def test_individual_values_fire_initial_events_without_integrating(
         pytest.fail("initial values must not integrate the model")
 
     monkeypatch.setattr(Simulator, "run", fail)
-    monkeypatch.setattr(CoreRunner, "simulate", fail)
+    monkeypatch.setattr(Simulator, "simulate", fail)
     assert individual_values(path, changes).number(ids.GFR_BASE) == expected
     assert individual_values(path, {}).number(ids.GFR_BASE) == 3.0
 

@@ -485,7 +485,9 @@ def test_a_model_without_a_steady_state_fails(builds: dict[str, BuildResult]) ->
         dosed = Simulation(end=60, preinit_changes={"IVDOSE_drg": Q(10, "mg")})
         return {"oscillating": experiment.equilibrated(dosed, max_time=1e4)}
 
-    with pytest.raises(ScanError, match="did not reach a steady state"):
+    with pytest.raises(
+        ScanError, match=r"SteadyStateError.*did not reach a steady state"
+    ):
         _run(_model(builds["oscillator"]), simulations, selections=("time",))
 
 

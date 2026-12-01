@@ -113,7 +113,7 @@ def _model_path(
 
 
 def _runner(tmp_path: Path, settings: ZonationSettings, **kwargs: object) -> CoreRunner:
-    """The roadrunner model with the transcellular paths open and tight tolerances."""
+    """The loaded model with the transcellular paths open and tight tolerances."""
     path = _model_path(tmp_path, settings, **kwargs)  # ty: ignore[invalid-argument-type]
     changes = {}
     if settings.geometry is Geometry.SINUSOID:
@@ -147,9 +147,9 @@ def _load(r: CoreRunner, settings: ZonationSettings, c: float = 1.0) -> float:
     for layer in _layer_tokens(r):
         for k in range(1, settings.n_zones + 1):
             zone = ids.zone(k)
-            r[f"[{ids.species('drg', layer, zone)}]"] = c
+            # before the initialization, so the ledger takes the amount
+            r[f"init([{ids.species('drg', layer, zone)}])"] = c
             dose += c * r[ids.volume(layer, zone)]
-    observers.sync_dose(r, [DRG])
     assert r[observers.ledger("dose", "drg")] == pytest.approx(dose, rel=1e-12, abs=0)
     return dose
 
@@ -600,21 +600,19 @@ def test_the_profile_ids_run_from_periportal_to_pericentral(tmp_path: Path) -> N
     ]  # fmt: skip
 
 
-def test_sync_dose_refuses_a_started_simulation(tmp_path: Path) -> None:
-    """After the start the amount present is no longer the dose."""
-    r = _runner(tmp_path, _settings(3))
-    r.simulate(0, 1, 10)
-    with pytest.raises(ValueError, match="only the dose at the start"):
-        observers.sync_dose(r, [DRG])
-
-
-def test_without_sync_dose_the_balance_shows_the_amount_set(tmp_path: Path) -> None:
-    """Writing species after load leaves the ledger at 0: the residual is the amount set."""
+def test_the_ledger_takes_the_species_set_before_the_initialization(
+    tmp_path: Path,
+) -> None:
+    """A species set before the initialization is the dose, one set at the start is not."""
     settings = _settings(3, flow=ImposedFlow(0.0), bile=None)
     r = _runner(tmp_path, settings, sink=0.0)
-    r["[drg_plasma_z2]"] = 1.0
+    r["[drg_plasma_z2]"] = 1.0  # a change at the start of the simulation
     assert r["balance_drg"] == pytest.approx(r["V_plasma_z2"], rel=1e-12, abs=0)
-    observers.sync_dose(r, ["drg"])
+    r.reset()
+    r["init([drg_plasma_z2])"] = 1.0  # before the initialization
+    assert r[observers.ledger("dose", "drg")] == pytest.approx(
+        r["V_plasma_z2"], rel=1e-12, abs=0
+    )
     assert abs(r["balance_drg"]) < 1e-15
 
 
@@ -647,8 +645,7 @@ def test_the_observers_of_a_composed_model_close_the_balance(tmp_path: Path) -> 
     r["drg_rbc_in"] = 1.0
     for layer in _layer_tokens(r):
         for k in range(1, n + 1):
-            r[f"[drg_{layer}_z{k}]"] = 0.5
-    observers.sync_dose(r, [DRG])
+            r[f"init([drg_{layer}_z{k}])"] = 0.5
     dose = r[observers.ledger("dose", "drg")]
     r.simulate(0, 3, 300)
     consumed = r[observers.ledger("consumed", "drg")]

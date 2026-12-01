@@ -331,6 +331,12 @@ def test_a_test_loads_the_model_with_its_settings() -> None:
         MODEL.load_model(Sex.FEMALE)
 
 
+def test_the_loader_of_roadrunner_is_refused() -> None:
+    """sbmlsim before 0.60 has `load_roadrunner`, which a model refuses."""
+    with pytest.raises(NotImplementedError, match="load_model"):
+        MODEL.load_roadrunner()
+
+
 def test_a_model_without_credibility() -> None:
     with pytest.raises(ValueError, match="toy"):
         MODEL.load_credibility()

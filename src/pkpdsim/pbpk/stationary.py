@@ -247,7 +247,8 @@ def reduced(steady: OrganSteady, ps_fu: str | None, kp: str | None) -> tuple[str
             "exchange and Kp)."
         )
     # the exchange and the clearance of the tissue in series, each read once
-    # (roadrunner inlines every initial assignment a start reads)
+    # (a compiler which inlines every initial assignment a start reads would
+    # repeat it)
     cleared = f"{ONE} / ({ONE} / ({kp} * ({cl_ti})) + {ONE} / ({ps_fu}))"
     passed = (
         "0" if r_ti == "0" else f"({r_ti}) / ({ONE} + {kp} * ({cl_ti}) / ({ps_fu}))"
@@ -873,8 +874,8 @@ class _Organ:
 
         `lambda = G + 1/(1/CLss + 1/R)`, `sigma = Rss/(1 + CLss/R)`: the
         forms of `G + R*CLss/(R + CLss)` and `R*Rss/(R + CLss)` which read
-        the clearance and the flow once (roadrunner inlines every initial assignment it reads,
-        the load time grows with the copies of the flows).
+        the clearance and the flow once (a compiler which inlines every initial
+        assignment it reads grows its load time with the copies of the flows).
         """
         if self.clearance == "0":
             return self.filtrate, self.rate
@@ -1182,6 +1183,8 @@ def _core_venous_balances(
     from sbmlsim.simulation import Simulation
     from sbmlsim.simulator import Simulator
 
+    from pkpdsim.timecourse import START_END
+
     doc = libsbml.readSBMLFromFile(str(flat_path))
     model = doc.getModel()
     venous = {sid: ids.pool_species(Pool.VENOUS, sid) for sid in substances}
@@ -1204,7 +1207,7 @@ def _core_venous_balances(
         AbstractModel(
             source=flat_path, selections=[*venous.values(), *sorted(reactions)]
         ),
-        Simulation(end=1e-9, times=[0.0]),
+        Simulation(end=START_END, times=[0.0]),
     )
     return {
         sid: (
