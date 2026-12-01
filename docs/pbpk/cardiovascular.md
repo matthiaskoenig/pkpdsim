@@ -102,7 +102,6 @@ model = AbstractModel(
     selections=["time", "CV_P_po", "CV_P_li", "Qpo", "Qha", "Qh", "CO"],
 )
 simulator = Simulator(
-    engine="core",
     n_workers=1,
     absolute_tolerance=1e-10,
     relative_tolerance=1e-8,
@@ -273,7 +272,6 @@ heart_model = AbstractModel(
 heart_rate = 75.0
 cycle = 1.0 / heart_rate  # minutes
 heart_solver = Simulator(
-    engine="core",
     n_workers=1,
     absolute_tolerance=1e-10,
     relative_tolerance=1e-8,
@@ -328,7 +326,6 @@ For the commands and experiments of a [model package](../models.md), choose the 
 from sbmlsim.project import SimulatorSettings
 
 cardiovascular_solver = SimulatorSettings(
-    engine="core",
     absolute_tolerance=1e-10,
     relative_tolerance=1e-8,
 )
