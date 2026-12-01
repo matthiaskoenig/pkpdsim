@@ -1,4 +1,4 @@
-// sbmlsim-core 0.51.1, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.52.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1281,7 +1281,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.51.1";
+  var CORE_VERSION = "0.52.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/1";
   var PANEL_CONTRACT = "panel/1";
@@ -2065,6 +2065,7 @@ var sbmlsimCore = (() => {
     "render",
     "geometry",
     "pick",
+    "colors",
     "prepare",
     "render_prepared",
     "geometry_prepared",
@@ -2315,6 +2316,19 @@ var sbmlsimCore = (() => {
       return JSON.parse(this.#call(spec, (p, n, out) => this.#exports.pick(p, n, x, y, radius, out)));
     }
     /**
+     * The colours `#rrggbb` the renderer fills the polygons of a `polygons` element with, one per
+     * value: the colour of the value on the scale, `missing` for a value without one (`null`, not
+     * finite, not positive on a log scale). A page recolours a drawn figure with them.
+     *
+     * @param {{scale: object, values: Array<number|null>, missing?: string}} request the
+     *   `scale`, the `values` and the `missing` colour of the element
+     * @returns {string[]} the colours
+     * @throws {PlotError} with `path: what is wrong` for a request which is refused
+     */
+    colors(request) {
+      return JSON.parse(this.#call(request, (p, n, out) => this.#exports.colors(p, n, out)));
+    }
+    /**
      * Parses a spec and plans its layout once, for the many answers of a pointer moving over it.
      *
      * @param {object|string} spec a `figure/1` spec
@@ -2434,11 +2448,59 @@ var sbmlsimCore = (() => {
     '.sbmlsim-legend-entry[aria-pressed="false"]{opacity:.4}',
     ".sbmlsim-legend-entry[role=button]:focus{outline:none}",
     ".sbmlsim-legend-entry[role=button]:focus-visible{outline:2px solid #0969da;outline-offset:1px}",
+    "[data-polygon][role=button]{cursor:pointer}",
+    "[data-polygon][role=button]:focus{outline:none}",
+    // the outline of the box of a polygon would frame its neighbours too: its own edge is drawn
+    "[data-polygon][role=button]:focus-visible{stroke:#0969da;stroke-width:2.5px;stroke-linejoin:round}",
     `.${TOOLTIP}{position:absolute;z-index:10;pointer-events:none;max-width:24em;padding:4px 8px;background:#ffffff;color:#1b1f24;border:1px solid #d0d7de;border-radius:4px;box-shadow:0 1px 4px rgba(27,31,36,.15);font:12px/1.4 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}`,
     `.${TOOLTIP}[hidden]{display:none}`,
     `.${TOOLTIP}-label{font-weight:600}`,
     `.${TOOLTIP}-name{color:#57606a}`
   ].join("\n");
+  var PICK_EVENT = "sbmlsim-pick";
+  var RECOLOURED = /* @__PURE__ */ new Set(["values", "scale"]);
+  function sameJson(a, b) {
+    if (a === b) return true;
+    if (typeof a === "number" && typeof b === "number") return Number.isNaN(a) && Number.isNaN(b);
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) if (!sameJson(a[i], b[i])) return false;
+      return true;
+    }
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    return keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+  }
+  function sameBut(a, b, skip) {
+    const keys = (object) => Object.keys(object).filter((key) => !skip.has(key));
+    const ka = keys(a);
+    if (ka.length !== keys(b).length) return false;
+    return ka.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+  }
+  function recolouredElements(current, next) {
+    const plots = /* @__PURE__ */ new Set(["plots"]);
+    const elements = /* @__PURE__ */ new Set(["elements"]);
+    if (!Array.isArray(current?.plots) || !Array.isArray(next?.plots)) return null;
+    if (!sameBut(current, next, plots) || current.plots.length !== next.plots.length) return null;
+    const changed = [];
+    for (let p = 0; p < next.plots.length; p += 1) {
+      const [a, b] = [current.plots[p], next.plots[p]];
+      if (!sameBut(a, b, elements)) return null;
+      const [ea, eb] = [a.elements ?? [], b.elements ?? []];
+      if (ea.length !== eb.length) return null;
+      for (let e = 0; e < eb.length; e += 1) {
+        const [x, y] = [ea[e], eb[e]];
+        if (x?.kind === "polygons" && y?.kind === "polygons") {
+          if (!sameBut(x, y, RECOLOURED) || y.values?.length !== y.rings?.length) return null;
+          if (!sameJson(x.values, y.values) || !sameJson(x.scale, y.scale)) changed.push([x, y]);
+        } else if (!sameJson(x, y)) {
+          return null;
+        }
+      }
+    }
+    return changed;
+  }
   var OFFSET = 12;
   var RADIUS = 8;
   function formatValue(value, unit) {
@@ -2594,6 +2656,13 @@ var sbmlsimCore = (() => {
           lines.push([label, format(values.value)]);
         }
         break;
+      case "polygons": {
+        const value = element.values?.[hit.index];
+        const bar = plot.colorbar ?? plot.colorbars?.[0];
+        const label = bar?.label ? oneLine(bar.label) : "value";
+        lines.push([label, typeof value === "number" && Number.isFinite(value) ? format(value) : "no value"]);
+        break;
+      }
       case "rule": {
         const axis = element.orientation === "vertical" ? xAxis : yAxis;
         lines.push([name(axis, "value"), format(values.value, axis.unit)]);
@@ -2620,6 +2689,7 @@ var sbmlsimCore = (() => {
     #selected = null;
     #tooltip = null;
     #shown = null;
+    #lastReadout = null;
     #listeners = [];
     #position = null;
     #role = null;
@@ -2650,14 +2720,57 @@ var sbmlsimCore = (() => {
     }
     /**
      * Draws a new spec into the container, keeping the hidden and the selected groups by their
-     * legend id (a group the new spec lacks is dropped).
+     * legend id (a group the new spec lacks is dropped). A spec which differs from the drawn one
+     * only in the `values` or the `scale` of `polygons` elements recolours their polygons in
+     * place, without a new layout, as a map does in play mode.
      *
      * @param {object|string} spec a `figure/1` spec
      * @throws {PlotError} for a spec which is refused, which leaves the figure as it was
      */
     update(spec) {
       if (this.#disposed) throw new Error("the figure is disposed");
-      this.#render(spec);
+      const parsed = typeof spec === "string" ? JSON.parse(spec) : spec;
+      if (this.#recolour(parsed)) return;
+      this.#render(parsed);
+    }
+    /**
+     * Recolours the polygons of `next` in place when it differs from the drawn spec only in the
+     * `values` or the `scale` of `polygons` elements; false when it differs otherwise, or the
+     * renderer refuses a new scale (the spec is then drawn again, which reports it).
+     */
+    #recolour(next) {
+      if (!this.#svg || !this.#spec) return false;
+      const changed = recolouredElements(this.#spec, next);
+      if (changed === null) return false;
+      let fills;
+      try {
+        fills = changed.map(
+          ([, element]) => this.#plot.colors({ scale: element.scale, values: element.values, ...element.missing ? { missing: element.missing } : {} })
+        );
+      } catch {
+        return false;
+      }
+      const groups = /* @__PURE__ */ new Map();
+      for (const node of this.#svg.querySelectorAll(".sbmlsim-polygons[data-element]")) {
+        groups.set(node.getAttribute("data-element"), node);
+      }
+      changed.forEach(([drawn, element], k) => {
+        drawn.values = structuredClone(element.values);
+        drawn.scale = structuredClone(element.scale);
+        const own = !element.stroke && (element.stroke_width ?? 0) > 0;
+        for (const path of groups.get(element.id)?.querySelectorAll("[data-index]") ?? []) {
+          const fill = fills[k][Number(path.getAttribute("data-index"))];
+          if (fill === void 0) continue;
+          path.setAttribute("fill", fill);
+          if (own) path.setAttribute("stroke", fill);
+        }
+      });
+      if (this.#tooltip && !this.#tooltip.hidden && this.#lastReadout) {
+        const { point, at } = this.#lastReadout;
+        this.#shown = null;
+        this.#readout(point, at, false);
+      }
+      return true;
     }
     /**
      * The hidden legend groups.
@@ -2695,6 +2808,7 @@ var sbmlsimCore = (() => {
       for (const entry of this.#entries()) {
         for (const name of ["tabindex", "role", "aria-pressed"]) entry.removeAttribute(name);
       }
+      this.#pickable(false);
       if (this.#options.toggle && this.#svg) {
         if (this.#role === null) this.#svg.removeAttribute("role");
         else this.#svg.setAttribute("role", this.#role);
@@ -2706,7 +2820,7 @@ var sbmlsimCore = (() => {
     }
     /** Prepares and draws `spec`, keeping the state of the groups it still has. */
     #render(spec) {
-      const parsed = typeof spec === "string" ? JSON.parse(spec) : spec;
+      const parsed = structuredClone(typeof spec === "string" ? JSON.parse(spec) : spec);
       const figure = this.#plot.prepare(parsed);
       let svg;
       let geometry;
@@ -2748,9 +2862,50 @@ var sbmlsimCore = (() => {
           entry.setAttribute("role", "button");
         }
       }
+      this.#pickable(true);
       this.#apply();
       this.#hideTooltip();
       this.#prefetch();
+    }
+    /**
+     * The polygons of the pickable `polygons` elements of the drawn figure: `[path, element]`
+     * pairs, in the order of the elements and of their polygons.
+     */
+    #polygons() {
+      if (!this.#svg) return [];
+      const out = [];
+      for (const node of this.#svg.querySelectorAll(".sbmlsim-polygons[data-element]")) {
+        const element = this.#elements.get(node.getAttribute("data-element"))?.element;
+        if (element?.kind !== "polygons" || !element.pickable) continue;
+        for (const path of node.querySelectorAll("[data-polygon]")) out.push([path, element]);
+      }
+      return out;
+    }
+    /** Makes the polygons of the pickable elements buttons (`on`), or plain paths again. */
+    #pickable(on) {
+      for (const [path] of this.#polygons()) {
+        if (on) {
+          path.setAttribute("tabindex", "0");
+          path.setAttribute("role", "button");
+          path.setAttribute("aria-label", path.getAttribute("data-polygon"));
+        } else {
+          for (const name of ["tabindex", "role", "aria-label"]) path.removeAttribute(name);
+        }
+      }
+    }
+    /** The polygon of a pickable element an event is on, `null` when it is on none. */
+    #polygonOf(event) {
+      const path = event.target?.closest?.("[data-polygon]");
+      if (!path || !this.#svg?.contains(path)) return null;
+      const id = path.closest("[data-element]")?.getAttribute("data-element");
+      const element = this.#elements.get(id)?.element;
+      if (element?.kind !== "polygons" || !element.pickable) return null;
+      return { element: id, polygon: path.getAttribute("data-polygon"), index: Number(path.getAttribute("data-index")) };
+    }
+    /** Dispatches the pick of a polygon on the container. */
+    #pickPolygon(detail) {
+      const Event = this.#document.defaultView?.CustomEvent ?? globalThis.CustomEvent;
+      this.#container.dispatchEvent(new Event(PICK_EVENT, { detail, bubbles: true }));
     }
     /** The legend entries of the drawn figure. */
     #entries() {
@@ -2780,8 +2935,8 @@ var sbmlsimCore = (() => {
     /** Wires the events of the container and the Escape of the document. */
     #listen() {
       const { toggle, select, readout } = this.#options;
-      if (toggle || select) this.#on(this.#container, "click", (event) => this.#click(event));
-      if (toggle) this.#on(this.#container, "keydown", (event) => this.#key(event));
+      this.#on(this.#container, "click", (event) => this.#click(event));
+      this.#on(this.#container, "keydown", (event) => this.#key(event));
       if (select) this.#on(this.#document, "keydown", (event) => this.#escape(event));
       if (readout || select) {
         this.#on(this.#container, "pointermove", (event) => this.#move(event));
@@ -2798,6 +2953,14 @@ var sbmlsimCore = (() => {
      * of the SVG) selects its group, and the read-out of the point is announced.
      */
     #click(event) {
+      const polygon = this.#polygonOf(event);
+      if (polygon) {
+        this.#pickPolygon(polygon);
+        this.#pointerInside = true;
+        this.#cancelFrame();
+        if (this.#options.readout) this.#readout(this.#point(event), event, true);
+        return;
+      }
       const entry = this.#entryOf(event);
       if (entry) {
         if (this.#options.toggle) this.#toggle(entry.getAttribute("data-legend"));
@@ -2824,7 +2987,13 @@ var sbmlsimCore = (() => {
      */
     #key(event) {
       if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
-      const entry = this.#entryOf(event);
+      const polygon = this.#polygonOf(event);
+      if (polygon) {
+        event.preventDefault();
+        this.#pickPolygon(polygon);
+        return;
+      }
+      const entry = this.#options.toggle ? this.#entryOf(event) : null;
       if (!entry) return;
       event.preventDefault();
       const group = entry.getAttribute("data-legend");
@@ -2917,6 +3086,7 @@ var sbmlsimCore = (() => {
         this.#hideTooltip();
         return;
       }
+      this.#lastReadout = { point, at: { clientX: at.clientX, clientY: at.clientY } };
       this.#showTooltip(hit, at, announce);
     }
     /**
@@ -3074,6 +3244,7 @@ var sbmlsimCore = (() => {
     }
     /** Hides the read-out. */
     #hideTooltip() {
+      this.#lastReadout = null;
       if (!this.#tooltip) return;
       this.#tooltip.hidden = true;
       this.#shown = null;
