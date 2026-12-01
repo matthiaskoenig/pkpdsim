@@ -9,10 +9,18 @@ from typing import Any
 import pytest
 from pymetadata.omex import EntryFormat
 from sbmlsim.licenses import License, license_text
-from sbmlsim.panel import Panel, PanelCurve, PanelSimulation
+from sbmlsim.panel import (
+    ExperimentFigure,
+    MapReadout,
+    Panel,
+    PanelCurve,
+    PanelSimulation,
+)
 from sbmlsim.panel_sbml import PANEL_NS, panels_from_sbml
 
 from pkpdsim.pbpk import Sex, build, create_archive, sex_definition
+from pkpdsim.pbpk.archive import check_panels
+from pkpdsim.zonation import lobule_map_panel
 
 from .conftest import definition
 
@@ -442,7 +450,12 @@ def test_without_panels_the_built_models_are_the_build(
         ({"cp": [_panel("a")]}, None, ValueError, "'cp', which is no sex"),
         ({Sex.FEMALE: [_panel("a")]}, None, ValueError, "'female', which is not built"),
         ([_panel("a"), _panel("a")], None, ValueError, r"repeat the ids \['a'\]"),
-        ([object()], None, TypeError, r"no panels .*\['object'\]"),
+        (
+            [object()],
+            None,
+            TypeError,
+            r"no panels, map panels or live figures .*\['object'\]",
+        ),
         (
             {Sex.FEMALE: [_panel("b"), _panel("b")]},
             (Sex.MALE, Sex.FEMALE),
@@ -483,3 +496,19 @@ def test_an_empty_sequence_of_panels_annotates_nothing(tmp_path: Path) -> None:
         panels={Sex.MALE: []},
     )
     assert PANEL_NS.encode() not in files["simple_flat"]["path"].read_bytes()
+
+
+def test_the_panels_are_panels_map_panels_and_live_figures() -> None:
+    """Every part a page names is written into the annotation; their ids are distinct."""
+    lobule = lobule_map_panel(
+        "lobule",
+        "Oxygen along the lobule",
+        readouts=(MapReadout(id="o2", label="oxygen", targets=("[o2_z1]", "[o2_z2]")),),
+        simulation=PanelSimulation(end=30.0, points=6),
+        n=2,
+    )
+    live = ExperimentFigure(id="pk", title="PK", experiment="Study", figure="fig1")
+    parts = (_panel("a"), lobule, live)
+    assert check_panels(parts, "the model 'simple'") == parts
+    with pytest.raises(ValueError, match=r"repeat the ids \['lobule'\]"):
+        check_panels((*parts, lobule), "the model 'simple'")

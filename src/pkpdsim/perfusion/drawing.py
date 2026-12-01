@@ -22,10 +22,14 @@ regions open them and print the value of one beside the part. The outlines
 and the labels are drawn in `currentColor`, the colour of the text of the
 page, and the drawing has no paper of its own, so it reads in a light and a
 dark scheme; only the organ, the perfusate and the bile or urine carry
-colours of their own, which both schemes keep legible.
+colours of their own, which both schemes keep legible. `write_setup` writes
+the drawing and its knobs next to the model, the files from which
+`pkpdsim.perfusion.setup.read_setup_figure` reads the figure of `setup_figure`
+cheaply, at the import of a model package.
 """
 
 import contextlib
+import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
@@ -42,6 +46,15 @@ from sbmlsim_core.chart import CURRENT_COLOR
 
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
+from pkpdsim.perfusion.setup import (
+    FLOW_PER_G,
+    SETUP_VALUES,
+    TEMPERATURE_UNIT,
+    SetupFigure,
+    assemble_setup,
+    setup_files,
+    setup_payload,
+)
 
 __all__ = [
     "FLOW_PER_G",
@@ -53,25 +66,11 @@ __all__ = [
     "setup_figure",
     "setup_knobs",
     "setup_regions",
+    "write_setup",
 ]
 
 Point = tuple[float, float]
 """A point of the drawing in pixels, `y` downwards as in the SVG."""
-
-FLOW_PER_G: Final = "flow_per_g"
-"""The id of the knob of the pump: the flow per g of the organ, from which
-`setup_derived` computes the pump flow `Q_pump` with the mass of the organ."""
-TEMPERATURE_UNIT: Final = "°C"
-"""The unit of the knob of the temperature, see `setup_knobs`: degrees Celsius,
-which the service of sbmlsim reads into `T`, a reading on the Celsius scale
-held as a step of a kelvin, so 37 °C sets `T` to 37."""
-SETUP_VALUES: Final[Mapping[str, str]] = {
-    "pump": FLOW_PER_G,
-    "heat_exchanger": "temperature",
-    "reservoir": "perfusate_volume",
-    "oxygenator": "inflow_po2",
-}
-"""The knob whose value a region prints beside its part, by the region."""
 
 _INK: Final = CURRENT_COLOR
 """The colour of the outlines and the labels, `currentColor`, which the renderer
@@ -699,12 +698,34 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
     )
 
 
-def _model_values(model_sbml: Path, targets: Sequence[str]) -> dict[str, float]:
-    """Get the values of constants of a model, refusing what is no settable constant."""
+def _constants(
+    model_sbml: Path, targets: Sequence[str]
+) -> tuple[dict[str, float], UnitsInformation]:
+    """Get the values and the units of constants of a model which a knob sets.
+
+    Only the units of the targets are read, with the unit ids of the model
+    they declare, not the units of every entity of the model
+    (`UnitsInformation.from_sbml`, which derives the unit of every kinetic
+    law and takes seconds on a model of thousands of reactions).
+
+    Args:
+        model_sbml: the flat model.
+        targets: the parameters and compartments.
+
+    Returns:
+        The value of every target in the unit of the model, and the units of
+        the targets with the unit ids of the model.
+
+    Raises:
+        ValueError: for a target which is no constant parameter or compartment
+            of the model, which a rule or an initial assignment computes, or
+            which declares no unit.
+    """
     model = libsbml.readSBMLFromFile(str(model_sbml)).getModel()
     if model is None:
         raise ValueError(f"'{model_sbml}' is no SBML model.")
     values: dict[str, float] = {}
+    declared: dict[str, str] = {}
     for target in targets:
         element = model.getElementBySId(target)
         if isinstance(element, libsbml.Parameter):
@@ -725,8 +746,22 @@ def _model_values(model_sbml: Path, targets: Sequence[str]) -> dict[str, float]:
                 f"'{target}' of the model '{model_sbml.name}' is computed, so a "
                 f"knob cannot set it."
             )
+        if not element.getUnits():
+            raise ValueError(
+                f"'{target}' of the model '{model_sbml.name}' declares no unit, "
+                f"so a knob in the unit of an experimenter cannot set it."
+            )
         values[target] = value
-    return values
+        declared[target] = element.getUnits()
+    registry = UnitsInformation({}).ureg
+    unit_ids = UnitsInformation.model_uid_dict(model, registry)
+    units = UnitsInformation(
+        {sid: unit_ids.get(uid, uid) for sid, uid in declared.items()},
+        registry,
+        unit_ids=unit_ids,
+        declared=declared,
+    )
+    return values, units
 
 
 def _settable(definition: PerfusionDefinition) -> tuple[str, ...]:
@@ -790,8 +825,15 @@ def setup_knobs(
             parameter or compartment of the model, which a rule or an
             initial assignment computes.
     """
-    values = _model_values(model_sbml, _settable(definition))
-    units = UnitsInformation.from_sbml(model_sbml)
+    return _knobs(definition, *_constants(model_sbml, _settable(definition)))
+
+
+def _knobs(
+    definition: PerfusionDefinition,
+    values: Mapping[str, float],
+    units: UnitsInformation,
+) -> dict[str, tuple[Knob, ...]]:
+    """Get the knobs of the regions from the constants of the model, see `setup_knobs`."""
 
     def quantity(sid: str) -> Quantity:
         return units.quantity(values[sid], units[sid])
@@ -828,29 +870,16 @@ def setup_derived(definition: PerfusionDefinition, model_sbml: Path) -> dict[str
         (l/min: 0.001), the `derived` of the `PanelSimulation` of a panel
         which declares the knobs of `setup_knobs`.
     """
-    units = UnitsInformation.from_sbml(model_sbml)
+    return _derived(definition, _constants(model_sbml, (ids.Q_PUMP,))[1])
+
+
+def _derived(
+    definition: PerfusionDefinition, units: UnitsInformation
+) -> dict[str, str]:
+    """Get the derived targets from the units of the model, see `setup_derived`."""
     per_g = units.quantity(1.0, "ml/min/g") * units.quantity(1.0, "g")
     factor = float(f"{per_g.to(units[ids.Q_PUMP]).magnitude:.12g}")
     return {ids.Q_PUMP: f"{FLOW_PER_G} * {_weight(definition)} * {factor:.12g}"}
-
-
-@dataclass(frozen=True)
-class SetupFigure:
-    """The drawing of a circuit as a control panel and what its panels need.
-
-    Attributes:
-        figure: the figure of the app, whose regions open their knobs and
-            print the value of the knob of `SETUP_VALUES` beside their part.
-        knobs: the knobs of all regions, which the panels of every page that
-            shows the figure declare.
-        derived: the targets these panels compute from the knobs, the
-            `derived` of their `PanelSimulation` (`setup_derived`); empty for
-            knobs without the flow per g.
-    """
-
-    figure: AppFigure
-    knobs: tuple[Knob, ...]
-    derived: Mapping[str, str]
 
 
 def setup_figure(
@@ -864,7 +893,11 @@ def setup_figure(
     """Get the drawing of a circuit as a control panel, the figure of an app.
 
     A panel of a page which shows the figure declares `knobs` and computes
-    `derived` (`PanelSimulation(..., derived=setup.derived)`).
+    `derived` (`PanelSimulation(..., derived=setup.derived)`). It reads the
+    constants of the model the knobs set and draws the circuit; a model
+    package which builds its app at import reads the same figure from the
+    files of its factory instead (`write_setup`,
+    `pkpdsim.perfusion.setup.read_setup_figure`).
 
     Args:
         definition: the perfusion.
@@ -879,34 +912,66 @@ def setup_figure(
         The figure, the knobs of all regions and the derived targets.
 
     Raises:
-        ValueError: for knobs with the flow per g but without the weight of
-            the organ, from which the pump flow is computed.
+        ValueError: for a knob of a region the drawing does not have, for
+            knobs with the flow per g but without the weight of the organ,
+            from which the pump flow is computed, and for a constant the knobs
+            set which is no constant parameter or compartment of the model.
     """
-    regions = setup_knobs(definition, model_sbml) if knobs is None else knobs
-    opened = {region: tuple(k.id for k in group) for region, group in regions.items()}
-    flat = tuple(knob for group in regions.values() for knob in group)
-    present = {knob.id for knob in flat}
-    derived: dict[str, str] = {}
-    if FLOW_PER_G in present:
-        if _weight(definition) not in present:
-            raise ValueError(
-                f"The knobs of the drawing have the flow per g '{FLOW_PER_G}' "
-                f"without the weight '{_weight(definition)}' of the organ, from "
-                f"which the pump flow is computed."
-            )
-        derived = setup_derived(definition, model_sbml)
-    values = {
-        region: knob
-        for region, knob in SETUP_VALUES.items()
-        if knob in opened.get(region, ())
-    }
-    drawing = setup_drawing(definition, title=title, credit=credit)
-    figure = AppFigure(
-        svg=drawing.svg,
+    values, units = _constants(model_sbml, _settable(definition))
+    return assemble_setup(
+        setup_drawing(definition).svg,
+        setup_regions(definition),
+        _knobs(definition, values, units) if knobs is None else knobs,
+        _derived(definition, units),
+        _weight(definition),
+        SETUP_VALUES,
         title=title,
         credit=credit,
-        panels={},
-        knobs=opened,
-        values=values,
     )
-    return SetupFigure(figure=figure, knobs=flat, derived=derived)
+
+
+def write_setup(
+    definition: PerfusionDefinition, model_sbml: Path, output_dir: Path | None = None
+) -> tuple[Path, Path]:
+    """Write the setup drawing of a circuit and its sidecar next to its model.
+
+    The files from which `pkpdsim.perfusion.setup.read_setup_figure` reads
+    the figure of `setup_figure` without the definition and the model, at the
+    import of a model package (`create_archive(..., setup=True)` writes them):
+
+    - `<sid>_setup.svg`, the drawing (`setup_drawing`);
+    - `<sid>_setup.json`, its sidecar (`pkpdsim.perfusion.setup.SETUP_FORMAT`):
+      the regions of the drawing, the knobs of `setup_knobs` by the region
+      (target, unit, range, default), the targets computed from them
+      (`setup_derived`), the id of the knob of the weight of the organ and the
+      knob whose value a region prints (`SETUP_VALUES`).
+
+    Args:
+        definition: the perfusion.
+        model_sbml: the flat model of the definition.
+        output_dir: the directory of the files, the directory of the model
+            without.
+
+    Returns:
+        The drawing and its sidecar.
+
+    Raises:
+        ValueError: for a constant the knobs set which is no constant
+            parameter or compartment of the model (`setup_knobs`).
+    """
+    values, units = _constants(model_sbml, _settable(definition))
+    directory = model_sbml.parent if output_dir is None else output_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    svg_path, json_path = setup_files(directory, definition.sid)
+    svg_path.write_text(setup_drawing(definition).svg, encoding="utf-8")
+    payload = setup_payload(
+        svg_path.name,
+        setup_regions(definition),
+        _knobs(definition, values, units),
+        _derived(definition, units),
+        _weight(definition),
+    )
+    json_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    return svg_path, json_path

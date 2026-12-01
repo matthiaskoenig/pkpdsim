@@ -17,7 +17,8 @@ holds both (`PKPDModel(model_path=..., female_model_path=...)`); its `model_path
 is the male build, so a model with builds per sex keeps its definition male
 (the default), whose build is the master entry.
 
-The interactive panels of a model (`sbmlsim.panel.Panel`) are an annotation
+The interactive panels of a model (the panels, map panels and live figures of
+sbmlsim, `sbmlsim.panel.PagePart`) are an annotation
 of the flat model of a build (`sbmlsim.panel_sbml.write_panels`):
 `create_archive(..., panels=...)` writes them into the flat model of every
 build before the ODEs, the antimony and the archive are written, so the
@@ -29,7 +30,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from sbmlsim.panel import Panel
+from sbmlsim.panel import ExperimentFigure, MapPanel, PagePart, Panel
 from sbmlsim.panel_sbml import write_panels
 from sbmlsim.release.archive import ArchiveModel, write_archive
 
@@ -62,11 +63,14 @@ def sex_definition(definition: PBPKDefinition, sex: Sex) -> PBPKDefinition:
 
 #: the panels of the builds of an archive: one sequence for every build or the
 #: panels of each build by its sex (a `Sex` or its text, `"female"`)
-BuildPanels = Sequence[Panel] | Mapping[Sex | str, Sequence[Panel]]
+BuildPanels = Sequence[PagePart] | Mapping[Sex | str, Sequence[PagePart]]
 
 
-def check_panels(panels: Sequence[Panel], owner: str) -> tuple[Panel, ...]:
+def check_panels(panels: Sequence[PagePart], owner: str) -> tuple[PagePart, ...]:
     """Check the panels of a model before they are written into it.
+
+    The annotation of a model declares panels, map panels and live figures
+    (`sbmlsim.panel.PagePart`), which share their ids.
 
     Args:
         panels: the panels of the model, in the order they are written.
@@ -77,15 +81,22 @@ def check_panels(panels: Sequence[Panel], owner: str) -> tuple[Panel, ...]:
         The panels.
 
     Raises:
-        TypeError: for panels which are no `sbmlsim.panel.Panel`.
+        TypeError: for panels which are no panel, map panel or live figure.
         ValueError: if the panels repeat an id, which the annotation would
             keep the first of only (`sbmlsim.panel_sbml.panels_from_sbml`).
     """
     values = tuple(panels)
-    wrong = sorted({type(p).__name__ for p in values if not isinstance(p, Panel)})
+    wrong = sorted(
+        {
+            type(p).__name__
+            for p in values
+            if not isinstance(p, Panel | MapPanel | ExperimentFigure)
+        }
+    )
     if wrong:
         raise TypeError(
-            f"The panels of {owner} are no panels (`sbmlsim.panel.Panel`): {wrong}."
+            f"The panels of {owner} are no panels, map panels or live figures "
+            f"(`sbmlsim.panel.PagePart`): {wrong}."
         )
     ids = [p.id for p in values]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
@@ -96,7 +107,7 @@ def check_panels(panels: Sequence[Panel], owner: str) -> tuple[Panel, ...]:
 
 def _build_panels(
     panels: BuildPanels | None, sexes: Sequence[Sex], sid: str
-) -> dict[Sex, tuple[Panel, ...]]:
+) -> dict[Sex, tuple[PagePart, ...]]:
     """Get the panels of every build of an archive.
 
     Args:
@@ -112,12 +123,12 @@ def _build_panels(
     Raises:
         ValueError: if a key of the mapping is no sex or a sex which is not
             built, or if the panels of a build repeat an id (`check_panels`).
-        TypeError: for panels which are no `sbmlsim.panel.Panel`.
+        TypeError: for panels which are no panel, map panel or live figure.
     """
     if panels is None:
         return {}
     if not isinstance(panels, Mapping):
-        given: dict[Sex, Sequence[Panel]] = dict.fromkeys(sexes, panels)
+        given: dict[Sex, Sequence[PagePart]] = dict.fromkeys(sexes, panels)
     else:
         given = {}
         for key, value in panels.items():
@@ -213,7 +224,8 @@ def create_archive(
             snippet of each figure, `<sid>.html` and `<sid>_body.html`, which
             are no entry of the archive.
         panels: the interactive panels of the builds, the annotation of their
-            flat models: a sequence of panels for every build, or the panels
+            flat models (panels, map panels and live figures of sbmlsim,
+            `sbmlsim.panel.PagePart`): a sequence of panels for every build, or the panels
             of each build by its sex, e.g. `{Sex.MALE: [...]}`, a sex without
             panels (or with none) gets no annotation; `None` annotates no
             build.
@@ -237,8 +249,8 @@ def create_archive(
             key of an extra file is the key of another entry, if an extra model
             or file is not below the parent of `model_output_dir` or the suffix
             of an extra file has no format.
-        TypeError: for panels which are no `sbmlsim.panel.Panel` (before
-            anything is written).
+        TypeError: for panels which are no panel, map panel or live figure
+            (`sbmlsim.panel.PagePart`, before anything is written).
 
     Returns:
         The files with their entries in the COMBINE archive, by the keys of a

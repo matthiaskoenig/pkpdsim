@@ -53,15 +53,12 @@ if TYPE_CHECKING:
         PerfusionDefinition,
     )
     from pkpdsim.perfusion.drawing import (
-        FLOW_PER_G,
-        SETUP_VALUES,
-        TEMPERATURE_UNIT,
-        SetupFigure,
         setup_derived,
         setup_drawing,
         setup_figure,
         setup_knobs,
         setup_regions,
+        write_setup,
     )
     from pkpdsim.perfusion.experiment import (
         PerfusionSimulationExperiment,
@@ -77,6 +74,15 @@ if TYPE_CHECKING:
         circuit_figure,
         circuit_svg,
         interactive_circuit,
+    )
+    from pkpdsim.perfusion.setup import (
+        FLOW_PER_G,
+        SETUP_FORMAT,
+        SETUP_VALUES,
+        TEMPERATURE_UNIT,
+        SetupFigure,
+        read_setup_figure,
+        setup_files,
     )
 
 #: the names imported on their first access: name -> module of `pkpdsim.perfusion`
@@ -110,15 +116,19 @@ _LAZY_NAMES = {
     "perfusion_changes": "experiment",
     "site_label": "experiment",
     "temperature_quantities": "experiment",
-    "FLOW_PER_G": "drawing",
-    "SETUP_VALUES": "drawing",
-    "TEMPERATURE_UNIT": "drawing",
-    "SetupFigure": "drawing",
+    "FLOW_PER_G": "setup",
+    "SETUP_FORMAT": "setup",
+    "SETUP_VALUES": "setup",
+    "TEMPERATURE_UNIT": "setup",
+    "SetupFigure": "setup",
+    "read_setup_figure": "setup",
+    "setup_files": "setup",
     "setup_derived": "drawing",
     "setup_drawing": "drawing",
     "setup_figure": "drawing",
     "setup_knobs": "drawing",
     "setup_regions": "drawing",
+    "write_setup": "drawing",
     "circuit_cards": "figure",
     "circuit_figure": "figure",
     "circuit_svg": "figure",
@@ -149,6 +159,7 @@ def __dir__() -> list[str]:
 __all__ = [
     "FLOW_PER_G",
     "PROCESSES",
+    "SETUP_FORMAT",
     "SETUP_VALUES",
     "TEMPERATURE_UNIT",
     "Buffer",
@@ -185,11 +196,14 @@ __all__ = [
     "perfusate_objects",
     "perfusion_changes",
     "quantity_name",
+    "read_setup_figure",
     "setup_derived",
     "setup_drawing",
     "setup_figure",
+    "setup_files",
     "setup_knobs",
     "setup_regions",
     "site_label",
     "temperature_quantities",
+    "write_setup",
 ]
