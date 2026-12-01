@@ -54,12 +54,6 @@ dependencies = [
     # (`OntologyTerm.url`, a bioregistry.io url for PBPKO); 0.9.2 writes over
     # an existing archive without a warning
     "pymetadata>=0.9.2",
-    # no import of pkpdsim, which simulates with the engine core of sbmlsim
-    # alone: sbmlsim up to 0.60 requires a build of the branch `develop` of
-    # libroadrunner, which is not on PyPI, so the requirement and its index
-    # (`[tool.uv.sources]`) stay until a release of sbmlsim without roadrunner
-    # is the floor below; uv applies a source to a direct dependency only
-    "libroadrunner>=2.12.0.dev714",
     # the simulation experiments, their figures and reports, and the fits
     # (0.17 and 0.18 took over the generic modules of pkpdsim, the consolidation;
     # 0.24.0 has the interactive panels a factory annotates its models with;
@@ -131,8 +125,9 @@ dependencies = [
     # 0.59.8 runs every engine problem of a fit in the runtime of sbmlsim; 0.60.0
     # weights a data point with the count of its own row and ships sbmlsim-web 0.8.0;
     # 0.60.1 takes a knob in °C (value*factor + offset), the reading of a perfusion
-    # temperature held as a kelvin step
-    "sbmlsim>=0.60.1",
+    # temperature held as a kelvin step; 0.61.0 simulates with the engine core
+    # alone and installs from PyPI, without libroadrunner and its index
+    "sbmlsim>=0.61.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -247,23 +242,6 @@ markers = [
     "slow: slow tests, deselect with -m \"not slow\"",
     "uncached_build: a test whose PBPK builds validate and flatten, without the cache of the flat models",
 ]
-
-[tool.uv.sources]
-# the development environment, its lock, the continuous integration and tox run
-# on the builds of the branch `develop` of libroadrunner, which sbmlsim up to
-# 0.60 requires (`libroadrunner>=2.12.0.dev714`) and which are not on PyPI, no
-# import of pkpdsim: a package index of
-# their wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`).
-# A single table and not a list of sources, which tox-uv cannot read. The source
-# is not part of the built package, which carries the requirement above, so an
-# install of pkpdsim names the index as well (docs/installation.md).
-# `uv lock --upgrade-package libroadrunner` moves the lock to the latest build
-libroadrunner = { index = "roadrunner-dev" }
-
-[[tool.uv.index]]
-name = "roadrunner-dev"
-url = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/"
-explicit = true
 
 [tool.ty.environment]
 # the package lives in the src layout, the scripts are a package at the root of

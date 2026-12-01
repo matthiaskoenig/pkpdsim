@@ -507,7 +507,7 @@ def test_the_reference_model_shares_the_compile_of_the_runner(
     runner = Simulator(n_workers=1).load(built.flat_path)
     # the compiled model of the engine core, kept per SBML in a process
     reference = reference_model(built.flat_path)
-    assert reference.loaded is runner.loaded  # ty: ignore[unresolved-attribute]
+    assert reference.loaded is runner.loaded
 
 
 @pytest.fixture(scope="module")

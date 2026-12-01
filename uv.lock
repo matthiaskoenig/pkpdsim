@@ -765,20 +765,6 @@ wheels = [
 ]
 
 [[package]]
-name = "libroadrunner"
-version = "2.12.0.dev714"
-source = { registry = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" }
-dependencies = [
-    { name = "numpy" },
-]
-wheels = [
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev714/libroadrunner-2.12.0.dev714-cp310-abi3-macosx_15_0_arm64.whl", hash = "sha256:1cb0a48a5d1f9e66919637a4e01e9540268f285e336f7d317c2e521d0f761e0b" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev714/libroadrunner-2.12.0.dev714-cp310-abi3-macosx_15_0_x86_64.whl", hash = "sha256:10bcfdbc17a5bec40dac90fd847e79b2faa7bac669505c209dd3bbd5b7137410" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev714/libroadrunner-2.12.0.dev714-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:58c40676e5ded9b970cfc4e6319e6e81b4174ec516276d0dbb0804eb80831f00" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev714/libroadrunner-2.12.0.dev714-cp310-abi3-win_amd64.whl", hash = "sha256:3e8ff4a36d0ecac1f142399ce11378f1b380c0a5a7bae91115ff616112048fa6" },
-]
-
-[[package]]
 name = "lxml"
 version = "6.1.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1309,7 +1295,6 @@ dependencies = [
     { name = "certifi" },
     { name = "contourpy" },
     { name = "jinja2" },
-    { name = "libroadrunner" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pillow" },
@@ -1351,7 +1336,6 @@ requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "contourpy", specifier = ">=1.4.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
-    { name = "libroadrunner", specifier = ">=2.12.0.dev714", index = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" },
     { name = "mkdocstrings-python", marker = "extra == 'dev'", specifier = ">=2.0.9" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pandas", specifier = ">=3.0.6" },
@@ -1368,7 +1352,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.3" },
-    { name = "sbmlsim", specifier = ">=0.60.1" },
+    { name = "sbmlsim", specifier = ">=0.61.0" },
     { name = "sbmlsim-core", specifier = ">=0.55.0" },
     { name = "sbmlutils", specifier = ">=0.19.1" },
     { name = "scipy", specifier = ">=1.18.1" },
@@ -1984,7 +1968,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/6d/2a/ac44ff69317579485
 
 [[package]]
 name = "sbmlsim"
-version = "0.60.1"
+version = "0.61.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -1993,9 +1977,7 @@ dependencies = [
     { name = "hdf5plugin" },
     { name = "jinja2" },
     { name = "latex2mathml" },
-    { name = "libroadrunner" },
     { name = "numpy" },
-    { name = "packaging" },
     { name = "pandas" },
     { name = "petab" },
     { name = "pillow" },
@@ -2014,9 +1996,9 @@ dependencies = [
     { name = "typst" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/03/ce1284f12e24098e976d4b6f693442e956d9375a4f8bca3d35701d4ea482/sbmlsim-0.60.1.tar.gz", hash = "sha256:d25426dd141a9cfab151a15df8086eaa03538d80840a6d213e5d199002cc7640", size = 7514707, upload-time = "2026-12-01T12:45:51.506Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/e2/ace21b80a024cb0c8369a9f8672a947a2271836ae44c9828cc6916669270/sbmlsim-0.61.0.tar.gz", hash = "sha256:9dc8cf7bdc0dc1483825af000bd8f335349564c7829d56d93e6428a83117618d", size = 6791877, upload-time = "2026-12-01T16:30:36.034Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d5/09/441305753520a7af93764298b24a0b16735672b443e65792750116e25c70/sbmlsim-0.60.1-py3-none-any.whl", hash = "sha256:4ff5869558cbbbae41ef9e5e08b7ba6ef5142f4a161c81707857f996087db730", size = 1766203, upload-time = "2026-12-01T12:45:49.721Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/d5/595d655f45b214e37e4521b3d0ce94c930e8fe0afb14d3b1023228cf6887/sbmlsim-0.61.0-py3-none-any.whl", hash = "sha256:4aeded0458a87ee8a626354c0cd2231dceb49eea0c6805488d061cddaeec4e48", size = 1618845, upload-time = "2026-12-01T16:30:33.717Z" },
 ]
 
 [[package]]

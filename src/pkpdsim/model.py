@@ -50,7 +50,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn, Self, override
+from typing import TYPE_CHECKING, Any, Self, override
 
 from pydantic import model_validator
 from sbmlsim.plot import FigureSettings as SbmlsimFigureSettings
@@ -767,25 +767,6 @@ class PKPDModel(Project):
                 "factory creates, or simulate the study on the male build."
             )
         return path
-
-    def load_roadrunner(self, variant: str | None = None) -> NoReturn:
-        """Refuse the loader of roadrunner, which pkpdsim no longer has.
-
-        pkpdsim simulates with the engine core of sbmlsim alone; sbmlsim up to
-        0.60 still has `Project.load_roadrunner`, which this method replaces,
-        so a call does not load a build in roadrunner silently.
-
-        Args:
-            variant: the sex of the build.
-
-        Raises:
-            NotImplementedError: always, naming `load_model`.
-        """
-        raise NotImplementedError(
-            f"`{type(self).__name__}.load_roadrunner` was removed in pkpdsim 0.51: "
-            "pkpdsim simulates with the engine core of sbmlsim, load a build with "
-            "`load_model(sex)` and simulate it with `sbmlsim.simulator.Simulator`."
-        )
 
     def load_model(self, variant: str | None = None) -> SBMLModel:
         """Load the build of a sex in the engine core with the settings of the model.
