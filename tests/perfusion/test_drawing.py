@@ -141,6 +141,11 @@ def test_every_setup_knob_sets_a_parameter_of_the_model(liver: Path) -> None:
         assert knob.unit is not None
         if knob.target is None:
             continue
+        if knob.unit == TEMPERATURE_UNIT:
+            # a reading on the Celsius scale, which the model holds as a step of
+            # a kelvin: the default is the number of the model
+            assert knob.default == pytest.approx(value(knob.target), rel=1e-12)
+            continue
         # the unit of the knob converts into the one of its target by a factor,
         # as the service converts a value of a knob, and its default is the value
         # of the model
@@ -200,6 +205,44 @@ def test_the_derived_pump_flow_is_the_flow_per_g_times_the_weight(
     # at the defaults the pump flow is the one of the model
     default = runner.run("liver", panel, {}, {})
     assert default.curves[ids.Q_PUMP][0] == pytest.approx([3.0] * 3, rel=1e-9)
+
+
+def test_the_temperature_knob_in_celsius_sets_the_reading_of_the_model(
+    liver: Path,
+) -> None:
+    """37 °C of the knob of the heat exchanger simulates the model at T = 37."""
+    (knob,) = setup_knobs(liver_definition(3), liver)["heat_exchanger"]
+    assert (knob.id, knob.target, knob.unit) == ("temperature", ids.TEMPERATURE, "°C")
+    panel = Panel(
+        id="temperature",
+        title="Temperature",
+        knobs=(knob,),
+        curves=(
+            PanelCurve(id=ids.TEMPERATURE, label="temperature"),
+            PanelCurve(id="f_T", label="Arrhenius factor"),
+        ),
+        simulation=PanelSimulation(end=10.0, points=2),
+    )
+    project = Project(
+        name="liver",
+        root=liver.parent,
+        variants={"liver": liver},
+        panels={"temperature": panel},
+    )
+    runner = PanelRunner(ModelRegistry.of_projects({"liver": project}))
+    for celsius in (37.0, 20.0, 4.0):
+        result = runner.run("liver", panel, {knob.id: celsius}, {})
+        assert result.failed == ()
+        # the number of degrees Celsius, not the kelvin of an absolute temperature
+        assert result.curves[ids.TEMPERATURE][0] == pytest.approx(
+            [celsius] * 3, rel=1e-12
+        )
+    # at 37 °C the cells run at their rates of the reference temperature, and
+    # at 4 °C at about a quarter of them
+    warm = runner.run("liver", panel, {knob.id: 37.0}, {})
+    cold = runner.run("liver", panel, {knob.id: 4.0}, {})
+    assert warm.curves["f_T"][0] == pytest.approx([1.0] * 3, rel=1e-12)
+    assert all(0.1 < value < 0.5 for value in cold.curves["f_T"][0])
 
 
 def test_the_flow_per_g_needs_the_weight_of_the_organ(liver: Path) -> None:

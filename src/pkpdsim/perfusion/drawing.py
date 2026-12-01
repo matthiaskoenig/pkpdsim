@@ -59,10 +59,10 @@ Point = tuple[float, float]
 FLOW_PER_G: Final = "flow_per_g"
 """The id of the knob of the pump: the flow per g of the organ, from which
 `setup_derived` computes the pump flow `Q_pump` with the mass of the organ."""
-TEMPERATURE_UNIT: Final = "Δ°C"
-"""The unit of the knob of the temperature, see `setup_knobs`: a step of a
-kelvin, which converts into the unit of `T` by a factor, until the service of
-sbmlsim takes a unit with an offset (°C) for a knob."""
+TEMPERATURE_UNIT: Final = "°C"
+"""The unit of the knob of the temperature, see `setup_knobs`: degrees Celsius,
+which the service of sbmlsim reads into `T`, a reading on the Celsius scale
+held as a step of a kelvin, so 37 °C sets `T` to 37."""
 SETUP_VALUES: Final[Mapping[str, str]] = {
     "pump": FLOW_PER_G,
     "heat_exchanger": "temperature",
@@ -778,8 +778,8 @@ def setup_knobs(
 
     Every knob sets a constant of the flat model of the definition, which no
     rule computes, and starts at its value in the model, in the unit of an
-    experimenter which converts into the unit of the model by a factor, as
-    the service converts a value of a knob:
+    experimenter which the service of sbmlsim converts into the unit of the
+    model, by a factor, and the temperature as a reading on the Celsius scale:
 
     - `pump`: `flow_per_g` (`FLOW_PER_G`), the flow per g of the organ in
       ml/min/g, from 0 (the pump stopped) to 5 ml/min/g, above the flows of a
@@ -787,17 +787,13 @@ def setup_knobs(
       target: a panel computes the pump flow `Q_pump` from it and the mass of
       the organ by the formula of `setup_derived`, so the flow per g holds
       when a reader changes the weight of the organ;
-    - `heat_exchanger`: `temperature`, the temperature `T` in Δ°C
+    - `heat_exchanger`: `temperature`, the temperature `T` in °C
       (`TEMPERATURE_UNIT`), from 4 °C (a hypothermic perfusion) to 40 °C. The
       model holds the number of its degrees Celsius as a step of a kelvin
       (`PU.delta_degC`, as SBML has no unit of an offset), and the service of
-      sbmlsim 0.60.0 converts the value of a knob by a factor only and refuses
-      °C, so the knob is a step of a kelvin, whose number is the one of °C.
-      It waits for the units with an offset in the knobs of sbmlsim (a patch
-      of 0.60), when `TEMPERATURE_UNIT` becomes `°C`; the default reads the
-      number of the model whatever the unit is. That patch has to convert a
-      value in °C into the number of degrees Celsius of `T`, not into the
-      kelvin its unit names (37 °C is 310.15 K), see
+      sbmlsim reads a knob in °C on such a target as a reading on the Celsius
+      scale (`sbmlsim.serve.runner.knob_conversion`): 37 °C sets `T` to 37,
+      not to the 310.15 kelvin of an absolute temperature, see
       `pkpdsim.perfusion.experiment.temperature_quantities`;
     - `reservoir`: `perfusate_volume`, the volume of the reservoir `V_res` in
       ml, from a tenth to twice the reservoir of the definition;

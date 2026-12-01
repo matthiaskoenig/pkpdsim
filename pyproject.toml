@@ -129,8 +129,10 @@ dependencies = [
     # and ships sbmlsim-web 0.7.9; 0.59.7 ships sbmlsim-web 0.7.11, whose plots
     # keep a minimum height and whose cards of a row share the tallest figure;
     # 0.59.8 runs every engine problem of a fit in the runtime of sbmlsim; 0.60.0
-    # weights a data point with the count of its own row and ships sbmlsim-web 0.8.0
-    "sbmlsim>=0.60.0",
+    # weights a data point with the count of its own row and ships sbmlsim-web 0.8.0;
+    # 0.60.1 takes a knob in °C (value*factor + offset), the reading of a perfusion
+    # temperature held as a kelvin step
+    "sbmlsim>=0.60.1",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -151,8 +153,9 @@ dependencies = [
     # chaos fit and the propagation of uncertainty of sbmlsim; 0.49.0 the planner of a
     # fit, the optimizers of scipy and the analyses of a fit of sbmlsim 0.59.0;
     # 0.51.1 fires an event at the time of a change after the change; 0.52.0
-    # draws the polygons element; 0.54.0 resumes a chained fold from its end state
-    "sbmlsim-core>=0.54.0",
+    # draws the polygons element; 0.54.0 resumes a chained fold from its end state,
+    # 0.54.1 converts a knob in °C
+    "sbmlsim-core>=0.54.1",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize
