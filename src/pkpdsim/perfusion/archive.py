@@ -15,16 +15,20 @@ build writes: the comp model, the cell model, which stays loadable alone (it is
 the model a mesh or another architecture couples to), and the flat model, the
 master entry, which is the model that is simulated. The model of an organ
 without zones is its own flat model and the only entry. The interactive panels
-of the model (`sbmlsim.panel.Panel`, `create_archive(..., panels=...)`) are an
-annotation of that model, written before its ODEs, its antimony and the
-archive are.
+of the model (`create_archive(..., panels=...)`: the panels, the map panels and
+the live figures of sbmlsim, `sbmlsim.panel.PagePart`) are an annotation of
+that model, written before its ODEs, its antimony and the archive are. With
+`setup=True` the setup drawing of the circuit and its knobs are written next to
+the flat model and into the archive (`pkpdsim.perfusion.drawing.write_setup`),
+the files from which the app of the model reads its figure at import
+(`pkpdsim.perfusion.setup.read_setup_figure`).
 """
 
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from sbmlsim.panel import Panel
+from sbmlsim.panel import PagePart
 from sbmlsim.panel_sbml import write_panels
 from sbmlsim.release.archive import ArchiveModel, write_archive
 
@@ -32,6 +36,7 @@ from pkpdsim.pbpk.archive import check_panels
 from pkpdsim.perfusion.anatomy import circuit_anatomy_figure
 from pkpdsim.perfusion.builder import PerfusionExtension, build, zone_cell_model
 from pkpdsim.perfusion.definition import PerfusionDefinition
+from pkpdsim.perfusion.drawing import write_setup
 from pkpdsim.perfusion.figure import circuit_figure, interactive_circuit
 
 __all__ = ["create_archive"]
@@ -45,7 +50,8 @@ def create_archive(
     copyright: str,
     readme: Path | None = None,
     extension: PerfusionExtension | None = None,
-    panels: Sequence[Panel] | None = None,
+    panels: Sequence[PagePart] | None = None,
+    setup: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Build a definition and write its files and the COMBINE archive.
 
@@ -69,9 +75,15 @@ def create_archive(
     located at its path relative to it (`./models/<sid>.xml` for the
     directory `models` of a model package, the licenses `./mit.txt`); the
     README alone is placed as `./README.md`. With `panels` the interactive
-    panels of the model are written into the flat model, the master entry
-    (`sbmlsim.panel_sbml.write_panels`), before its markdown, its antimony and
-    the archive are written.
+    panels of the model (panels, map panels and live figures) are written into
+    the flat model, the master entry (`sbmlsim.panel_sbml.write_panels`),
+    before its markdown, its antimony and the archive are written. With
+    `setup` the setup drawing of the circuit, `<sid>_setup.svg`, and its
+    sidecar, `<sid>_setup.json`, are written next to the flat model
+    (`pkpdsim.perfusion.drawing.write_setup`): the files of the figure of an
+    app, which `pkpdsim.perfusion.setup.read_setup_figure` reads at the import
+    of the model package, and entries of the archive after the two figures,
+    so a reader of the archive has the drawing and its knobs without pkpdsim.
 
     Args:
         definition: the definition of the circuit.
@@ -84,7 +96,10 @@ def create_archive(
         extension: a mechanism of a package, in the cell model of the zones
             and in the composed model (`pkpdsim.perfusion.PerfusionExtension`).
         panels: the interactive panels of the model, the annotation of its
-            flat model; `None` or none annotates nothing.
+            flat model: panels, map panels and live figures of sbmlsim
+            (`sbmlsim.panel.PagePart`); `None` or none annotates nothing.
+        setup: whether to write the setup drawing and its sidecar, the
+            figure of the app of the model.
 
     Returns:
         The files with their entries in the COMBINE archive, by the keys of a
@@ -94,15 +109,17 @@ def create_archive(
         ODEs, `<sid>_ant` of its antimony (for a liver `<sid>_flat` of the flat
         model, `<sid>_flat_md`, `<sid>_flat_ant` and `<sid>_core` of the cell
         model), `<sid>_svg` of the schematic and
-        `<sid>_anatomy_svg` of the anatomical figure.
+        `<sid>_anatomy_svg` of the anatomical figure; with `setup`
+        `<sid>_setup_svg` of the setup drawing and `<sid>_setup_json` of its
+        sidecar.
 
     Raises:
         ValueError: for a definition which does not build (`build`), for panels
             which repeat an id (before anything is written) and for panels
             which do not read back from the flat model as they were declared
             (`write_panels`).
-        TypeError: for panels which are no `sbmlsim.panel.Panel` (before
-            anything is written).
+        TypeError: for panels which are no panel, map panel or live figure
+            (`sbmlsim.panel.PagePart`, before anything is written).
     """
     annotation = check_panels(panels or (), f"the model '{definition.sid}'")
     model_output_dir.mkdir(parents=True, exist_ok=True)
@@ -128,6 +145,9 @@ def create_archive(
         interactive_circuit(
             definition, svg.with_suffix(".html"), figure=kind, snippet=True
         )
+    # the setup drawing and its sidecar, the figure of the app of the model
+    if setup:
+        figures.extend(write_setup(definition, path, model_output_dir))
     return write_archive(
         models,
         model_output_dir.parent,

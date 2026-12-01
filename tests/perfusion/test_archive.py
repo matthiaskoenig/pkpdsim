@@ -5,10 +5,18 @@ from pathlib import Path
 
 import pytest
 from pymetadata.omex import EntryFormat, Omex
-from sbmlsim.panel import Panel, PanelCurve, PanelSimulation
-from sbmlsim.panel_sbml import PANEL_NS, panels_from_sbml
+from sbmlsim.panel import (
+    ExperimentFigure,
+    MapReadout,
+    Panel,
+    PanelCurve,
+    PanelSimulation,
+)
+from sbmlsim.panel_sbml import PANEL_NS, panels_from_sbml, read_panels
 
+from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.archive import create_archive
+from pkpdsim.zonation import lobule_map_panel
 
 from .conftest import kidney_definition, liver_definition
 
@@ -178,5 +186,61 @@ def test_repeated_panels_are_refused_before_anything_is_written(
             model="kidney_circuit",
             copyright="2026 Matthias König",
             panels=[_panel("a"), _panel("a")],
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_flat_model_carries_a_map_and_a_live_figure(tmp_path: Path) -> None:
+    """A map panel and a live figure join the panels of the annotation.
+
+    The annotation of the flat model reads back as declared, the map with its
+    readouts and geometry, and the archive carries the annotated model.
+    """
+    n = 2
+    lobule = lobule_map_panel(
+        "lobule",
+        "Oxygen along the lobule",
+        readouts=(
+            MapReadout(
+                id="o2",
+                label="oxygen",
+                targets=tuple(f"[{t}]" for t in ids.zone_targets("o2", n)),
+            ),
+        ),
+        simulation=PanelSimulation(end=30.0, points=6),
+        n=n,
+    )
+    live = ExperimentFigure(
+        id="flow", title="Flow rate", experiment="FlowRate", figure="fig1"
+    )
+    parts = [_panel("a"), lobule, live]
+    results = create_archive(
+        liver_definition(n, sid="liver_circuit"),
+        tmp_path / "models",
+        model="liver_circuit",
+        copyright="2026 Matthias König",
+        panels=parts,
+    )
+    flat = results["liver_circuit_flat"]["path"]
+    read = read_panels(flat)
+    assert read.problems == ()
+    assert list(read.panels.values()) == [parts[0]]
+    assert read.maps == {"lobule": lobule}
+    assert read.figures == {"flow": live}
+    with zipfile.ZipFile(tmp_path / "liver_circuit_model.omex") as z:
+        entry = results["liver_circuit_flat"]["entry"].location.removeprefix("./")
+        assert z.read(entry) == flat.read_bytes()
+
+
+def test_a_part_which_is_no_panel_is_refused_before_anything_is_written(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(TypeError, match=r"no panels, map panels or live figures"):
+        create_archive(
+            kidney_definition(sid="kidney_circuit"),
+            tmp_path / "models",
+            model="kidney_circuit",
+            copyright="2026 Matthias König",
+            panels=[_panel("a"), object()],  # ty: ignore[invalid-argument-type]
         )
     assert list(tmp_path.iterdir()) == []

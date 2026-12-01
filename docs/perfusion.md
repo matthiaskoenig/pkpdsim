@@ -48,7 +48,7 @@ The content of the model `rat_liver_nmp`: the organ in its circuit (A) and the s
 <iframe class="pkpd-figure" src="img/figures/models/perfusion-1-schematic.html" title="The schematic of the model rat_liver_nmp" style="aspect-ratio:1273 / 634" loading="lazy"></iframe>
 <!-- end generated -->
 
-`create_archive(definition, output_dir, model=, copyright=)` (`pkpdsim.perfusion.archive`) writes the model with its ODEs, its antimony, the two figures and the COMBINE archive, as the factory of a model package does. The archive names the anatomical figure A `<sid>_anatomy.svg` (key `<sid>_anatomy_svg`; the PBPK library names its anatomical figure `<sid>_body.svg`) and the schematic B `<sid>.svg`; the interactive snippet of each lies beside it, `<sid>_anatomy.html` and `<sid>.html` (`interactive_circuit(..., snippet=True)`, see [Figures](pbpk/figures.md)), which the index of the documentation of the model embeds and which are no entry of the archive. The legend of an interactive figure credits pkpdsim, the machine perfusion library with this page (`CREDIT` and `ICON_CREDIT` of `pkpdsim.perfusion.figure`) and the anatomograms of the Expression Atlas, whose organ shapes (CC BY 4.0) the figures draw.
+`create_archive(definition, output_dir, model=, copyright=)` (`pkpdsim.perfusion.archive`) writes the model with its ODEs, its antimony, the two figures and the COMBINE archive, as the factory of a model package does. The archive names the anatomical figure A `<sid>_anatomy.svg` (key `<sid>_anatomy_svg`; the PBPK library names its anatomical figure `<sid>_body.svg`) and the schematic B `<sid>.svg`; the interactive snippet of each lies beside it, `<sid>_anatomy.html` and `<sid>.html` (`interactive_circuit(..., snippet=True)`, see [Figures](pbpk/figures.md)), which the index of the documentation of the model embeds and which are no entry of the archive. With `setup=True` it writes the setup drawing of the app and its sidecar as well, see [The setup drawing](#the-setup-drawing), and `panels=[...]` writes the panels, map panels and live figures of the model (`sbmlsim.panel.PagePart`) into the flat model, see [Interactive panels](pbpk/build.md#interactive-panels). The legend of an interactive figure credits pkpdsim, the machine perfusion library with this page (`CREDIT` and `ICON_CREDIT` of `pkpdsim.perfusion.figure`) and the anatomograms of the Expression Atlas, whose organ shapes (CC BY 4.0) the figures draw.
 
 ## The circuit
 
@@ -338,6 +338,22 @@ inflow_po2: pO2_target [kPa] 0 to 95, 50
 liver_weight: M_li [g] 3 to 20, 7.229
 {'pump': 'flow_per_g', 'heat_exchanger': 'temperature', 'reservoir': 'perfusate_volume', 'oxygenator': 'inflow_po2'}
 {'Q_pump': 'flow_per_g * liver_weight * 0.001'}
+```
+
+A model package builds its app at import, and `setup_figure` reads the constants of the flat model and draws the circuit, which a package should not do at every import, nor import its definition for it (whose module may import the package, for its adopted fits). So the factory writes the drawing and its knobs next to the model, `create_archive(..., setup=True)` (or `write_setup(definition, model_sbml)` alone): the drawing `<sid>_setup.svg` and its sidecar `<sid>_setup.json` (`SETUP_FORMAT`, `pkpdsim-setup/1`), which holds the regions of the drawing, the knobs of every region with their targets, units, ranges and defaults, the derived pump flow, the id of the knob of the weight and the knob whose value a region prints; both are entries of the archive beside the figures. `read_setup_figure(sidecar, title=..., credit=..., knobs=...)` (`pkpdsim.perfusion.setup`) builds the same `SetupFigure` from the two files: it parses JSON and imports nothing but `sbmlsim.panel`, which the panels of the package import anyway, no definition, no SBML and no units of the model. The further knobs of a model (`knobs=`, by the region) are appended to the knobs of their region; a region the drawing does not have and the id of a knob of the drawing are refused. The knobs read the units of their targets only, not those of the whole model: on the flat model of the machine perfusion of pkdb_models (2014 reactions) `setup_figure` and `write_setup` take 0.2 s each (12.6 s before, deriving the units of every kinetic law), and the reader 1 ms once `sbmlsim.panel` is imported.
+
+```python
+from pkpdsim.perfusion import read_setup_figure, write_setup
+
+svg, sidecar = write_setup(definition, path)
+print(svg.name, sidecar.name)
+read = read_setup_figure(sidecar, title="Perfusion circuit")
+print(read == setup)
+```
+
+```text
+rat_liver_nmp_setup.svg rat_liver_nmp_setup.json
+True
 ```
 
 ## Limitations

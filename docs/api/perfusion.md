@@ -53,3 +53,7 @@ The machine perfusion library, see [Machine perfusion](../perfusion.md): the def
 ## drawing
 
 ::: pkpdsim.perfusion.drawing
+
+## setup
+
+::: pkpdsim.perfusion.setup
