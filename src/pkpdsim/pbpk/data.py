@@ -10,8 +10,8 @@ from sbmlutils.factory import Uncertainty as SbmlUncertainty
 from sbmlutils.factory import UncertParameter, UncertSpan, UnitDefinition
 
 from pkpdsim.database.tables import Source, Uncertainty, cite, entry, load, sources
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 
 __all__ = ["Source", "cite", "load", "sbml_uncertainty", "sources", "value"]
 

@@ -14,7 +14,7 @@ The condition of a simulation is a change before the initialization
 temperature `T` (the Arrhenius factor `f_T` and the solubility of oxygen are
 initial assignments of it, so the temperature is a change before the
 initialization). The temperature of the model is in `delta_degC`, a unit of
-the size of a kelvin without the offset (`pkpdsim.perfusion.units`), whose
+the size of a kelvin without the offset (`pkpdsim.sbml.units.OrganUnits`), whose
 number is the temperature in degC, so the change is that number and not a
 quantity, which sbmlsim would convert to 310.15 for 37 degC (the offset of
 degC to kelvin, `delta_degC` being kelvin); the initialization of an
@@ -187,7 +187,7 @@ def temperature_quantities(key: str, simulation: object) -> list[str]:
     """Get where a simulation sets the temperature `T` to a quantity.
 
     The temperature of a perfusion model is in `delta_degC`, a unit of the
-    size of a kelvin without the offset (`pkpdsim.perfusion.units`), and sbmlsim
+    size of a kelvin without the offset (`pkpdsim.sbml.units.OrganUnits`), and sbmlsim
     converts a quantity of a temperature to kelvin, `Q(37, "degC")` to 310.15,
     so the temperature is a number in degC (`perfusion_changes`).
 

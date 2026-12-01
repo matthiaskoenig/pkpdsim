@@ -1,0 +1,133 @@
+{
+  "results": [
+    {
+      "check": "dose_states",
+      "label": "dose states of the model",
+      "factor": "use_error",
+      "status": "passed",
+      "cases": 1,
+      "largest": null,
+      "at": "",
+      "problems": [],
+      "statement": "Every state in mg which a reaction reads is a dose state the battery knows, so every dose of the model is checked."
+    },
+    {
+      "check": "mass_balance",
+      "label": "mass balance",
+      "factor": "numerical_code_verification",
+      "status": "passed",
+      "cases": 4,
+      "largest": 4.449565715880477e-15,
+      "at": "male IVDOSE_d",
+      "problems": [],
+      "statement": "The amounts of the substances, of their sinks and doses change by the infusion and the flows of the reactions which read no dose alone, at most 1e-06 of the largest term."
+    },
+    {
+      "check": "non_negativity",
+      "label": "non-negativity",
+      "factor": "numerical_code_verification",
+      "status": "passed",
+      "cases": 3,
+      "largest": 0.0,
+      "at": "",
+      "problems": [],
+      "statement": "No species becomes negative beyond 1e-06 of its largest value."
+    },
+    {
+      "check": "zero_dose",
+      "label": "zero dose",
+      "factor": "numerical_code_verification",
+      "status": "passed",
+      "cases": 3,
+      "largest": 0.0,
+      "at": "",
+      "problems": [],
+      "statement": "Without a dose the species of a substance which starts at zero stay zero."
+    },
+    {
+      "check": "steady_state",
+      "label": "steady state",
+      "factor": "numerical_code_verification",
+      "status": "passed",
+      "cases": 4,
+      "largest": 0.0,
+      "at": "",
+      "problems": [],
+      "statement": "Without a change every state but the sinks stays at its start, within 1e-06 of it."
+    },
+    {
+      "check": "superposition",
+      "label": "superposition",
+      "factor": "numerical_code_verification",
+      "status": "passed",
+      "cases": 3,
+      "largest": 5.430795389976441e-10,
+      "at": "male PODOSE_d two doses: Cve_d",
+      "problems": [],
+      "statement": "Twice a dose of 0.01 mg gives twice the response, and two doses at 0 and 720 min the sum of their responses, within 0.01 of the largest response."
+    },
+    {
+      "check": "plausibility",
+      "label": "plausibility of the values",
+      "factor": "use_error",
+      "status": "passed",
+      "cases": 18,
+      "largest": null,
+      "at": "",
+      "problems": [],
+      "statement": "The initial state has finite values, positive compartments and species which are not negative, and no fitted value lies within 0.001 of the range of a bound."
+    },
+    {
+      "check": "rebuild",
+      "label": "rebuild",
+      "factor": "software_quality_assurance",
+      "status": "not_applicable",
+      "cases": 0,
+      "largest": null,
+      "at": "",
+      "problems": [],
+      "statement": "Not run."
+    }
+  ],
+  "sections": {
+    "fates": [
+      {
+        "build": "male",
+        "dose": "IVDOSE_d",
+        "substance": "d",
+        "amount": 0.03333333333333333,
+        "parts": {
+          "body": 3.621769666969591e-08,
+          "urine": 0.03205124583358566,
+          "ELIM": -0.0012820512820511552
+        },
+        "imbalance": 4.449565715880477e-15
+      },
+      {
+        "build": "male",
+        "dose": "Ri_d",
+        "substance": "d",
+        "amount": 0.03333333333333333,
+        "parts": {
+          "body": 4.223693339240475e-08,
+          "urine": 0.03205123981434882,
+          "ELIM": -0.001282051282051081
+        },
+        "imbalance": 1.1058862159352092e-15
+      },
+      {
+        "build": "male",
+        "dose": "PODOSE_d",
+        "substance": "d",
+        "amount": 0.03333333333333333,
+        "parts": {
+          "body": 4.5875746721452886e-08,
+          "urine": 0.032051236175535604,
+          "ELIM": -0.0012820512820510236
+        },
+        "imbalance": 5.009014036882999e-16
+      }
+    ]
+  },
+  "settings": "sbmlsim-core CVODE BDF, rtol 1e-10, atol 1e-16; every simulation from 0 to 2880 on a grid of 288 intervals. The model starts at its steady state, which is checked. The time in min, 48 h on a grid of 10 min; a dose of 10 mg, an infusion over 60 min; the superposition of 0.01 mg at 0 and 720 min."
+}

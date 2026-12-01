@@ -44,8 +44,8 @@ from pkpdsim.pbpk.organs import (
     as_organ_keys,
 )
 from pkpdsim.pbpk.placement import species_start, start_formula
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import FrozenMap
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import FrozenMap
 from pkpdsim.species import Species
 
 if TYPE_CHECKING:

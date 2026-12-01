@@ -34,8 +34,8 @@ import pytest
 from sbmlutils.factory import create_model
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.zonation import ZonationBuilder
 from pkpdsim.zonation.flow import ImposedFlow
 from pkpdsim.zonation.settings import BileTransport, Geometry, ZonationSettings

@@ -12,7 +12,7 @@ The id scheme, the annotation, the values with provenance, the data files and th
 
 ## values
 
-`Value`, `Formula`, `ModelParameter`, `fitted` and the checks of a number are the kit's, documented at [sbml](sbml.md#values); `pkpdsim.pbpk.values` re-exports them unchanged and keeps the import path of the library.
+`Value`, `Formula`, `ModelParameter`, `fitted` and the checks of a number are the kit's, `pkpdsim.sbml.values`, documented at [sbml](sbml.md#values); the package `pkpdsim.pbpk` exports the ones a model uses.
 
 ## data
 
@@ -20,7 +20,7 @@ The id scheme, the annotation, the values with provenance, the data files and th
 
 ## units
 
-`U` and `MODEL_UNITS`, the units of every model, are the kit's and are documented at [sbml](sbml.md#units); `pkpdsim.pbpk.units` re-exports them and keeps the import path of the library. The units outside `U`, which a model defines only where it uses one, and the labels of the figures are the library's own.
+`U` and `MODEL_UNITS`, the units of every model, are the kit's, `pkpdsim.sbml.units`, documented at [sbml](sbml.md#units). The units outside `U`, which a model defines only where it uses one, and the labels of the figures are the library's own.
 
 ::: pkpdsim.pbpk.units
     options:

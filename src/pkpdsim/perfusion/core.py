@@ -122,19 +122,18 @@ from sbmlutils.factory.units import UnitDefinition
 from sbmlutils.metadata import BQB, SBO
 
 from pkpdsim.database.tables import entry, load
-from pkpdsim.pbpk.annotation import initial_assignment
-from pkpdsim.pbpk.placement import value_parameter
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import FrozenMap, Value, check_unit
 from pkpdsim.perfusion import ids
+from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.objects import SbmlObjects
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import FrozenMap, Value, check_unit
 
 __all__ = [
     "PROCESSES",
     "Buffer",
     "Composition",
     "CoreNames",
-    "CoreObjects",
     "CoreParameters",
     "buffer_objects",
     "buffer_parameters",
@@ -601,14 +600,6 @@ class Composition:
         return {q: values.get(q, 0.0) for q in ids.perfusate_quantities(released)}
 
 
-CoreObjects = SbmlObjects
-"""The SBML objects of a part of a perfusion model.
-
-The container is the SBML writing kit's (`pkpdsim.sbml.objects.SbmlObjects`),
-in which the zonation engine hands its observers over as well; this is the
-name of the perfusion library for it."""
-
-
 def _species(
     sid: str,
     compartment: str,
@@ -738,7 +729,7 @@ def perfusate_objects(
     compartment: str,
     composition: Composition | None = None,
     released: tuple[str, ...] = ids.RELEASABLE,
-) -> CoreObjects:
+) -> SbmlObjects:
     """Get the perfusate species of a site, `ids.species(quantity, site)`.
 
     Args:
@@ -755,7 +746,7 @@ def perfusate_objects(
     """
     start = (composition or Composition.default()).concentrations(released)
     h, hco3, co2 = (ids.species(q, site) for q in ("h", "hco3", "co2"))
-    return CoreObjects(
+    return SbmlObjects(
         species=[
             _species(ids.species(q, site), compartment, q, f"perfusate {site}", c)
             for q, c in start.items()
@@ -768,7 +759,7 @@ def perfusate_objects(
     )
 
 
-def buffer_objects(site: str, compartment: str) -> CoreObjects:
+def buffer_objects(site: str, compartment: str) -> SbmlObjects:
     """Get the bicarbonate buffer and the pH of the perfusate at a site.
 
     Args:
@@ -781,7 +772,7 @@ def buffer_objects(site: str, compartment: str) -> CoreObjects:
     """
     h, hco3, co2 = (ids.species(q, site) for q in ("h", "hco3", "co2"))
     ph = ids.ph(site)
-    return CoreObjects(
+    return SbmlObjects(
         reactions=[
             Reaction(
                 ids.buffer(site),
@@ -899,7 +890,7 @@ def core_objects(
     composition: Composition | None,
     bile: bool,
     released: tuple[str, ...],
-) -> CoreObjects:
+) -> SbmlObjects:
     """Get the objects of the cellular core, the one emitter of its chemistry.
 
     This is the seam between the cellular core and its placements: the zones
@@ -966,7 +957,7 @@ def core_objects(
             return f"{base} * {names.profile(process)}"
         return base
 
-    out = CoreObjects(
+    out = SbmlObjects(
         parameters=[
             Parameter(
                 names.profile(process),

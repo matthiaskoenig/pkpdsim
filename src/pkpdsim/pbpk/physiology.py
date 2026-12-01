@@ -72,7 +72,7 @@ from pkpdsim.pbpk.age import (
     reference_curves,
     rest_denominator,
 )
-from pkpdsim.pbpk.annotation import annotate, initial_assignment
+from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import cite, load
 from pkpdsim.pbpk.organs import PORTAL_ORGANS, Organ, Pool
 from pkpdsim.pbpk.sex_differences import (
@@ -83,8 +83,9 @@ from pkpdsim.pbpk.sex_differences import (
     sex_curves,
     sex_factor,
 )
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import CHOICE, Value
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import CHOICE, Value
 from pkpdsim.sex import Sex
 from pkpdsim.species import Species
 

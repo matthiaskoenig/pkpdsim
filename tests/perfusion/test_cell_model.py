@@ -20,11 +20,11 @@ from sbmlutils.factory import PORT_SUFFIX, Model, create_model
 from zonation.conftest import liver_flow, mass_g
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.perfusion import core, ids
 from pkpdsim.perfusion.cell_model import ARRHENIUS, cell_model
 from pkpdsim.perfusion.cell_model import constants as cell_constants
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.zonation import ZonationBuilder
 from pkpdsim.zonation.composition import CellPorts, compose, write
 from pkpdsim.zonation.settings import ZonationSettings

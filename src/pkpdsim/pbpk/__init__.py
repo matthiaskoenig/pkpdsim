@@ -94,21 +94,7 @@ from pkpdsim.pbpk.substance import (
     Substance,
     ThresholdReabsorption,
 )
-from pkpdsim.pbpk.units import MODEL_UNITS, UNIT_LABELS, U, axis, unit_label
-from pkpdsim.pbpk.values import (
-    BOOLEAN,
-    FRACTION,
-    NONNEGATIVE,
-    REAL,
-    Domain,
-    Formula,
-    ModelParameter,
-    Q,
-    Value,
-    as_value,
-    fitted,
-    integers,
-)
+from pkpdsim.pbpk.units import UNIT_LABELS, axis, unit_label
 from pkpdsim.pbpk.variants.intestine import SegmentedIntestine, SingleLumen
 from pkpdsim.pbpk.variants.kidney_nephron import NephronKidney
 from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
@@ -119,6 +105,9 @@ from pkpdsim.pbpk.virtual import (
     VirtualPopulation,
     virtual_population,
 )
+from pkpdsim.sbml.domains import BOOLEAN, FRACTION, NONNEGATIVE, REAL, Domain, integers
+from pkpdsim.sbml.units import MODEL_UNITS, U
+from pkpdsim.sbml.values import Formula, ModelParameter, Q, Value, as_value, fitted
 from pkpdsim.species import Species
 
 if TYPE_CHECKING:

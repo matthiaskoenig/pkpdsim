@@ -14,8 +14,8 @@ from typing import Literal
 
 from pkpdsim.pbpk.data import load, value
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Q, Value, as_value, check_literals, unit_text
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Q, Value, as_value, check_literals, unit_text
 
 __all__ = [
     "PROTEINS",

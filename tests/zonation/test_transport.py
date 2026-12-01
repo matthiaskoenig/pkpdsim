@@ -10,9 +10,8 @@ import pytest
 from sbmlutils.factory.units import UnitDefinition
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 from pkpdsim.zonation.geometry import geometry
 from pkpdsim.zonation.transport import (
@@ -41,7 +40,7 @@ ANCHORS: dict[str, tuple[float, float]] = {
 
 
 def _mr(x: float) -> Value:
-    return Value(x, PU.g_per_mole)
+    return Value(x, OrganUnits.g_per_mole)
 
 
 def _drug(**kwargs: object) -> Substance:
@@ -147,7 +146,7 @@ def test_a_radius_which_is_no_length_raises() -> None:
     with pytest.raises(ValueError, match="length"):
         fenestral_permeability(
             Value(1e-9, M2_PER_S),
-            Value(1.0, PU.ml),
+            Value(1.0, OrganUnits.ml),
             geometry(Species.RAT),
             0.07,
         )
@@ -157,7 +156,7 @@ def test_a_molar_mass_in_other_units_is_converted_not_reread() -> None:
     kg = Value(0.34230, UnitDefinition("kg_per_mole", "kg/mole"))
     assert aqueous_diffusion(kg) == aqueous_diffusion(_mr(342.30))
     with pytest.raises(ValueError, match="mass per amount"):
-        aqueous_diffusion(Value(1.0, PU.ml))
+        aqueous_diffusion(Value(1.0, OrganUnits.ml))
 
 
 def test_a_negative_radius_ratio_raises() -> None:
@@ -181,7 +180,7 @@ def test_without_an_override_the_diffusion_is_derived() -> None:
     assert diffusion_of(_drug()) == aqueous_diffusion(_mr(300.0))
 
 
-@pytest.mark.parametrize("bad", [Value(1.0, PU.ml), 1e-10])
+@pytest.mark.parametrize("bad", [Value(1.0, OrganUnits.ml), 1e-10])
 def test_a_diffusion_that_is_not_an_area_per_time_raises(bad: object) -> None:
     with pytest.raises(ValueError, match="area per time"):
         _drug(diffusion=bad)

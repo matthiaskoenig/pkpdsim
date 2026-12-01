@@ -35,7 +35,7 @@ observers add what the species do not give, as assignment rules:
 
 The parameter of an observer with its assignment rule (`observer`, `RULE`) is
 the SBML writing kit's (`pkpdsim.sbml.parameters`), which the zonation engine
-writes its observers with as well; this module re-exports them unchanged.
+writes its observers with as well.
 """
 
 from collections.abc import Sequence
@@ -43,20 +43,17 @@ from collections.abc import Sequence
 from sbmlutils.factory import AssignmentRule, Parameter
 from sbmlutils.metadata import SBO
 
-from pkpdsim.pbpk.placement import value_parameter
-from pkpdsim.pbpk.units import U
 from pkpdsim.perfusion import circuit, core, ids
 from pkpdsim.perfusion.definition import table_value
-from pkpdsim.perfusion.units import PU
-from pkpdsim.sbml.parameters import RULE, observer
+from pkpdsim.sbml.objects import SbmlObjects
+from pkpdsim.sbml.parameters import observer, value_parameter
+from pkpdsim.sbml.units import OrganUnits, U
 from pkpdsim.zones import third_weights, weighted_mean
 
 __all__ = [
-    "RULE",
     "bile_objects",
     "enzyme_parameters",
     "mean_objects",
-    "observer",
     "site_objects",
     "third_weights",
     "uptake_objects",
@@ -65,7 +62,7 @@ __all__ = [
 ]
 
 
-def _add(objects: core.CoreObjects, observer: tuple[Parameter, AssignmentRule]) -> None:
+def _add(objects: SbmlObjects, observer: tuple[Parameter, AssignmentRule]) -> None:
     """Add an observer to the objects."""
     objects.parameters.append(observer[0])
     objects.rules.append(observer[1])
@@ -81,7 +78,7 @@ def enzyme_parameters(enzymes: Sequence[str] = ids.ENZYMES) -> list[Parameter]:
         value_parameter(
             ids.specific_activity(e),
             table_value("enzymes", e.upper()),
-            PU.ukat_per_mmole,
+            OrganUnits.ukat_per_mmole,
             f"specific activity of {core.quantity_name(e)}",
             SBO.SPECIFIC_ACTIVITY,
         )
@@ -89,20 +86,20 @@ def enzyme_parameters(enzymes: Sequence[str] = ids.ENZYMES) -> list[Parameter]:
     ]
 
 
-def site_objects(site: str, enzymes: Sequence[str] = ids.ENZYMES) -> core.CoreObjects:
+def site_objects(site: str, enzymes: Sequence[str] = ids.ENZYMES) -> SbmlObjects:
     """Get the pO2, the pCO2 and the enzyme activities of the perfusate at a site.
 
     Args:
         site: the site.
         enzymes: the enzymes of the perfusate, those the organ releases.
     """
-    out = core.CoreObjects()
+    out = SbmlObjects()
     _add(
         out,
         observer(
             ids.po2(site),
             f"{ids.species('o2', site)}/{ids.SOLUBILITY}",
-            PU.kPa,
+            OrganUnits.kPa,
             f"oxygen partial pressure ({site})",
             SBO.PRESSURE,
         ),
@@ -112,7 +109,7 @@ def site_objects(site: str, enzymes: Sequence[str] = ids.ENZYMES) -> core.CoreOb
         observer(
             ids.pco2(site),
             f"{ids.species('co2', site)}/{ids.CO2_SOLUBILITY}",
-            PU.kPa,
+            OrganUnits.kPa,
             f"CO2 partial pressure ({site})",
             SBO.PRESSURE,
         ),
@@ -123,7 +120,7 @@ def site_objects(site: str, enzymes: Sequence[str] = ids.ENZYMES) -> core.CoreOb
             observer(
                 ids.activity(e, site),
                 f"{ids.species(e, site)} * {ids.specific_activity(e)}",
-                PU.ukat_per_l,
+                OrganUnits.ukat_per_l,
                 f"{core.quantity_name(e)} activity ({site})",
                 SBO.ENZYME_ACTIVITY,
             ),
@@ -136,7 +133,7 @@ def mean_objects(
     perfusate: Sequence[str],
     cells: Sequence[str] = ids.CELL,
     enzymes: Sequence[str] = ids.ENZYMES,
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the periportal and pericentral means of the zones.
 
     The means of the first and the last third of the zones of any organ;
@@ -153,7 +150,7 @@ def mean_objects(
         and the living fraction at the sites `pp` and `pc`, and their pO2,
         pH and enzyme activities.
     """
-    out = core.CoreObjects()
+    out = SbmlObjects()
     for site, periportal in ((ids.PERIPORTAL, True), (ids.PERICENTRAL, False)):
         weights = third_weights(len(zones), periportal)
         where = "periportal" if periportal else "pericentral"
@@ -208,9 +205,7 @@ def mean_objects(
     return out
 
 
-def bile_objects(
-    rates: Sequence[str], zones: Sequence[str], mass: str
-) -> core.CoreObjects:
+def bile_objects(rates: Sequence[str], zones: Sequence[str], mass: str) -> SbmlObjects:
     """Get the bile rate, the bile volume and the bile per mass of the organ.
 
     Args:
@@ -224,15 +219,15 @@ def bile_objects(
         the zones, and `bile_per_mass` (µl/g), the bile volume per gram of
         the organ, all assignment rules.
     """
-    out = core.CoreObjects()
-    ul = f"1000000 {PU.ul_per_l.sid}"
+    out = SbmlObjects()
+    ul = f"1000000 {OrganUnits.ul_per_l.sid}"
     total = " + ".join(f"({r})" for r in rates)
     _add(
         out,
         observer(
             ids.BILE_RATE,
             f"{ul} * ({total})",
-            PU.ul_per_min,
+            OrganUnits.ul_per_min,
             "bile secretion of the organ",
             SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
         ),
@@ -242,7 +237,7 @@ def bile_objects(
         observer(
             ids.BILE,
             f"{ul} * ({' + '.join(ids.bile(z) for z in zones)})",
-            PU.ul,
+            OrganUnits.ul,
             "bile volume of the organ",
             SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
         ),
@@ -251,8 +246,8 @@ def bile_objects(
         out,
         observer(
             ids.BILE_PER_MASS,
-            f"{ids.BILE}/(1000 {PU.g_per_kg.sid} * {mass})",
-            PU.ul_per_g,
+            f"{ids.BILE}/(1000 {OrganUnits.g_per_kg.sid} * {mass})",
+            OrganUnits.ul_per_g,
             "bile volume per mass of the organ",
             SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
         ),
@@ -260,13 +255,13 @@ def bile_objects(
     return out
 
 
-def uptake_objects(zones: Sequence[str]) -> core.CoreObjects:
+def uptake_objects(zones: Sequence[str]) -> SbmlObjects:
     """Get the oxygen uptake of the organ, `VO2` (mmole/min).
 
     Args:
         zones: the zones.
     """
-    out = core.CoreObjects()
+    out = SbmlObjects()
     _add(
         out,
         observer(
@@ -280,21 +275,21 @@ def uptake_objects(zones: Sequence[str]) -> core.CoreObjects:
     return out
 
 
-def urine_objects() -> core.CoreObjects:
+def urine_objects() -> SbmlObjects:
     """Get the urine rate and the urine volume of the organ.
 
     Returns:
         `urine_rate` (µl/min), the net urine flow `Q_urine`, and `urine`
         (µl), the urine volume `V_urine`, both assignment rules.
     """
-    out = core.CoreObjects()
-    ul = f"1000000 {PU.ul_per_l.sid}"
+    out = SbmlObjects()
+    ul = f"1000000 {OrganUnits.ul_per_l.sid}"
     _add(
         out,
         observer(
             ids.URINE_RATE,
             f"{ul} * {ids.Q_URINE}",
-            PU.ul_per_min,
+            OrganUnits.ul_per_min,
             "urine flow of the organ",
             SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
         ),
@@ -304,7 +299,7 @@ def urine_objects() -> core.CoreObjects:
         observer(
             ids.URINE,
             f"{ul} * {ids.volume(ids.URINE_SITE)}",
-            PU.ul,
+            OrganUnits.ul,
             "urine volume of the organ",
             SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
         ),

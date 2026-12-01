@@ -42,8 +42,8 @@ from pkpdsim.pbpk.builder import build
 from pkpdsim.pbpk.interventions import ArterialLigation, Intervention, PortalLigation
 from pkpdsim.pbpk.lobes import HABR, Lobe
 from pkpdsim.pbpk.remodelling import FlowDriven
-from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 
 from .cardiovascular_solver import simulate

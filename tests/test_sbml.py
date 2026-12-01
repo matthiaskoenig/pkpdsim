@@ -1,20 +1,19 @@
-"""The SBML writing kit: the names it holds are reachable at their old paths.
+"""The SBML writing kit: every name it holds has one module, the kit's.
 
 The kit (`pkpdsim.sbml`) is the layer below the PBPK library, the zonation
 engine and the machine perfusion library, and it was filled by moving the
-pieces the three shared out of them. A model of pkdb_models imports pkpdsim
-by its public names, so every moved name keeps working where it was, as a
-re-export, for this release; the layering itself is pinned by
-`tests/zonation/test_limits.py`.
+pieces the three shared out of them. A moved name lives in the kit only: the
+modules it moved out of do not re-export it, and the kit has one name per
+object. The layering itself is pinned by `tests/zonation/test_limits.py`.
 
 The checks are generated and not listed: the public names of the kit
-(`KIT_MODULES`) are collected from their `__all__`, and every module which
-re-exports them (`SHIMS`) is walked over its own `__all__`. A name added to a
-shim later is checked the day it is added, which a hand-written table of
-names would not be.
+(`KIT_MODULES`) are collected from their `__all__`, and every module of the
+libraries is walked over its own `__all__`. A name of the kit added to a
+module of a library later is caught the day it is added.
 """
 
-from collections.abc import Mapping
+import importlib.util
+import pkgutil
 from importlib import import_module
 from typing import Any
 
@@ -22,6 +21,7 @@ import pytest
 
 KIT_MODULES = (
     "pkpdsim.sbml.annotation",
+    "pkpdsim.sbml.domains",
     "pkpdsim.sbml.objects",
     "pkpdsim.sbml.parameters",
     "pkpdsim.sbml.units",
@@ -29,49 +29,17 @@ KIT_MODULES = (
 )
 """The modules of the kit, which own the moved names."""
 
-SHIMS = (
-    "pkpdsim.pbpk.annotation",
-    "pkpdsim.pbpk.placement",
-    "pkpdsim.pbpk.substance",
-    "pkpdsim.pbpk.units",
-    "pkpdsim.pbpk.values",
-    "pkpdsim.perfusion.core",
-    "pkpdsim.perfusion.observers",
-    "pkpdsim.perfusion.units",
-)
-"""The modules a name moved out of, which re-export it at its old path."""
+LIBRARIES = ("pkpdsim.pbpk", "pkpdsim.perfusion", "pkpdsim.zonation")
+"""The packages above the kit. Their package modules are the public faces of
+the libraries, whose `__all__` gathers the names a model uses, the kit's
+among them, and are not walked."""
 
-RENAMED: Mapping[str, str] = {"CoreObjects": "SbmlObjects"}
-"""An old name which the kit holds under a new one."""
-
-ALIASES = (("pkpdsim.sbml.units", "PU", "OrganUnits"),)
-"""Two public names of one kit module which are the same object.
-
-`PU` is the name the machine perfusion library has always called the units of
-an organ by, `OrganUnits` the neutral name of the kit. An alias and not a
-subclass: a subclass would be a second class, hence a second set of unit
-definitions, hence a different model."""
-
-MOVED_TO_ENGINE: tuple[tuple[str, str, str], ...] = (
-    ("pkpdsim.perfusion.ids", "flow", "pkpdsim.zonation.ids"),
-    ("pkpdsim.perfusion.ids", "is_zone", "pkpdsim.zonation.ids"),
-)
-"""What moved from the perfusion library into the engine, by name.
-
-These two are listed and not walked: the two id modules share many public
-names (`INFLOW`, `TEMPERATURE`, `volume`, `species`, ...) which are
-deliberately different objects, the ids of one package and the ids of the
-other, so a walk over the names they have in common would check the wrong
-thing."""
+REMOVED_MODULES = ("pkpdsim.pbpk.values", "pkpdsim.perfusion.units")
+"""The modules which only re-exported names of the kit, removed in 0.55.0."""
 
 
 def _kit_names() -> dict[str, Any]:
-    """The public names of the kit, by name.
-
-    Returns:
-        The name of every entry of the `__all__` of a module of
-        `KIT_MODULES`, mapped to its object.
-    """
+    """The public names of the kit, by name, each public in one kit module."""
     out: dict[str, Any] = {}
     owner: dict[str, str] = {}
     for name in KIT_MODULES:
@@ -89,56 +57,44 @@ KIT = _kit_names()
 """The public names of the kit, by name."""
 
 
-def _reexports(shim: str) -> list[str]:
-    """The names of the kit which a shim module re-exports, sorted."""
-    public = import_module(shim).__all__
-    return sorted(n for n in public if RENAMED.get(n, n) in KIT)
+def _library_modules() -> list[str]:
+    """The modules of the libraries, without their package modules."""
+    names = []
+    for package in LIBRARIES:
+        path = import_module(package).__path__
+        for info in pkgutil.walk_packages(path, prefix=f"{package}."):
+            if not info.ispkg:
+                names.append(info.name)
+    return sorted(names)
 
 
-PAIRS = [(shim, name) for shim in SHIMS for name in _reexports(shim)]
-"""Every shim module and every name of the kit it re-exports."""
+@pytest.mark.parametrize("module", _library_modules())
+def test_a_module_of_a_library_re_exports_no_name_of_the_kit(module: str) -> None:
+    """A name of the kit is imported from the kit, never from a library module."""
+    loaded = import_module(module)
+    owned = sorted(
+        name
+        for name in getattr(loaded, "__all__", ())
+        if name in KIT and getattr(loaded, name) is KIT[name]
+    )
+    assert owned == [], f"{module} re-exports the names of the kit {owned}"
 
 
-@pytest.mark.parametrize(("shim", "name"), PAIRS, ids=[f"{m}.{n}" for m, n in PAIRS])
-def test_a_name_of_the_kit_is_the_same_object_at_its_old_path(
-    shim: str, name: str
-) -> None:
-    """The old path gives the object of the kit, not a copy of it."""
-    assert getattr(import_module(shim), name) is KIT[RENAMED.get(name, name)]
+@pytest.mark.parametrize("module", REMOVED_MODULES)
+def test_a_module_which_only_re_exported_the_kit_is_gone(module: str) -> None:
+    assert importlib.util.find_spec(module) is None
 
 
-@pytest.mark.parametrize("shim", SHIMS)
-def test_a_shim_module_re_exports_a_name_of_the_kit(shim: str) -> None:
-    """Every module of `SHIMS` is a shim, so the walk above cannot pass empty.
-
-    A shim whose `__all__` loses its re-exports breaks the import path of a
-    caller, and would otherwise contribute no check at all.
-    """
-    assert _reexports(shim) != []
+def test_an_object_of_the_kit_has_one_name() -> None:
+    """No alias: the units of an organ are `OrganUnits`, the objects `SbmlObjects`."""
+    classes = [id(value) for value in KIT.values() if isinstance(value, type)]
+    assert len(classes) == len(set(classes))
+    assert not hasattr(import_module("pkpdsim.sbml.units"), "PU")
+    assert not hasattr(import_module("pkpdsim.perfusion.core"), "CoreObjects")
 
 
-@pytest.mark.parametrize(
-    ("module", "name", "alias"), ALIASES, ids=[f"{m}.{n}" for m, n, _ in ALIASES]
-)
-def test_an_alias_of_the_kit_is_the_object_it_aliases(
-    module: str, name: str, alias: str
-) -> None:
-    """Both names of one object are public and are that one object."""
-    kit = import_module(module)
-    assert name in kit.__all__
-    assert alias in kit.__all__
-    assert getattr(kit, name) is getattr(kit, alias)
-
-
-@pytest.mark.parametrize(
-    ("old_module", "name", "new_module"),
-    MOVED_TO_ENGINE,
-    ids=[f"{m}.{n}" for m, n, _ in MOVED_TO_ENGINE],
-)
-def test_a_name_moved_into_the_engine_is_the_same_object_at_its_old_path(
-    old_module: str, name: str, new_module: str
-) -> None:
-    """The name is public at both paths and is one object."""
-    old = import_module(old_module)
-    assert name in old.__all__
-    assert getattr(old, name) is getattr(import_module(new_module), name)
+def test_the_engine_names_its_flows_alone() -> None:
+    """`flow` and `is_zone` are the engine's, not names of the perfusion ids."""
+    perfusion_ids = import_module("pkpdsim.perfusion.ids")
+    assert "flow" not in perfusion_ids.__all__
+    assert "is_zone" not in perfusion_ids.__all__

@@ -20,7 +20,7 @@ vascular site `vas` (lumen, endothelium and Disse) instead of those layers.
 The zone token and the reaction of a flow between two sites are the engine's
 and not the perfusion library's (`is_zone`, `flow`): the engine names the
 flows of its chain, and a perfused organ names the flows of its circuit, with
-the same function, so the two agree. `pkpdsim.perfusion.ids` re-exports them.
+the same function, so the two agree.
 """
 
 import re

@@ -19,7 +19,6 @@ from sbmlutils.factory import Port as _Port
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
-from pkpdsim.pbpk.annotation import initial_assignment
 from pkpdsim.pbpk.circadian import circadian_factor
 from pkpdsim.pbpk.data import cite, load, value
 from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING, SI_TRANSIT
@@ -42,10 +41,11 @@ from pkpdsim.pbpk.sex_differences import (
     sex_factor,
 )
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.variants.lumen_options import LumenConversion
 from pkpdsim.pbpk.variants.segments import SMALL, Segment
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 
 __all__ = ["LumenBuilder"]
 

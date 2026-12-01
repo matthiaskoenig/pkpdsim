@@ -36,8 +36,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from pkpdsim.pbpk.organs import Organ, Part, as_member, as_organs
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Q, check_positive, check_unit
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Q, check_positive, check_unit
 
 __all__ = ["SOURCES", "OrganCollection", "SlowPool", "check_slow_pools"]
 

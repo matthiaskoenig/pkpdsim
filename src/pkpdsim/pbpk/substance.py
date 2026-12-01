@@ -9,11 +9,16 @@ from sbmlutils.metadata import BQB
 
 from pkpdsim.pbpk.organs import Organ, as_member, as_organ_keys, as_organs
 from pkpdsim.pbpk.proteins import Induction, Inhibition, Stabilisation
-from pkpdsim.pbpk.values import Q, Value, check_literals, number, unit_text
-from pkpdsim.sbml.values import DIFFUSION_UNITS
+from pkpdsim.sbml.values import (
+    DIFFUSION_UNITS,
+    Q,
+    Value,
+    check_literals,
+    number,
+    unit_text,
+)
 
 __all__ = [
-    "DIFFUSION_UNITS",
     "Binding",
     "Erythrocytes",
     "Excretion",

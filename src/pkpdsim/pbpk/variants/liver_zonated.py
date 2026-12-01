@@ -108,7 +108,7 @@ from pkpdsim.pbpk.placement import (
     zone_ids,
 )
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
+from pkpdsim.sbml.units import U
 from pkpdsim.sex import Sex
 from pkpdsim.zonation import ids as zids
 from pkpdsim.zonation.geometry import (

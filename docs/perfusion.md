@@ -9,7 +9,7 @@ A `PerfusionDefinition` has the id and name of the model, the species of the org
 ```python
 from pathlib import Path
 
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.values import Value
 from pkpdsim.perfusion import (
     Circuit,
     CoreParameters,
@@ -18,7 +18,7 @@ from pkpdsim.perfusion import (
     PerfusionDefinition,
     build,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits
 from pkpdsim.species import Species
 
 definition = PerfusionDefinition(
@@ -28,7 +28,9 @@ definition = PerfusionDefinition(
     organ=LiverOrgan.default(zones=4),
     circuit=Circuit.default(),
     perfusate=Perfusate.default(),
-    temperature=Value(37.0, PU.delta_degC, "ModelChoice", "a normothermic perfusion"),
+    temperature=Value(
+        37.0, OrganUnits.delta_degC, "ModelChoice", "a normothermic perfusion"
+    ),
     core=CoreParameters.default(),
 )
 assert definition.validate() == []

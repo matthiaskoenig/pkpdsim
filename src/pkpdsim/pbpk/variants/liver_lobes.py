@@ -48,9 +48,9 @@ from pkpdsim.pbpk.organs import PORTAL_ORGANS, Organ
 from pkpdsim.pbpk.placement import built_parts
 from pkpdsim.pbpk.remodelling import VREMODELLED, remodelling_sink, sink_objects
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
 from pkpdsim.pbpk.variants.liver_zonated import ZonatedBuilder, ZonatedLiver
 from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
 from pkpdsim.species import Species
 
 if TYPE_CHECKING:

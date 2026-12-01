@@ -38,11 +38,11 @@ from pkpdsim.pbpk.placement import (
 )
 from pkpdsim.pbpk.routes import ORAL, Route
 from pkpdsim.pbpk.substance import Kp, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Q, Value
 from pkpdsim.pbpk.variants.gut_lumen import LumenBuilder
 from pkpdsim.pbpk.variants.lumen_options import LumenConversion, converted
 from pkpdsim.pbpk.variants.segments import Segment
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Q, Value
 
 __all__ = [
     "GUT_ORGANS",

@@ -22,8 +22,8 @@ from sbmlutils.factory import create_model
 
 from pkpdsim.pbpk.kp import blood_to_plasma
 from pkpdsim.pbpk.substance import Erythrocytes, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.zonation import ZonationBuilder, ids, observers
 from pkpdsim.zonation.builder import EQUILIBRATION
 from pkpdsim.zonation.flow import ImposedFlow, PressureFlow

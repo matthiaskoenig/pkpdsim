@@ -26,8 +26,8 @@ from pkpdsim.pbpk.adipose import (
 )
 from pkpdsim.pbpk.age import AGE_REFERENCE
 from pkpdsim.pbpk.physiology import body_composition, reference_individual
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula
 from pkpdsim.sex import Sex
 from pkpdsim.species import Species
 

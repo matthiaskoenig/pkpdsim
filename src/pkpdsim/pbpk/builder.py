@@ -85,7 +85,7 @@ from sbmlutils.validation import ValidationOptions, validate_doc
 
 from pkpdsim.pbpk import distribution, ids, variants
 from pkpdsim.pbpk.adipose import StartValue, adipose_dynamic, adipose_objects
-from pkpdsim.pbpk.annotation import annotate, initial_assignment, model_annotations
+from pkpdsim.pbpk.annotation import annotate, model_annotations
 from pkpdsim.pbpk.cardiovascular import (
     DynamicHeart,
     PressureFlow,
@@ -127,16 +127,13 @@ from pkpdsim.pbpk.parts import parts_for
 from pkpdsim.pbpk.pd import PDComponent, ports
 from pkpdsim.pbpk.physiology import physiology_objects, reference_tissue_volumes
 from pkpdsim.pbpk.placement import (
-    FormulaParameter,
     SpeciesStart,
-    formula_assignment,
     formula_ids,
     formula_problems,
     inhibition_parameters,
     kp_id,
     species_start,
     start_formula,
-    value_parameter,
     with_domain,
 )
 from pkpdsim.pbpk.pregnancy import pregnancy_objects, pregnancy_physiology_factors
@@ -152,8 +149,8 @@ from pkpdsim.pbpk.stationary import (
     steady_plan,
 )
 from pkpdsim.pbpk.substance import Kp, KpMethod, Substance
-from pkpdsim.pbpk.units import EXTRA_UNITS, MODEL_UNITS, U
-from pkpdsim.pbpk.values import Formula, Q, Value
+from pkpdsim.pbpk.units import EXTRA_UNITS
+from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.cache import (
     cache_key,
     cache_path,
@@ -163,6 +160,13 @@ from pkpdsim.sbml.cache import (
     write_cache,
 )
 from pkpdsim.sbml.flatten import merge_unit_definitions
+from pkpdsim.sbml.parameters import (
+    FormulaParameter,
+    formula_assignment,
+    value_parameter,
+)
+from pkpdsim.sbml.units import MODEL_UNITS, U
+from pkpdsim.sbml.values import Formula, Q, Value
 
 __all__ = [
     "BuildResult",

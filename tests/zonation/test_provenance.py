@@ -18,8 +18,8 @@ from sbmlutils.factory import Model, Parameter
 
 from pkpdsim.database.tables import cite, load, sources
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import CHOICE, Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import CHOICE, Value
 from pkpdsim.species import Species
 from pkpdsim.zonation.builder import ZonationBuilder
 from pkpdsim.zonation.flow import ImposedFlow, PressureFlow

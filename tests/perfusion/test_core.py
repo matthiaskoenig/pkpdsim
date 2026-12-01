@@ -11,8 +11,8 @@ import libsbml
 import pytest
 from pbpk.conftest import individual
 
-from pkpdsim.pbpk.values import FrozenMap, Value
 from pkpdsim.perfusion import core, ids
+from pkpdsim.sbml.values import FrozenMap, Value
 
 from .conftest import CELLS, VASCULAR, ZONE, load_zone, zone_model, zone_objects
 

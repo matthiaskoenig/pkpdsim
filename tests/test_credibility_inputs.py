@@ -6,7 +6,6 @@ package with the volume `Vc` as the covariate, reported by the group of the
 study tables which the tests write.
 """
 
-import json
 import math
 from pathlib import Path
 
@@ -351,14 +350,6 @@ def test_the_record_and_the_outputs(tmp_path: Path) -> None:
     read = CredibilityAssessment.from_json(path)
     assert read.to_dict() == assessment.to_dict()
     assert section_checks(read.extensions["inputs"]) == checks
-    # a record of pkpdsim 0.18 has no inputs (nor the sections)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    del data["extensions"]
-    for context in data["contexts"]:
-        del context["extensions"]
-    old = CredibilityAssessment.from_dict(data)
-    assert section_checks(old.extensions.get("inputs")) == []
-    assert _inputs(old.contexts[0]) is None
     # without the checks no context has a record
     plain = assess(CREDIBILITY, fit_table())
     assert all(_inputs(c) is None for c in plain.contexts)

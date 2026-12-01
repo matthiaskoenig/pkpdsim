@@ -20,8 +20,7 @@ from sbmlutils.factory import (
 )
 from sbmlutils.metadata import BQB
 
-from pkpdsim.pbpk.units import MODEL_UNITS, U
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import MODEL_UNITS, OrganUnits, U
 
 TOY_ID = "toy"
 """The id of the toy cell model, and the stem of its file."""
@@ -58,7 +57,7 @@ def toy_cell_model(
     return Model(
         sid=TOY_ID,
         name="toy cell model",
-        units=PU,
+        units=OrganUnits,
         model_units=MODEL_UNITS,
         compartments=[
             Compartment("Vext", 1.0, unit=U.litre, name="external", port=True),
@@ -113,7 +112,7 @@ def toy_cell_model(
             Parameter(
                 "temperature",
                 37.0,
-                unit=PU.delta_degC,
+                unit=OrganUnits.delta_degC,
                 name="temperature",
                 constant=True,
                 port=True,

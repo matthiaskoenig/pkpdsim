@@ -86,8 +86,8 @@ from pkpdsim.pbpk.organs import PORTAL_ORGANS, SYSTEMIC_ORGANS, Organ, Part, Poo
 from pkpdsim.pbpk.parts import parts_for
 from pkpdsim.pbpk.placement import ONE, formula_ids, turnover_proteins
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.definition import PBPKDefinition

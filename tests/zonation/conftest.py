@@ -1,14 +1,14 @@
 """Shared helpers of the zonation tests, plain functions and not fixtures."""
 
 from pkpdsim.pbpk.physiology import reference_flow
-from pkpdsim.pbpk.values import Value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 
 
 def mass_g(x: float) -> Value:
     """A liver mass in g."""
-    return Value(x, PU.g)
+    return Value(x, OrganUnits.g)
 
 
 def liver_flow(species: Species = Species.RAT) -> Value:

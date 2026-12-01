@@ -56,7 +56,6 @@ from pkpdsim.pbpk import (
     Species,
     Substance,
 )
-from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.visual.anatomy import anatomy_figure
 from pkpdsim.pbpk.visual.body import Individual, body_strip
 from pkpdsim.pbpk.visual.interactive import interactive_figure
@@ -70,7 +69,8 @@ from pkpdsim.perfusion import (
     interactive_circuit,
     setup_drawing,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits
+from pkpdsim.sbml.values import Value
 from pkpdsim.sex import Sex
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,7 +164,7 @@ def rat_liver() -> PerfusionDefinition:
         circuit=Circuit.default(),
         perfusate=Perfusate.default(),
         temperature=Value(
-            37.0, PU.delta_degC, "ModelChoice", "a normothermic perfusion"
+            37.0, OrganUnits.delta_degC, "ModelChoice", "a normothermic perfusion"
         ),
         core=CoreParameters.default(),
     )

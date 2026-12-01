@@ -16,7 +16,6 @@ from pkpdsim.pbpk import (
     ids,
     load,
 )
-from pkpdsim.pbpk.annotation import TAXA
 from pkpdsim.pbpk.organs import PORTAL_ORGANS
 from pkpdsim.pbpk.physiology import (
     _density,
@@ -26,6 +25,7 @@ from pkpdsim.pbpk.physiology import (
     reference_tissue_volumes,
 )
 from pkpdsim.pbpk.variants.segments import intestine_table, segments
+from pkpdsim.sbml.annotation import TAXA
 
 from .conftest import definition, individuals, total_amount
 

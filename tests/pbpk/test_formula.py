@@ -36,8 +36,8 @@ from pkpdsim.pbpk import (
     ids,
 )
 from pkpdsim.pbpk.placement import formula_ids
-from pkpdsim.pbpk.values import as_value
 from pkpdsim.sbml.domains import DOMAIN, FRACTION, NONNEGATIVE
+from pkpdsim.sbml.values import as_value
 
 from .conftest import (
     compiled,

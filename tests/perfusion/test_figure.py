@@ -16,8 +16,6 @@ from xml.etree import ElementTree
 import pytest
 from svg_labels import SVG, assert_inside_and_apart, assert_inside_box, parse_labels
 
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.visual import interactive, palette
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.builder import compose, zone_cell_model
@@ -33,7 +31,8 @@ from pkpdsim.perfusion.figure import (
     interactive_circuit,
     process_groups,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
 
 from .conftest import (
     _definition,
@@ -50,7 +49,7 @@ def _unknown_organ() -> PerfusionDefinition:
     fraction = Value(0.1, U.dimensionless, "ModelChoice", "test")
     organ = GenericOrgan(
         "xo",
-        Value(2.0, PU.g, "ModelChoice", "test"),
+        Value(2.0, OrganUnits.g, "ModelChoice", "test"),
         3,
         vascular_fraction=fraction,
         cell_fraction=Value(0.7, U.dimensionless, "ModelChoice", "test"),

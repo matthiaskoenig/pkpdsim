@@ -62,13 +62,13 @@ from pkpdsim.pbpk.routes import (
 )
 from pkpdsim.pbpk.stationary import steady_plan
 from pkpdsim.pbpk.substance import Kp, KpMethod, Mode, Substance
-from pkpdsim.pbpk.values import Formula, Q, Value, number
 from pkpdsim.pbpk.variants import DEFAULTS, lookup
 from pkpdsim.pbpk.variants.gut import bile_substances, luminal_substances, wall_parts
 from pkpdsim.pbpk.variants.intestine import SegmentedIntestine, SingleLumen
 from pkpdsim.pbpk.variants.kidney_nephron import NephronKidney
 from pkpdsim.pbpk.variants.liver_zonated import ZonatedLiver
 from pkpdsim.pbpk.visual import icons
+from pkpdsim.sbml.values import Formula, Q, Value, number
 from pkpdsim.sex import Sex
 
 __all__ = [

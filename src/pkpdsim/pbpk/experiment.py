@@ -67,9 +67,9 @@ from pkpdsim.pbpk.kidney_validity import (
     simulated_individuals,
 )
 from pkpdsim.pbpk.physiology import AGE_REFERENCE, normal_gfr, reference_individual
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import number, unit_text
 from pkpdsim.pbpk.virtual import VirtualPopulation
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import number, unit_text
 from pkpdsim.sex import Sex
 
 if TYPE_CHECKING:

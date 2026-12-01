@@ -794,7 +794,7 @@ def setup_knobs(
     - `heat_exchanger`: `temperature`, the temperature `T` in °C
       (`TEMPERATURE_UNIT`), from 4 °C (a hypothermic perfusion) to 40 °C. The
       model holds the number of its degrees Celsius as a step of a kelvin
-      (`PU.delta_degC`, as SBML has no unit of an offset), and the service of
+      (`OrganUnits.delta_degC`, as SBML has no unit of an offset), and the service of
       sbmlsim reads a knob in °C on such a target as a reading on the Celsius
       scale (`sbmlsim.serve.runner.knob_conversion`): 37 °C sets `T` to 37,
       not to the 310.15 kelvin of an absolute temperature, see

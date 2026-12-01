@@ -14,11 +14,6 @@ per mass (ml/min/g, l/min/kg) and the catalytic activity of the enzymes
 machine perfusion model and of every model of the zonation engine
 (`pkpdsim.zonation.builder.ZonationUnits`).
 
-`PU` is the same class under the name the machine perfusion library has
-always used for it (`pkpdsim.perfusion.units`, which re-exports that name):
-an alias, so that library and its reference models are untouched by the move
-into this layer.
-
 SBML Level 3 has no degree Celsius: the temperature `T` is in `delta_degC`,
 a unit of the size of a kelvin without an offset (pint's `delta_degC`, a
 temperature difference), whose number is the temperature in degree Celsius,
@@ -31,7 +26,7 @@ that id (`tests/test_units.py`).
 
 from sbmlutils.factory import ModelUnits, UnitDefinition, Units
 
-__all__ = ["MODEL_UNITS", "PU", "OrganUnits", "U"]
+__all__ = ["MODEL_UNITS", "OrganUnits", "U"]
 
 
 class U(Units):
@@ -102,9 +97,3 @@ class OrganUnits(U):
     ukat_per_mmole = UnitDefinition(
         "ukat_per_mmole", "micromole/second/mmole", name="µkat/mmole"
     )
-
-
-PU = OrganUnits
-"""The unit definitions of a perfusion model, `OrganUnits` under the name of
-the machine perfusion library (`pkpdsim.perfusion.units`, which re-exports
-it). The same class, so a model built with either is the same model."""

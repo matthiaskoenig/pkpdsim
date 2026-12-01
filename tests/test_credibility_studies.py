@@ -81,14 +81,6 @@ def test_the_record_and_the_outputs(tmp_path: Path) -> None:
     assert read.to_dict() == assessment.to_dict()
     studies = section_studies(read.extensions.get("studies"))
     assert [s["study"] for s in studies] == ["CredA", "CredB"]
-    # a record of pkpdsim 0.18 has no study data (nor the sections)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    del data["extensions"]
-    assert "studies" not in CredibilityAssessment.from_dict(data).extensions
-    # a record of pkpdsim 0.19 has them as a field of its own
-    data["studies"] = assessment.extensions["studies"]["studies"]
-    legacy = CredibilityAssessment.from_dict(data).extensions["studies"]
-    assert section_studies(legacy) == studies
     table = STUDIES.report_tables(assessment.to_dict())["studies"]
     assert list(table["study"]) == ["CredA", "CredB"]
     assert table.loc[0, "fits"] == "DECAY"

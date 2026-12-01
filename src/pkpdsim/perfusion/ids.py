@@ -51,7 +51,7 @@ agree. The engine is the lower layer, so its ids are imported here directly.
 
 from pkpdsim.zonation import ids as zids
 from pkpdsim.zonation.geometry import Layer
-from pkpdsim.zonation.ids import flow, is_zone
+from pkpdsim.zonation.ids import is_zone
 
 __all__ = [
     "ACTIVATION_ENERGY",
@@ -103,12 +103,10 @@ __all__ = [
     "density",
     "ff_max",
     "filtration",
-    "flow",
     "fresh",
     "gfr",
     "gfr_max",
     "gfr_specific",
-    "is_zone",
     "mass",
     "necrosis_rate",
     "organ_volume",
