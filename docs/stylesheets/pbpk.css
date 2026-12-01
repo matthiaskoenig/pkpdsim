@@ -44,6 +44,19 @@
 
 /* the interactive figures of a model (scripts/visual/docs_figures.py), sized by
    javascripts/figures.js to the height of their page */
+/* a drawing of the ink of its page (`currentColor`), which an image draws black: on paper in both schemes */
+img.pkpd-drawing {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  margin: 0.8em 0;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--md-default-fg-color--lightest, #ddd);
+  border-radius: 8px;
+  background: #fff;
+}
+
 iframe.pkpd-figure {
   display: block;
   width: 100%;

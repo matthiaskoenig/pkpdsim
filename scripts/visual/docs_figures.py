@@ -6,7 +6,9 @@ the publication figure (the panels on an A4 page with the legend below it), a
 strip of individuals of the library, the static anatomical figure of the README
 (`anatomy.svg`, the docs show the interactive one) and the bodies with their
 organs without annotations (`bodies.svg`, e.g. for a slide); the anatomical figures of the species of
-`docs/pbpk/species.md`, interactive as well.
+`docs/pbpk/species.md`, interactive as well; the technical drawing of the circuit
+of the rat liver of `docs/perfusion.md`, the face of the app of a perfusion model
+(`perfusion_setup.svg`, `pkpdsim.perfusion.setup_drawing`).
 
 Every page of `docs/pbpk/` and the page `docs/perfusion.md` whose python fences
 create a model shows the content of that model: after each fence which creates a
@@ -54,11 +56,21 @@ from pkpdsim.pbpk import (
     Species,
     Substance,
 )
+from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.visual.anatomy import anatomy_figure
 from pkpdsim.pbpk.visual.body import Individual, body_strip
 from pkpdsim.pbpk.visual.interactive import interactive_figure
 from pkpdsim.pbpk.visual.publication import publication_figure
-from pkpdsim.perfusion import PerfusionDefinition, interactive_circuit
+from pkpdsim.perfusion import (
+    Circuit,
+    CoreParameters,
+    LiverOrgan,
+    Perfusate,
+    PerfusionDefinition,
+    interactive_circuit,
+    setup_drawing,
+)
+from pkpdsim.perfusion.units import PU
 from pkpdsim.sex import Sex
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,6 +151,22 @@ def glimepiride() -> PBPKDefinition:
         substances=[gli, m1, m2],
         chemistry=chemistry,
         routes=[Route.oral("gli"), Route.iv("gli")],
+    )
+
+
+def rat_liver() -> PerfusionDefinition:
+    """The rat liver in a normothermic machine perfusion of `docs/perfusion.md`."""
+    return PerfusionDefinition(
+        sid="rat_liver_nmp",
+        name="rat liver in a normothermic machine perfusion",
+        species=Species.RAT,
+        organ=LiverOrgan.default(zones=4),
+        circuit=Circuit.default(),
+        perfusate=Perfusate.default(),
+        temperature=Value(
+            37.0, PU.delta_degC, "ModelChoice", "a normothermic perfusion"
+        ),
+        core=CoreParameters.default(),
     )
 
 
@@ -338,7 +366,9 @@ def write(out: Path) -> list[Path]:
         )
     strip = out / "individuals.svg"
     strip.write_text(body_strip(individuals()) + "\n", encoding="utf-8")
-    return [*files, strip]
+    setup = out / "perfusion_setup.svg"
+    setup.write_text(setup_drawing(rat_liver()).svg + "\n", encoding="utf-8")
+    return [*files, strip, setup]
 
 
 def write_pages(docs: Path) -> dict[Path, str]:

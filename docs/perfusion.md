@@ -290,6 +290,54 @@ d(V_urine)/dt = Q_urine
 urine_rate = 1000000 * Q_urine
 ```
 
+## The setup drawing
+
+`setup_drawing(definition, title="Setup", credit="")` (`pkpdsim.perfusion.drawing`) draws the circuit of a definition as a technical drawing, the face of the app of a perfusion model: from left to right in the order of the flow the reservoir, the pump, the membrane oxygenator with its gas inflow, the heat exchanger, the inflow sampling port and the organ chamber with the organ, and from the chamber by the outflow sampling port back into the reservoir, with the bile of a liver or the urine of a kidney collected beside the chamber (a `Circuit` has no bubble trap, so none is drawn). It is a chart of the spec `figure/1` rendered to SVG by the renderer of sbmlsim-core and returned as an `AppFigure` of sbmlsim. Every part is one group of the SVG whose `data-element` is its region id (`setup_regions(definition)`), its symbol and its label, which a reader of the app clicks. The outlines and the labels are drawn in `currentColor` and the drawing has no paper of its own, so it takes the colour of the text of the page in a light and a dark scheme; the organ, the perfusate and the bile keep their own colours.
+
+![The technical drawing of the circuit of the rat liver of this page](pbpk/img/figures/perfusion_setup.svg){ .pkpd-drawing }
+
+`setup_knobs(definition, model_sbml)` gives the knobs of the regions, constants of the flat model which no rule computes, each at its value in the model and in the unit of an experimenter which converts into the unit of the model by a factor: the pump flow `Q_pump` (pump), the temperature `T` (heat exchanger; in `Δ°C`, since the model holds its degrees Celsius as a step of a kelvin, which a unit with the offset of a temperature would not convert into), the volume of the reservoir `V_res` (reservoir), the pO2 the oxygenator sets `pO2_target` (oxygenator) and the mass of the organ (the organ); their bounds are in the docstring. `setup_figure(definition, model_sbml)` makes the drawing a control panel: the figure whose regions open these knobs and print the value of one beside their part (`SETUP_VALUES`), and the knobs, which the panels of every page that shows the figure declare, here a map of the ATP of the cells over the zones of the lobule (`pkpdsim.zonation.lobule_map_panel`, see [Zonated liver](zonation.md)). A model adds knobs of its own to a region with `setup_figure(..., knobs=...)`, e.g. an oxygen carrier of an extension of its model to the oxygenator.
+
+```python
+from sbmlsim.panel import MapReadout, PanelSimulation
+
+from pkpdsim.perfusion import ids, setup_figure, setup_regions
+from pkpdsim.zonation import lobule_map_panel
+
+figure, knobs = setup_figure(definition, path, title="Perfusion circuit")
+print(setup_regions(definition))
+for knob in knobs:
+    print(
+        f"{knob.id}: {knob.target} [{knob.unit}] {knob.min:g} to {knob.max:g}, {knob.default:g}"
+    )
+print(dict(figure.values))
+
+atp = MapReadout(
+    id="atp",
+    label="ATP",
+    unit="mM",
+    targets=tuple(f"[{t}]" for t in ids.zone_targets("atp", 4, cell=True)),
+)
+lobule = lobule_map_panel(
+    "lobule",
+    "ATP along the lobule",
+    readouts=(atp,),
+    simulation=PanelSimulation(end=360.0, points=120),
+    knobs=knobs,
+    n=4,
+)
+```
+
+```text
+('reservoir', 'pump', 'oxygenator', 'heat_exchanger', 'inflow', 'liver', 'outflow', 'bile')
+flow: Q_pump [ml/min] 0 to 40, 3
+temperature: T [Δ°C] 4 to 40, 37
+perfusate_volume: V_res [ml] 100 to 2000, 1000
+inflow_po2: pO2_target [kPa] 0 to 95, 50
+liver_weight: M_li [g] 3 to 20, 7.229
+{'pump': 'flow', 'heat_exchanger': 'temperature', 'reservoir': 'perfusate_volume', 'oxygenator': 'inflow_po2'}
+```
+
 ## Limitations
 
 The open points of the first version, each a decision of the implementation (pkpdsim#146) and a TODO of the model package:

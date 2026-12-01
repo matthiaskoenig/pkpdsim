@@ -6,7 +6,8 @@ circuit, the perfusate, the organ, the temperature) by
 `pkpdsim.perfusion.archive.create_archive` writes it with its ODEs, its
 antimony, the figures of the circuit (`pkpdsim.perfusion.figure`, the
 schematic, and `pkpdsim.perfusion.anatomy`, the organ in its circuit) and
-the COMBINE archive; `pkpdsim.perfusion.experiment` is the base of the
+the COMBINE archive; `pkpdsim.perfusion.drawing` draws the circuit as the
+technical drawing of an app whose parts open the knobs of the setup; `pkpdsim.perfusion.experiment` is the base of the
 simulation experiments of a model, with the condition of a perfusion and its
 medium changes. An organ in a machine perfusion is a chain of zones,
 each a vascular space in series with the flow and its cells with the cellular core
@@ -50,6 +51,13 @@ if TYPE_CHECKING:
         Organ,
         Perfusate,
         PerfusionDefinition,
+    )
+    from pkpdsim.perfusion.drawing import (
+        SETUP_VALUES,
+        setup_drawing,
+        setup_figure,
+        setup_knobs,
+        setup_regions,
     )
     from pkpdsim.perfusion.experiment import (
         PerfusionSimulationExperiment,
@@ -98,6 +106,11 @@ _LAZY_NAMES = {
     "perfusion_changes": "experiment",
     "site_label": "experiment",
     "temperature_quantities": "experiment",
+    "SETUP_VALUES": "drawing",
+    "setup_drawing": "drawing",
+    "setup_figure": "drawing",
+    "setup_knobs": "drawing",
+    "setup_regions": "drawing",
     "circuit_cards": "figure",
     "circuit_figure": "figure",
     "circuit_svg": "figure",
@@ -127,6 +140,7 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "PROCESSES",
+    "SETUP_VALUES",
     "Buffer",
     "Circuit",
     "Composition",
@@ -160,6 +174,10 @@ __all__ = [
     "perfusate_objects",
     "perfusion_changes",
     "quantity_name",
+    "setup_drawing",
+    "setup_figure",
+    "setup_knobs",
+    "setup_regions",
     "site_label",
     "temperature_quantities",
 ]
