@@ -122,7 +122,7 @@ If you use `pkpdsim` please cite the archived software on [Zenodo](https://doi.o
 
 ## Installation
 
-`pkpdsim` requires python >= 3.14, simulates with the engine core of sbmlsim (sbmlsim-core, installed with it) and is available from [pypi](https://pypi.org/project/pkpdsim/). sbmlsim up to 0.59 still requires a build of the `develop` branch of libroadrunner (no import of pkpdsim), which the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels) serves, see [Installation](https://matthiaskoenig.github.io/pkpdsim/installation/):
+`pkpdsim` requires python >= 3.14, simulates with the engine core of sbmlsim (sbmlsim-core, installed with it) and is available from [pypi](https://pypi.org/project/pkpdsim/). sbmlsim up to 0.60 still requires a build of the `develop` branch of libroadrunner (no import of pkpdsim), which the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels) serves, see [Installation](https://matthiaskoenig.github.io/pkpdsim/installation/):
 
 ```bash
 uv add pkpdsim

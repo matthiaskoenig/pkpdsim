@@ -772,7 +772,7 @@ class PKPDModel(Project):
         """Refuse the loader of roadrunner, which pkpdsim no longer has.
 
         pkpdsim simulates with the engine core of sbmlsim alone; sbmlsim up to
-        0.59 still has `Project.load_roadrunner`, which this method replaces,
+        0.60 still has `Project.load_roadrunner`, which this method replaces,
         so a call does not load a build in roadrunner silently.
 
         Args:

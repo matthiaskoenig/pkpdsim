@@ -103,7 +103,7 @@ From now on every commit is checked with ruff (lint and format) and ty, i.e., th
 
 ### libroadrunner on Linux
 
-The interpreters of uv keep `libpython`, which the extension of libroadrunner links against (pkpdsim imports no roadrunner, sbmlsim up to 0.59 does), outside the search path of the loader on Linux, see [Installation](installation.md#dependencies). Before running the tests:
+The interpreters of uv keep `libpython`, which the extension of libroadrunner links against (pkpdsim imports no roadrunner, sbmlsim up to 0.60 does), outside the search path of the loader on Linux, see [Installation](installation.md#dependencies). Before running the tests:
 
 ```bash
 export LD_LIBRARY_PATH="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
@@ -264,7 +264,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 
     The path of a release without a tag and without the upload, a dry run, is started on `develop` from the Actions tab or with `gh workflow run ci-cd.yml -R matthiaskoenig/pkpdsim --ref develop -f dry_run=true`: it runs `tested on develop` and `build` for the newest commit of `develop` (the release notes of the version of the package) and publishes nothing.
 
-8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since sbmlsim up to 0.59 requires a build of libroadrunner from the index of its builds and not from PyPI, see `docs/installation.md`:
+8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since sbmlsim up to 0.60 requires a build of libroadrunner from the index of its builds and not from PyPI, see `docs/installation.md`:
 
     ```bash
     uv venv --python 3.14

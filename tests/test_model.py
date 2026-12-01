@@ -332,7 +332,7 @@ def test_a_test_loads_the_model_with_its_settings() -> None:
 
 
 def test_the_loader_of_roadrunner_is_refused() -> None:
-    """sbmlsim before 0.60 has `load_roadrunner`, which a model refuses."""
+    """sbmlsim up to 0.60 has `load_roadrunner`, which a model refuses."""
     with pytest.raises(NotImplementedError, match="load_model"):
         MODEL.load_roadrunner()
 

@@ -1,6 +1,6 @@
 # Installation
 
-`pkpdsim` requires python >= 3.14 and is available from [pypi](https://pypi.org/project/pkpdsim/). It is tested on Linux, macOS and Windows with python 3.14 and on Linux with python 3.15. It simulates with the engine core of sbmlsim (sbmlsim-core, installed with sbmlsim) and imports no other simulator. sbmlsim up to 0.59 still requires a build of the `develop` branch of [libroadrunner](https://libroadrunner.org), `libroadrunner>=2.12.0.dev714`, which is not on PyPI but on the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels). Install the build from that index first and then `pkpdsim` from PyPI, whose requirement the installed build satisfies:
+`pkpdsim` requires python >= 3.14 and is available from [pypi](https://pypi.org/project/pkpdsim/). It is tested on Linux, macOS and Windows with python 3.14 and on Linux with python 3.15. It simulates with the engine core of sbmlsim (sbmlsim-core, installed with sbmlsim) and imports no other simulator. sbmlsim up to 0.60 still requires a build of the `develop` branch of [libroadrunner](https://libroadrunner.org), `libroadrunner>=2.12.0.dev714`, which is not on PyPI but on the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels). Install the build from that index first and then `pkpdsim` from PyPI, whose requirement the installed build satisfies:
 
 ```bash
 pip install --no-deps --index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/ "libroadrunner>=2.12.0.dev714"
@@ -73,9 +73,9 @@ To work on the repository itself, with the test and documentation tooling, see [
 | --- | --- |
 | [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) | the factory of the models (creators, units, compartments), the qualifiers of the annotations and the console |
 | [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) | the simulator on the engine core (sbmlsim-core), the experiments, the fits and the credibility |
-| [libroadrunner](https://libroadrunner.org) | no import of pkpdsim, a requirement of sbmlsim up to 0.59 |
+| [libroadrunner](https://libroadrunner.org) | no import of pkpdsim, a requirement of sbmlsim up to 0.60 |
 
-While sbmlsim imports it (up to 0.59), libroadrunner ships binary wheels for Linux (x86_64), macOS and Windows. Its extension links against `libpython`: an interpreter which uv installs keeps `libpython` in its `lib` directory, where the loader of Linux does not look, and `import roadrunner` fails with `libpython3.14.so.1.0: cannot open shared object file`. Put the directory on the library search path, e.g. in a project managed by uv:
+While sbmlsim imports it (up to 0.60), libroadrunner ships binary wheels for Linux (x86_64), macOS and Windows. Its extension links against `libpython`: an interpreter which uv installs keeps `libpython` in its `lib` directory, where the loader of Linux does not look, and `import roadrunner` fails with `libpython3.14.so.1.0: cannot open shared object file`. Put the directory on the library search path, e.g. in a project managed by uv:
 
 ```bash
 export LD_LIBRARY_PATH="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"

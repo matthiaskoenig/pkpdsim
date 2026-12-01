@@ -106,7 +106,7 @@ def _battery(model: PKPDModel) -> Battery:
 
 
 def _checks(battery: Battery) -> list[str]:
-    """The checks of a battery without `cross_simulator`, which sbmlsim before 0.60 runs."""
+    """The checks of a battery without `cross_simulator`, which sbmlsim up to 0.60 runs."""
     return [r.check.id for r in battery.results if r.check.id != "cross_simulator"]
 
 
@@ -677,7 +677,7 @@ def test_the_battery_compares_no_second_simulator(tmp_path: Path) -> None:
     """sbmlsim-compare compares the engines, the battery leaves the check out."""
     battery = run_battery(_model(tmp_path), rebuild=False)
     if "cross_simulator" in {r.check.id for r in battery.results}:
-        # sbmlsim before 0.60 still runs the check, which the hook leaves out
+        # sbmlsim up to 0.60 still runs the check, which the hook leaves out
         result = battery.result("cross_simulator")
         assert result.status is BatteryStatus.NOT_APPLICABLE
         assert "sbmlsim-compare" in result.statement

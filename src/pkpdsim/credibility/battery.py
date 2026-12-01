@@ -33,7 +33,7 @@ a parameter per flow of a reaction which integrates it, the cases of the doses
 and the small doses of the superposition) and the order of the checks in the
 report. The comparison of the engine core with other simulators is no check
 of the battery: sbmlsim-compare compares the engines (`cross_simulator`, which
-sbmlsim before 0.60 still runs, is not applicable to a build).
+sbmlsim up to 0.60 still runs, is not applicable to a build).
 
 The battery reads the conventions of the models of pkdb_models from the flat
 SBML (`FlatBuild`): a substance has its molecular weight `Mr_<s>`, its doses
@@ -621,10 +621,10 @@ def _case(name: str, changes: Mapping[float, Mapping[str, float]]) -> BatteryCas
     return BatteryCase(name=name, changes=changes, added=added)
 
 
-#: whether sbmlsim still has the check `cross_simulator` (before 0.60)
+#: whether sbmlsim still has the check `cross_simulator` (up to 0.60)
 _RETIRED_CHECK: Final = any(c.id == "cross_simulator" for c in BATTERY_CHECKS)
 
-#: why the check `cross_simulator` of sbmlsim before 0.60 is not applicable
+#: why the check `cross_simulator` of sbmlsim up to 0.60 is not applicable
 _COMPARED: Final = (
     "the engine core is compared with other simulators by sbmlsim-compare, not "
     "by the battery"
@@ -1019,7 +1019,7 @@ class PKBattery(BatteryHook):
         "zero_dose",
         "steady_state",
         "superposition",
-        # the retired check of sbmlsim before 0.60, not applicable to a build
+        # the retired check of sbmlsim up to 0.60, not applicable to a build
         *(("cross_simulator",) if _RETIRED_CHECK else ()),
         "plausibility",
         "rebuild",
@@ -1064,7 +1064,7 @@ class PKBattery(BatteryHook):
         The steady state holds for the physiology of a PBPK model by
         construction, a build without a substance with a molecular weight is
         no such model. The comparison with a second simulator
-        (`cross_simulator`, which sbmlsim before 0.60 still runs) is not
+        (`cross_simulator`, which sbmlsim up to 0.60 still runs) is not
         applicable: sbmlsim-compare compares the engines. The other generic
         checks apply to every build.
         """

@@ -172,7 +172,7 @@ def verification_of(
 def battery_of(failed: Check | None = None) -> Battery:
     """Get a battery of the PK hook without a simulation.
 
-    The retired check `cross_simulator` of sbmlsim before 0.60 is not
+    The retired check `cross_simulator` of sbmlsim up to 0.60 is not
     applicable, the fates are one dose.
 
     Args:
@@ -182,7 +182,7 @@ def battery_of(failed: Check | None = None) -> Battery:
     results = []
     for check in (CHECKS[c] for c in PK_BATTERY.order):
         if check.id == "cross_simulator":
-            # the retired check of sbmlsim before 0.60
+            # the retired check of sbmlsim up to 0.60
             status = BatteryStatus.NOT_APPLICABLE
         elif check == failed:
             status = BatteryStatus.FAILED
