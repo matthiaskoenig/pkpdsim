@@ -4,7 +4,7 @@ Ex vivo machine perfusion keeps a donor organ alive in a circuit: a pump drives 
 
 ## A model
 
-A `PerfusionDefinition` has the id and name of the model, the species of the organ, the organ, the circuit, the fresh perfusate, the temperature and the constants of the cellular core, and the creators and notes of the model (the notes, e.g. the terms of use of a model package, follow the description of the circuit). The defaults of `Circuit`, `Perfusate`, `LiverOrgan`, `KidneyOrgan` and `CoreParameters` are the numbers of the parameter database (`tables/perfusion.toml`, see [Parameter database](database.md)), in the units an experimenter gives them (ml, ml/min, g, kPa, degC); `build` validates the definition and writes `<sid>.xml`, SBML L3V2 with units, every element named and annotated with SBO. The rat liver of the study of pkdb_models, in four zones from periportal to pericentral:
+A `PerfusionDefinition` has the id and name of the model, the species of the organ, the organ, the circuit, the fresh perfusate, the temperature and the constants of the cellular core, and the creators and notes of the model (the notes, e.g. the terms of use of a model package, follow the description of the circuit). The defaults of `Circuit`, `Perfusate`, `LiverOrgan`, `KidneyOrgan` and `CoreParameters` are the numbers of the parameter database (`tables/perfusion.toml`, see [Parameter database](database.md)), in the units an experimenter gives them (ml, ml/min, g, kPa, degC); `build` validates the definition and writes `<sid>.xml`, SBML L3V2 with units, every element named and annotated with SBO, and returns the path of the model which is simulated, for a liver its flat model `<sid>_flat.xml`. The rat liver of the study of pkdb_models, in four zones from periportal to pericentral:
 
 ```python
 from pathlib import Path
@@ -37,7 +37,7 @@ print(path.name)
 ```
 
 ```text
-rat_liver_nmp.xml
+rat_liver_nmp_flat.xml
 ```
 
 <!-- generated: figures-perfusion-1 (scripts/visual/docs_figures.py), do not edit -->
@@ -288,6 +288,56 @@ FILT_trc_<z>: trc_vas_<z> -> trc_urine = (GFR_ki / 2) * trc_vas_<z>
 d(V_res)/dt = -Q_urine
 d(V_urine)/dt = Q_urine
 urine_rate = 1000000 * Q_urine
+```
+
+## The setup drawing
+
+`setup_drawing(definition, title="Setup", credit="")` (`pkpdsim.perfusion.drawing`) draws the circuit of a definition as a technical drawing, the face of the app of a perfusion model: from left to right in the order of the flow the reservoir, the pump, the membrane oxygenator with its gas inflow, the heat exchanger, the inflow sampling port and the organ chamber with the organ, and from the chamber by the outflow sampling port back into the reservoir, with the bile of a liver or the urine of a kidney collected beside the chamber (a `Circuit` has no bubble trap, so none is drawn). It is a chart of the spec `figure/1` rendered to SVG by the renderer of sbmlsim-core and returned as an `AppFigure` of sbmlsim. Every part is one group of the SVG whose `data-element` is its region id (`setup_regions(definition)`), its symbol and its label, which a reader of the app clicks. The outlines and the labels are drawn in `currentColor` and the drawing has no paper of its own, so it takes the colour of the text of the page in a light and a dark scheme; the organ, the perfusate and the bile keep their own colours.
+
+![The technical drawing of the circuit of the rat liver of this page](pbpk/img/figures/perfusion_setup.svg){ .pkpd-drawing }
+
+`setup_knobs(definition, model_sbml)` gives the knobs of the regions, each at its value in the model and in the unit of an experimenter: the flow per g of the organ in ml/min/g (pump, `FLOW_PER_G`), the temperature `T` (heat exchanger), the volume of the reservoir `V_res` (reservoir), the pO2 the oxygenator sets `pO2_target` (oxygenator) and the mass of the organ (the organ); their bounds are in the docstring. Every knob but the flow per g sets a constant of the flat model which no rule computes, in a unit which converts into the unit of the model by a factor. The flow per g is the unit of a study and has no parameter: a panel computes the pump flow `Q_pump` from it and the weight of the organ (`setup_derived`, `Q_pump = flow_per_g * liver_weight * 0.001` in l/min), the `derived` of its simulation, so the flow per g holds when a reader changes the weight. The temperature is in `Δ°C`: the model holds the number of its degrees Celsius as a step of a kelvin, and the service of sbmlsim 0.60.0 converts the value of a knob by a factor only; the unit becomes `°C` (`TEMPERATURE_UNIT`) once the knobs of sbmlsim take a unit with an offset. `setup_figure(definition, model_sbml)` makes the drawing a control panel, a `SetupFigure` of the figure whose regions open these knobs and print the value of one beside their part (`SETUP_VALUES`), the knobs, which the panels of every page that shows the figure declare, and the derived pump flow these panels compute, here a map of the ATP of the cells over the zones of the lobule (`pkpdsim.zonation.lobule_map_panel`, see [Zonated liver](zonation.md)). A model adds knobs of its own to a region with `setup_figure(..., knobs=...)`, e.g. an oxygen carrier of an extension of its model to the oxygenator.
+
+```python
+from sbmlsim.panel import MapReadout, PanelSimulation
+
+from pkpdsim.perfusion import ids, setup_figure, setup_regions
+from pkpdsim.zonation import lobule_map_panel
+
+setup = setup_figure(definition, path, title="Perfusion circuit")
+print(setup_regions(definition))
+for knob in setup.knobs:
+    print(
+        f"{knob.id}: {knob.target} [{knob.unit}] {knob.min:g} to {knob.max:g}, {knob.default:.4g}"
+    )
+print(dict(setup.figure.values))
+print(dict(setup.derived))
+
+atp = MapReadout(
+    id="atp",
+    label="ATP",
+    unit="mM",
+    targets=tuple(f"[{t}]" for t in ids.zone_targets("atp", 4, cell=True)),
+)
+lobule = lobule_map_panel(
+    "lobule",
+    "ATP along the lobule",
+    readouts=(atp,),
+    simulation=PanelSimulation(end=360.0, points=120, derived=setup.derived),
+    knobs=setup.knobs,
+    n=4,
+)
+```
+
+```text
+('reservoir', 'pump', 'oxygenator', 'heat_exchanger', 'inflow', 'liver', 'outflow', 'bile')
+flow_per_g: None [ml/min/g] 0 to 5, 0.415
+temperature: T [Δ°C] 4 to 40, 37
+perfusate_volume: V_res [ml] 100 to 2000, 1000
+inflow_po2: pO2_target [kPa] 0 to 95, 50
+liver_weight: M_li [g] 3 to 20, 7.229
+{'pump': 'flow_per_g', 'heat_exchanger': 'temperature', 'reservoir': 'perfusate_volume', 'oxygenator': 'inflow_po2'}
+{'Q_pump': 'flow_per_g * liver_weight * 0.001'}
 ```
 
 ## Limitations

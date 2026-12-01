@@ -1,0 +1,947 @@
+"""The technical drawing of the circuit of a machine perfusion, a control panel of an app.
+
+`setup_drawing` draws the circuit of a `PerfusionDefinition` as a schematic in
+the manner of a piping diagram, laid out from left to right in the order of
+the flow: the reservoir, the pump, the membrane oxygenator with its gas
+inflow, the heat exchanger, the inflow sampling port, the organ chamber with
+the organ, and back from the chamber by the outflow sampling port into the
+reservoir, with the bile of a liver or the urine of a kidney collected beside
+the chamber. The circuit of a definition has no bubble trap
+(`pkpdsim.perfusion.definition.Circuit`), so none is drawn. The drawing is a
+chart of the spec `figure/1` of sbmlsim-core rendered to SVG by its renderer,
+thin strokes and arrows on the tubing in the direction of the flow.
+
+Every part is one element of the SVG whose `data-element` is its region id
+(`setup_regions`: `reservoir`, `pump`, `oxygenator`, `heat_exchanger`,
+`inflow`, the organ `liver`, `kidney` or `organ`, `outflow` and `bile` or
+`urine`), the group of its symbol and its label, which an app clicks
+(`sbmlsim.panel.AppFigure`): `setup_knobs` gives the knobs of the regions,
+parameters of the flat model, and `setup_figure` the figure of an app whose
+regions open them and print the value of one beside the part. The outlines
+and the labels are drawn in `currentColor`, the colour of the text of the
+page, and the drawing has no paper of its own, so it reads in a light and a
+dark scheme; only the organ, the perfusate and the bile or urine carry
+colours of their own, which both schemes keep legible.
+"""
+
+import math
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal
+
+import libsbml
+import numpy as np
+from sbmlsim.engine import import_core
+from sbmlsim.panel import AppFigure, Knob
+from sbmlsim.plot.chart import Chart, ChartAxis, ChartPlot
+from sbmlsim.units import Quantity, UnitsInformation
+
+from pkpdsim.perfusion import ids
+from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
+
+__all__ = [
+    "FLOW_PER_G",
+    "SETUP_VALUES",
+    "TEMPERATURE_UNIT",
+    "SetupFigure",
+    "setup_derived",
+    "setup_drawing",
+    "setup_figure",
+    "setup_knobs",
+    "setup_regions",
+]
+
+Point = tuple[float, float]
+"""A point of the drawing in pixels, `y` downwards as in the SVG."""
+
+FLOW_PER_G: Final = "flow_per_g"
+"""The id of the knob of the pump: the flow per g of the organ, from which
+`setup_derived` computes the pump flow `Q_pump` with the mass of the organ."""
+TEMPERATURE_UNIT: Final = "Δ°C"
+"""The unit of the knob of the temperature, see `setup_knobs`: a step of a
+kelvin, which converts into the unit of `T` by a factor, until the service of
+sbmlsim takes a unit with an offset (°C) for a knob."""
+SETUP_VALUES: Final[Mapping[str, str]] = {
+    "pump": FLOW_PER_G,
+    "heat_exchanger": "temperature",
+    "reservoir": "perfusate_volume",
+    "oxygenator": "inflow_po2",
+}
+"""The knob whose value a region prints beside its part, by the region."""
+
+_SVG: Final = "http://www.w3.org/2000/svg"
+_INK: Final = "#010203"
+"""The colour the chart draws the outlines and the labels in, which the drawing
+writes as `currentColor`: a colour no part of the drawing has of its own."""
+_WIDTH: Final = 446.0
+"""The width of the drawing in pixels: at the width of a phone, 340 pixels of a
+figure, its labels are drawn at 9.9 pixels, above the three quarters of its
+size below which sbmlsim-web shows a drawing as a preview which a tap enlarges
+(a figure narrower than 335 pixels); the values an app prints above the parts
+keep at least ten pixels from every other label and line: the value of the
+pump, the longest (`0.415 ml/min/g`), from the reservoir and the gas, and the
+value of the heat exchanger from the label of the inflow."""
+_HEIGHT: Final = 214.0
+"""The height of the drawing in pixels."""
+_LABEL: Final = 13.0
+"""The font size of the labels, which an app prints the values beside them in."""
+_SMALL: Final = 11.0
+"""The font size of the note of the gas."""
+_LINE: Final = 1.2
+"""The width of an outline."""
+_TUBE: Final = 1.4
+"""The width of the tubing."""
+_HEAD: Final = (7.0, 3.2)
+"""The length and the half width of an arrow on the tubing."""
+_TINT: Final = 0.06
+"""The opacity of the fill of a housing in the colour of the text."""
+_PERFUSATE: Final = "#4a90d9"
+"""The colour of the perfusate in the reservoir."""
+_ORGAN: Final = "#a8553a"
+"""The colour of the organ."""
+_EXCRETION: Final = {"bile": "#3f9142", "urine": "#c99a16"}
+"""The colour of the bile and of the urine."""
+
+_F: Final = 104.0
+"""The height of the forward tubing, from the reservoir to the organ."""
+_R: Final = 170.0
+"""The height of the return tubing, from the organ chamber to the reservoir."""
+_LABELS: Final = 135.0
+"""The height of the labels of the parts on the forward tubing."""
+_RESERVOIR: Final = (18.0, 50.0, 44.0, 70.0)
+"""The vessel of the reservoir: left, top, width and height."""
+_LEVEL: Final = 66.0
+"""The level of the perfusate in the reservoir."""
+_PUMP: Final = (124.0, 15.0)
+"""The centre x and the radius of the pump."""
+_OXYGENATOR: Final = (174.0, 44.0, 36.0)
+"""The housing of the oxygenator: left, width and height, centred on the tubing."""
+_GAS: Final = 52.0
+"""The top of the gas inflow of the oxygenator."""
+_HEAT: Final = (244.0, 40.0, 36.0)
+"""The housing of the heat exchanger: left, width and height."""
+_INFLOW: Final = 316.0
+"""The x of the inflow sampling port."""
+_CHAMBER: Final = (346.0, 58.0, 86.0, 92.0)
+"""The organ chamber: left, top, width and height."""
+_ORGAN_SIZE: Final = (60.0, 40.0)
+"""The width and the height of the organ."""
+_DRAIN: Final = 366.0
+"""The x of the drain of the organ chamber into the return tubing."""
+_OUTFLOW: Final = 316.0
+"""The x of the outflow sampling port."""
+_LEFT: Final = 6.0
+"""The x of the return tubing left of the reservoir."""
+_PORT: Final = (12.0, 4.0)
+"""The length of the stub of a sampling port and the radius of its cap."""
+_COLLECTOR: Final = (414.0, 158.0, 14.0, 28.0)
+"""The collector of the bile or the urine: centre x, top, width and height."""
+
+
+@dataclass(frozen=True)
+class _Organ:
+    """The organ of a definition as it is drawn."""
+
+    region: str
+    """The region id and the label of the organ."""
+    excretion: Literal["bile", "urine"] | None
+    """What the organ secretes into a collector, none for a generic organ."""
+
+
+def _organ(definition: PerfusionDefinition) -> _Organ:
+    """Get the region of the organ of a definition and its excretion."""
+    organ = definition.organ
+    if isinstance(organ, LiverOrgan):
+        return _Organ("liver", "bile")
+    if isinstance(organ, KidneyOrgan):
+        return _Organ("kidney", "urine")
+    return _Organ("organ", None)
+
+
+def setup_regions(definition: PerfusionDefinition) -> tuple[str, ...]:
+    """Get the region ids of the parts of the drawing of a circuit.
+
+    Args:
+        definition: the perfusion.
+
+    Returns:
+        The region ids in the order of the flow: `reservoir`, `pump`,
+        `oxygenator`, `heat_exchanger`, `inflow`, the organ (`liver`,
+        `kidney` or `organ` for a generic organ), `outflow`, and the
+        collector of the bile of a liver (`bile`) or of the urine of a
+        kidney (`urine`).
+    """
+    organ = _organ(definition)
+    parts = ("reservoir", "pump", "oxygenator", "heat_exchanger", "inflow")
+    excretion = () if organ.excretion is None else (organ.excretion,)
+    return (*parts, organ.region, "outflow", *excretion)
+
+
+class _Sketch:
+    """The plot of the drawing, in pixels with `y` downwards."""
+
+    def __init__(self, plot: ChartPlot) -> None:
+        self.plot = plot
+
+    def _points(self, points: Sequence[Point]) -> list[tuple[float, float]]:
+        """Get the points in the coordinates of the plot, `y` upwards."""
+        return [(float(x), _HEIGHT - float(y)) for x, y in points]
+
+    def shape(
+        self,
+        id: str,
+        rings: Sequence[Sequence[Point]],
+        *,
+        fill: str = _INK,
+        opacity: float = _TINT,
+        line: bool = True,
+        width: float = _LINE,
+    ) -> None:
+        """Draw closed rings, outlined in the ink and filled with a tint."""
+        self.plot.polygon(
+            [self._points(ring) for ring in rings],
+            id=id,
+            color=_INK,
+            fill=fill,
+            fill_opacity=opacity,
+            line="solid" if line else "none",
+            width=width,
+        )
+
+    def line(
+        self,
+        id: str,
+        points: Sequence[Point],
+        *,
+        color: str = _INK,
+        width: float = _TUBE,
+    ) -> None:
+        """Draw an open line."""
+        xs, ys = zip(*self._points(points), strict=True)
+        self.plot.curve(xs, ys, id=id, color=color, width=width)
+
+    def text(
+        self,
+        id: str,
+        point: Point,
+        text: str,
+        *,
+        size: float = _LABEL,
+        anchor: Literal["start", "middle", "end"] = "middle",
+    ) -> None:
+        """Write a text centred on its height at a point."""
+        ((x, y),) = self._points([point])
+        self.plot.text(x, y, text, id=id, anchor=anchor, size=size, color=_INK)
+
+
+def _arc(center: Point, radius: float, start: float, end: float, n: int) -> list[Point]:
+    """Get the points of an arc, the angles in degrees clockwise on the screen."""
+    angles = np.deg2rad(np.linspace(start, end, n))
+    return [
+        (center[0] + radius * math.cos(a), center[1] + radius * math.sin(a))
+        for a in angles
+    ]
+
+
+def _rounded(
+    left: float, top: float, width: float, height: float, r: float
+) -> list[Point]:
+    """Get the ring of a rectangle with rounded corners."""
+    right, bottom = left + width, top + height
+    return [
+        *_arc((right - r, top + r), r, 270.0, 360.0, 7),
+        *_arc((right - r, bottom - r), r, 0.0, 90.0, 7),
+        *_arc((left + r, bottom - r), r, 90.0, 180.0, 7),
+        *_arc((left + r, top + r), r, 180.0, 270.0, 7),
+    ]
+
+
+def _circle(center: Point, radius: float) -> list[Point]:
+    """Get the ring of a circle."""
+    return _arc(center, radius, 0.0, 360.0, 61)[:-1]
+
+
+def _head(tip: Point, direction: Point) -> list[Point]:
+    """Get the triangle of an arrow head at its tip, pointing in a direction."""
+    dx, dy = direction
+    norm = math.hypot(dx, dy)
+    ux, uy = dx / norm, dy / norm
+    length, half = _HEAD
+    bx, by = tip[0] - length * ux, tip[1] - length * uy
+    return [tip, (bx - half * uy, by + half * ux), (bx + half * uy, by - half * ux)]
+
+
+def _middle(start: Point, end: Point) -> list[Point]:
+    """Get the head of an arrow in the middle of a straight run of tubing."""
+    direction = (end[0] - start[0], end[1] - start[1])
+    norm = math.hypot(*direction)
+    shift = _HEAD[0] / 2.0 / norm
+    tip = (
+        (start[0] + end[0]) / 2.0 + shift * direction[0],
+        (start[1] + end[1]) / 2.0 + shift * direction[1],
+    )
+    return _head(tip, direction)
+
+
+def _smooth(points: Sequence[Point], n: int = 8) -> list[Point]:
+    """Get a closed Catmull-Rom spline through points, `n` points per span."""
+    out: list[Point] = []
+    k = len(points)
+    for i in range(k):
+        p0, p1, p2, p3 = (np.asarray(points[(i + j - 1) % k]) for j in range(4))
+        for t in np.linspace(0.0, 1.0, n, endpoint=False):
+            point = 0.5 * (
+                2.0 * p1
+                + (p2 - p0) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t**2
+                + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t**3
+            )
+            out.append((float(point[0]), float(point[1])))
+    return out
+
+
+_LIVER: Final = (
+    (-0.50, -0.20),
+    (-0.30, -0.46),
+    (0.02, -0.50),
+    (0.32, -0.40),
+    (0.50, -0.20),
+    (0.38, -0.04),
+    (0.14, 0.10),
+    (-0.10, 0.34),
+    (-0.34, 0.50),
+    (-0.48, 0.24),
+)
+"""The outline of a liver in units of its width and height around its centre:
+the right lobe on the left of the drawing, tapering into the left lobe."""
+_KIDNEY: Final = (
+    (0.0, -0.50),
+    (0.36, -0.42),
+    (0.50, -0.10),
+    (0.46, 0.22),
+    (0.22, 0.46),
+    (-0.12, 0.48),
+    (-0.44, 0.32),
+    (-0.30, 0.08),
+    (-0.30, -0.08),
+    (-0.44, -0.32),
+    (-0.14, -0.48),
+)
+"""The outline of a kidney, a bean whose hilum faces the inflow."""
+
+
+def _organ_ring(region: str, center: Point) -> list[Point]:
+    """Get the outline of the organ, a liver, a kidney or an ellipse."""
+    width, height = _ORGAN_SIZE
+    if region == "organ":
+        return [
+            (
+                center[0] + width / 2.0 * math.cos(a),
+                center[1] + height / 2.0 * math.sin(a),
+            )
+            for a in np.linspace(0.0, 2.0 * math.pi, 64, endpoint=False)
+        ]
+    outline = _LIVER if region == "liver" else _KIDNEY
+    return _smooth(
+        [(center[0] + x * width, center[1] + y * height) for x, y in outline]
+    )
+
+
+def _entry(ring: Sequence[Point], y: float) -> float:
+    """Get the leftmost x at which a ring crosses a height."""
+    crossings = [
+        a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+        for a, b in zip(ring, [*ring[1:], ring[0]], strict=True)
+        if (a[1] - y) * (b[1] - y) <= 0.0 and a[1] != b[1]
+    ]
+    return min(crossings)
+
+
+def _draw(sketch: _Sketch, organ: _Organ) -> None:
+    """Draw the circuit: the tubing first, then the parts over its ends."""
+    left, top, width, height = _RESERVOIR
+    right = left + width
+    pump_x, pump_r = _PUMP
+    oxy_left, oxy_width, oxy_height = _OXYGENATOR
+    heat_left, heat_width, heat_height = _HEAT
+    c_left, c_top, c_width, c_height = _CHAMBER
+    c_bottom = c_top + c_height
+    organ_center = (c_left + c_width / 2.0, _F)
+    organ_ring = _organ_ring(organ.region, organ_center)
+    # the tubing ends inside the outline of the organ, which covers its end
+    organ_left = _entry(organ_ring, _F) + 1.5
+    entry = top + 0.52 * height
+
+    # the tubing between the parts, with an arrow in the direction of the flow
+    runs: list[tuple[Point, Point]] = [
+        ((right, _F), (pump_x - pump_r, _F)),
+        ((pump_x + pump_r, _F), (oxy_left, _F)),
+        ((oxy_left + oxy_width, _F), (heat_left, _F)),
+        ((heat_left + heat_width, _F), (_INFLOW, _F)),
+    ]
+    heads = [_middle(a, b) for a, b in runs]
+    runs.append(((_INFLOW, _F), (organ_left, _F)))
+    returns = [
+        (_DRAIN, c_bottom),
+        (_DRAIN, _R),
+        (_LEFT, _R),
+        (_LEFT, entry),
+        (left, entry),
+    ]
+    heads += [
+        _middle(returns[0], returns[1]),
+        _middle((_OUTFLOW, _R), returns[2]),
+        # below the labels of the parts, which reach down to the reservoir
+        _middle(returns[2], (_LEFT, _LABELS + 12.0)),
+    ]
+    for k, (a, b) in enumerate(runs):
+        sketch.line(f"tubing-{k}", [a, b])
+    sketch.line("tubing-return", returns)
+    sketch.shape("tubing-arrows", heads, opacity=1.0, width=0.6)
+
+    # the reservoir: a vessel with the perfusate below its level
+    sketch.shape(
+        "reservoir-vessel", [_rounded(left, top, width, height, 7.0)], opacity=0.0
+    )
+    level = [p for p in _rounded(left, top, width, height, 7.0) if p[1] >= _LEVEL]
+    sketch.shape(
+        "reservoir-perfusate",
+        [[(left, _LEVEL), (right, _LEVEL), *level]],
+        fill=_PERFUSATE,
+        opacity=0.22,
+        line=False,
+    )
+    sketch.line("reservoir-level", [(left, _LEVEL), (right, _LEVEL)], width=0.8)
+    sketch.text("reservoir-label", (left + width / 2.0, _LABELS), "reservoir")
+
+    # the pump: a circle with the triangle of its direction
+    center = (pump_x, _F)
+    triangle = _arc(center, pump_r, 0.0, 240.0, 3)
+    sketch.shape("pump-casing", [_circle(center, pump_r), triangle])
+    sketch.text("pump-label", (pump_x, _LABELS), "pump")
+
+    # the oxygenator: a housing with its membrane and the gas flowing in
+    oxy_top = _F - oxy_height / 2.0
+    oxy_x = oxy_left + oxy_width / 2.0
+    sketch.line(
+        "oxygenator-gas",
+        [(oxy_x, _GAS), (oxy_x, oxy_top - _HEAD[0] + 1.0)],
+        width=_LINE,
+    )
+    sketch.shape(
+        "oxygenator-housing",
+        [
+            [
+                (oxy_left, oxy_top),
+                (oxy_left + oxy_width, oxy_top),
+                (oxy_left + oxy_width, oxy_top + oxy_height),
+                (oxy_left, oxy_top + oxy_height),
+            ],
+            _head((oxy_x, oxy_top), (0.0, 1.0)),
+        ],
+    )
+    sketch.line(
+        "oxygenator-membrane",
+        [(oxy_left, oxy_top + oxy_height), (oxy_left + oxy_width, oxy_top)],
+        width=0.9,
+    )
+    sketch.text("oxygenator-label", (oxy_x, _LABELS), "oxygenator")
+    sketch.text(
+        "gas", (oxy_x - 6.0, _GAS + 6.0), "O_{2} + CO_{2}", size=_SMALL, anchor="end"
+    )
+
+    # the heat exchanger: a housing with the coil of its water
+    heat_top = _F - heat_height / 2.0
+    heat_x = heat_left + heat_width / 2.0
+    sketch.shape(
+        "heat_exchanger-housing",
+        [_rounded(heat_left, heat_top, heat_width, heat_height, 4.0)],
+    )
+    turns = 4
+    coil = [
+        (
+            heat_left + 6.0 + i * (heat_width - 12.0) / (2 * turns),
+            heat_top + (8.0 if i % 2 else heat_height - 8.0),
+        )
+        for i in range(2 * turns + 1)
+    ]
+    sketch.line("heat_exchanger-coil", coil, width=0.9)
+    sketch.text("heat_exchanger-label", (heat_x, _LABELS), "heat")
+    sketch.text("heat_exchanger-label2", (heat_x, _LABELS + 15.0), "exchanger")
+
+    # the sampling ports: a stub with a cap, the inflow above the tubing and
+    # the outflow below it
+    stub, cap = _PORT
+    sketch.line("inflow-stub", [(_INFLOW, _F), (_INFLOW, _F - stub)], width=_LINE)
+    sketch.shape("inflow-port", [_circle((_INFLOW, _F - stub - cap), cap)])
+    sketch.text("inflow-label", (_INFLOW, _F - stub - 2 * cap - 10.0), "inflow")
+
+    # the bile of a liver or the urine of a kidney into its collector
+    if organ.excretion is not None:
+        color = _EXCRETION[organ.excretion]
+        x, c_top_, c_w, c_h = _COLLECTOR
+        sketch.line(
+            f"{organ.excretion}-line",
+            [(x, organ_center[1]), (x, c_top_)],
+            color=color,
+            width=_LINE,
+        )
+        sketch.shape(
+            f"{organ.excretion}-collector",
+            [_rounded(x - c_w / 2.0, c_top_, c_w, c_h, 4.0)],
+            opacity=0.0,
+        )
+        sketch.shape(
+            f"{organ.excretion}-content",
+            [
+                _rounded(
+                    x - c_w / 2.0 + 2.0,
+                    c_top_ + c_h * 0.45,
+                    c_w - 4.0,
+                    c_h * 0.55 - 2.0,
+                    2.5,
+                )
+            ],
+            fill=color,
+            opacity=0.7,
+            line=False,
+        )
+        sketch.text(
+            f"{organ.excretion}-label",
+            (x, _R + stub + 2 * cap + 10.0),
+            organ.excretion,
+        )
+
+    # the organ in its chamber
+    sketch.shape(
+        f"{organ.region}-chamber",
+        [_rounded(c_left, c_top, c_width, c_height, 9.0)],
+        opacity=0.0,
+    )
+    sketch.shape(
+        f"{organ.region}-shape",
+        [organ_ring],
+        fill=_ORGAN,
+        opacity=0.9,
+        width=0.9,
+    )
+    sketch.text(
+        f"{organ.region}-label", (organ_center[0] - 8.0, c_bottom - 15.0), organ.region
+    )
+
+    sketch.line("outflow-stub", [(_OUTFLOW, _R), (_OUTFLOW, _R + stub)], width=_LINE)
+    sketch.shape("outflow-port", [_circle((_OUTFLOW, _R + stub + cap), cap)])
+    sketch.text("outflow-label", (_OUTFLOW, _R + stub + 2 * cap + 10.0), "outflow")
+
+
+def _hidden(length: float) -> ChartAxis:
+    """Get an axis from 0 to a length in pixels which draws nothing."""
+    return ChartAxis(
+        min=0.0,
+        max=length,
+        label_visible=False,
+        ticks_visible=False,
+        tick_marks_visible=False,
+        line_visible=False,
+    )
+
+
+def _chart(organ: _Organ) -> Chart:
+    """Get the chart of the drawing, whose plot is the drawing at one pixel a unit."""
+
+    def build(size: tuple[float, float]) -> Chart:
+        chart = Chart(*size, thinning=None)
+        plot = chart.plot(
+            x=_hidden(_WIDTH),
+            y=_hidden(_HEIGHT),
+            legend=False,
+        )
+        _draw(_Sketch(plot), organ)
+        return chart
+
+    # the margins the renderer keeps around a plot, so its panel is the drawing
+    probe = build((_WIDTH, _HEIGHT))
+    rect = import_core().figure_geometry(probe.to_json())["plots"][0]["rect"]
+    return build((2.0 * _WIDTH - rect["width"], 2.0 * _HEIGHT - rect["height"]))
+
+
+def _svg(chart: Chart, regions: Sequence[str]) -> str:
+    """Get the SVG of the chart as a drawing for both schemes, a group per part.
+
+    The paper of the chart is dropped and its view cropped to the panel of the
+    drawing; the ink is written as `currentColor`; the elements of a part, its
+    region id and the ids `<region>-...`, become one group of the region id.
+    """
+    ET.register_namespace("", _SVG)
+    root = ET.fromstring(chart.svg())
+    for parent in root.iter():
+        for child in list(parent):
+            if child.get("class") == "charton-background":
+                parent.remove(child)
+    for element in root.iter():
+        for attribute in ("fill", "stroke"):
+            if element.get(attribute) == _INK:
+                element.set(attribute, "currentColor")
+    rect = import_core().figure_geometry(chart.to_json())["plots"][0]["rect"]
+    root.set("viewBox", f"{rect['x']:g} {rect['y']:g} {_WIDTH:g} {_HEIGHT:g}")
+    root.set("width", f"{_WIDTH:g}")
+    root.set("height", f"{_HEIGHT:g}")
+    plot = next(
+        g for g in root.iter(f"{{{_SVG}}}g") if g.get("class") == "charton-plot"
+    )
+    for region in regions:
+        parts = [
+            child
+            for child in plot
+            if child.get("data-element") is not None
+            and str(child.get("data-element")).startswith(f"{region}-")
+        ]
+        group = ET.Element(
+            f"{{{_SVG}}}g",
+            {"class": "sbmlsim-element sbmlsim-part", "data-element": region},
+        )
+        plot.insert(list(plot).index(parts[0]), group)
+        for part in parts:
+            plot.remove(part)
+            group.append(part)
+    return ET.tostring(root, encoding="unicode")
+
+
+def setup_drawing(
+    definition: PerfusionDefinition, *, title: str = "Setup", credit: str = ""
+) -> AppFigure:
+    """Get the technical drawing of the circuit of a perfusion, the figure of an app.
+
+    Args:
+        definition: the perfusion, whose organ the chamber holds.
+        title: the title of the figure.
+        credit: the source of the drawing, none without.
+
+    Returns:
+        The figure of the drawing (`AppFigure.svg`), whose parts are the
+        groups of the region ids of `setup_regions`, and no panels or knobs
+        of its regions, see `setup_figure`.
+    """
+    organ = _organ(definition)
+    svg = _svg(_chart(organ), setup_regions(definition))
+    return AppFigure(svg=svg, title=title, credit=credit, panels={})
+
+
+@dataclass(frozen=True)
+class _KnobSpec:
+    """A knob of a region: its id, label, target, unit, bounds and default.
+
+    `default` reads the value of the knob from the quantities of the model,
+    which `quantity(sid)` gives in the units of the model, and the units of
+    the model.
+    """
+
+    region: str
+    id: str
+    label: str
+    target: str | None
+    unit: str
+    bounds: tuple[float, float]
+    default: Callable[[Callable[[str], Quantity], UnitsInformation], Quantity]
+
+
+def _nice(value: float, *, up: bool) -> float:
+    """Round a positive value to one significant digit, up or down."""
+    if value <= 0.0:
+        return 0.0
+    scale = 10.0 ** math.floor(math.log10(value))
+    digits = value / scale
+    rounded = math.ceil(digits - 1e-9) if up else math.floor(digits + 1e-9)
+    return float(rounded * scale)
+
+
+def _weight(definition: PerfusionDefinition) -> str:
+    """Get the id of the knob of the mass of the organ."""
+    return f"{_organ(definition).region}_weight"
+
+
+def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
+    """Get the knobs of the regions of a perfusion, see `setup_knobs`."""
+    organ = _organ(definition)
+    mass_id = ids.mass(definition.organ.key)
+    mass = definition.organ.mass.value
+    reservoir = definition.circuit.reservoir.value
+
+    def own(
+        target: str,
+    ) -> Callable[[Callable[[str], Quantity], UnitsInformation], Quantity]:
+        """Read a knob from the value of its target."""
+        return lambda quantity, _: quantity(target)
+
+    def temperature(
+        quantity: Callable[[str], Quantity], units: UnitsInformation
+    ) -> Quantity:
+        """Read the temperature: the model holds the number of its degrees Celsius."""
+        return units.quantity(quantity(ids.TEMPERATURE).magnitude, TEMPERATURE_UNIT)
+
+    return (
+        _KnobSpec(
+            "pump",
+            FLOW_PER_G,
+            "flow per g",
+            None,
+            "ml/min/g",
+            (0.0, 5.0),
+            lambda quantity, _: quantity(ids.Q_PUMP) / quantity(mass_id),
+        ),
+        _KnobSpec(
+            "heat_exchanger",
+            "temperature",
+            "temperature",
+            ids.TEMPERATURE,
+            TEMPERATURE_UNIT,
+            (4.0, 40.0),
+            temperature,
+        ),
+        _KnobSpec(
+            "reservoir",
+            "perfusate_volume",
+            "perfusate volume",
+            ids.volume(ids.RESERVOIR),
+            "ml",
+            (_nice(0.1 * reservoir, up=False), _nice(2.0 * reservoir, up=True)),
+            own(ids.volume(ids.RESERVOIR)),
+        ),
+        _KnobSpec(
+            "oxygenator",
+            "inflow_po2",
+            "inflow pO₂",
+            ids.O2_TARGET,
+            "kPa",
+            (0.0, 95.0),
+            own(ids.O2_TARGET),
+        ),
+        _KnobSpec(
+            organ.region,
+            _weight(definition),
+            f"{organ.region} weight",
+            mass_id,
+            "g",
+            (_nice(0.5 * mass, up=False), _nice(2.0 * mass, up=True)),
+            own(mass_id),
+        ),
+    )
+
+
+def _model_values(model_sbml: Path, targets: Sequence[str]) -> dict[str, float]:
+    """Get the values of constants of a model, refusing what is no settable constant."""
+    model = libsbml.readSBMLFromFile(str(model_sbml)).getModel()
+    if model is None:
+        raise ValueError(f"'{model_sbml}' is no SBML model.")
+    values: dict[str, float] = {}
+    for target in targets:
+        element = model.getElementBySId(target)
+        if isinstance(element, libsbml.Parameter):
+            value = element.getValue()
+        elif isinstance(element, libsbml.Compartment):
+            value = element.getSize()
+        else:
+            raise ValueError(
+                f"The model '{model_sbml.name}' has no parameter or compartment "
+                f"'{target}', a target of a knob of the drawing of its circuit."
+            )
+        if (
+            not element.getConstant()
+            or model.getInitialAssignmentBySymbol(target) is not None
+            or model.getRuleByVariable(target) is not None
+        ):
+            raise ValueError(
+                f"'{target}' of the model '{model_sbml.name}' is computed, so a "
+                f"knob cannot set it."
+            )
+        values[target] = value
+    return values
+
+
+def _settable(definition: PerfusionDefinition) -> tuple[str, ...]:
+    """Get the constants of the model which the knobs set, directly or derived."""
+    return (
+        ids.Q_PUMP,
+        ids.TEMPERATURE,
+        ids.volume(ids.RESERVOIR),
+        ids.O2_TARGET,
+        ids.mass(definition.organ.key),
+    )
+
+
+def setup_knobs(
+    definition: PerfusionDefinition, model_sbml: Path
+) -> dict[str, tuple[Knob, ...]]:
+    """Get the knobs of the regions of the drawing of a circuit.
+
+    Every knob sets a constant of the flat model of the definition, which no
+    rule computes, and starts at its value in the model, in the unit of an
+    experimenter which converts into the unit of the model by a factor, as
+    the service converts a value of a knob:
+
+    - `pump`: `flow_per_g` (`FLOW_PER_G`), the flow per g of the organ in
+      ml/min/g, from 0 (the pump stopped) to 5 ml/min/g, above the flows of a
+      normothermic perfusion of a rat liver (1 to 3 ml/min/g). It has no
+      target: a panel computes the pump flow `Q_pump` from it and the mass of
+      the organ by the formula of `setup_derived`, so the flow per g holds
+      when a reader changes the weight of the organ;
+    - `heat_exchanger`: `temperature`, the temperature `T` in Δ°C
+      (`TEMPERATURE_UNIT`), from 4 °C (a hypothermic perfusion) to 40 °C. The
+      model holds the number of its degrees Celsius as a step of a kelvin
+      (`PU.delta_degC`, as SBML has no unit of an offset), and the service of
+      sbmlsim 0.60.0 converts the value of a knob by a factor only and refuses
+      °C, so the knob is a step of a kelvin, whose number is the one of °C.
+      It waits for the units with an offset in the knobs of sbmlsim (a patch
+      of 0.60), when `TEMPERATURE_UNIT` becomes `°C`; the default reads the
+      number of the model whatever the unit is. That patch has to convert a
+      value in °C into the number of degrees Celsius of `T`, not into the
+      kelvin its unit names (37 °C is 310.15 K), see
+      `pkpdsim.perfusion.experiment.temperature_quantities`;
+    - `reservoir`: `perfusate_volume`, the volume of the reservoir `V_res` in
+      ml, from a tenth to twice the reservoir of the definition;
+    - `oxygenator`: `inflow_po2`, the pO2 the oxygenator sets in the inflow,
+      `pO2_target`, in kPa, from 0 (no oxygenation) to 95 kPa (carbogen of
+      95 % oxygen at the pressure of the air); the oxygen carrier of the
+      perfusion library is `none` only, so no knob of a carrier is a
+      default;
+    - the organ (`liver`, `kidney`, `organ`): `<organ>_weight`, the mass of
+      the organ `M_<organ>` in g, from half to twice the mass of the
+      definition.
+
+    The bounds are rounded to one significant digit and widened to hold the
+    value of the model.
+
+    Args:
+        definition: the perfusion.
+        model_sbml: the flat model of the definition.
+
+    Returns:
+        The knobs by the region, in the order above.
+
+    Raises:
+        ValueError: for a constant the knobs set which is no constant
+            parameter or compartment of the model, which a rule or an
+            initial assignment computes.
+    """
+    values = _model_values(model_sbml, _settable(definition))
+    units = UnitsInformation.from_sbml(model_sbml)
+
+    def quantity(sid: str) -> Quantity:
+        return units.quantity(values[sid], units[sid])
+
+    knobs: dict[str, tuple[Knob, ...]] = {}
+    for spec in _specs(definition):
+        default = spec.default(quantity, units).to(spec.unit)
+        value = float(f"{default.magnitude:.12g}")
+        low, high = spec.bounds
+        knob = Knob(
+            id=spec.id,
+            label=spec.label,
+            target=spec.target,
+            unit=spec.unit,
+            min=min(low, value),
+            max=max(high, value),
+            default=value,
+        )
+        knobs[spec.region] = (*knobs.get(spec.region, ()), knob)
+    return knobs
+
+
+def setup_derived(definition: PerfusionDefinition, model_sbml: Path) -> dict[str, str]:
+    """Get the targets a panel with the knobs of the drawing computes from them.
+
+    Args:
+        definition: the perfusion.
+        model_sbml: the flat model of the definition.
+
+    Returns:
+        The formula of the pump flow `Q_pump` in the unit of the model, the
+        flow per g (`FLOW_PER_G`, ml/min/g) times the weight of the organ
+        (`<organ>_weight`, g) times the factor into the unit of `Q_pump`
+        (l/min: 0.001), the `derived` of the `PanelSimulation` of a panel
+        which declares the knobs of `setup_knobs`.
+    """
+    units = UnitsInformation.from_sbml(model_sbml)
+    per_g = units.quantity(1.0, "ml/min/g") * units.quantity(1.0, "g")
+    factor = float(f"{per_g.to(units[ids.Q_PUMP]).magnitude:.12g}")
+    return {ids.Q_PUMP: f"{FLOW_PER_G} * {_weight(definition)} * {factor:.12g}"}
+
+
+@dataclass(frozen=True)
+class SetupFigure:
+    """The drawing of a circuit as a control panel and what its panels need.
+
+    Attributes:
+        figure: the figure of the app, whose regions open their knobs and
+            print the value of the knob of `SETUP_VALUES` beside their part.
+        knobs: the knobs of all regions, which the panels of every page that
+            shows the figure declare.
+        derived: the targets these panels compute from the knobs, the
+            `derived` of their `PanelSimulation` (`setup_derived`); empty for
+            knobs without the flow per g.
+    """
+
+    figure: AppFigure
+    knobs: tuple[Knob, ...]
+    derived: Mapping[str, str]
+
+
+def setup_figure(
+    definition: PerfusionDefinition,
+    model_sbml: Path,
+    *,
+    title: str = "Setup",
+    credit: str = "",
+    knobs: Mapping[str, Sequence[Knob]] | None = None,
+) -> SetupFigure:
+    """Get the drawing of a circuit as a control panel, the figure of an app.
+
+    A panel of a page which shows the figure declares `knobs` and computes
+    `derived` (`PanelSimulation(..., derived=setup.derived)`).
+
+    Args:
+        definition: the perfusion.
+        model_sbml: the flat model of the definition.
+        title: the title of the figure.
+        credit: the source of the drawing, none without.
+        knobs: the knobs by the region, `setup_knobs` without; a model adds
+            its own, e.g. a carrier of oxygen of an extension of its model to
+            the `oxygenator` or the donor of the organ to the organ.
+
+    Returns:
+        The figure, the knobs of all regions and the derived targets.
+
+    Raises:
+        ValueError: for knobs with the flow per g but without the weight of
+            the organ, from which the pump flow is computed.
+    """
+    regions = setup_knobs(definition, model_sbml) if knobs is None else knobs
+    opened = {region: tuple(k.id for k in group) for region, group in regions.items()}
+    flat = tuple(knob for group in regions.values() for knob in group)
+    present = {knob.id for knob in flat}
+    derived: dict[str, str] = {}
+    if FLOW_PER_G in present:
+        if _weight(definition) not in present:
+            raise ValueError(
+                f"The knobs of the drawing have the flow per g '{FLOW_PER_G}' "
+                f"without the weight '{_weight(definition)}' of the organ, from "
+                f"which the pump flow is computed."
+            )
+        derived = setup_derived(definition, model_sbml)
+    values = {
+        region: knob
+        for region, knob in SETUP_VALUES.items()
+        if knob in opened.get(region, ())
+    }
+    drawing = setup_drawing(definition, title=title, credit=credit)
+    figure = AppFigure(
+        svg=drawing.svg,
+        title=title,
+        credit=credit,
+        panels={},
+        knobs=opened,
+        values=values,
+    )
+    return SetupFigure(figure=figure, knobs=flat, derived=derived)

@@ -51,7 +51,20 @@ async function waitUntil(predicate, message, timeout = 15000) {
   }
 }
 
-test("the app shares sliders, solves combined controls, replays flow widths and recovers from loading errors", {timeout: 40000}, async () => {
+// A live IDA solve compiles the model in a worker and integrates it, which takes
+// seconds alone and much longer on a machine whose cores are busy with the other
+// tests. Its outcome is the status the page shows once the worker answers, solved
+// or failed, so the wait ends on either and only a worker that never answers runs
+// into the timeout, which is generous for a loaded machine.
+const SOLVE_TIMEOUT = 120000;
+
+async function waitForSolve(status, message) {
+  const answered = () => /^(Current settings solved|Could not solve)/.test(status().textContent);
+  await waitUntil(answered, `${message}: no answer of the IDA worker`, SOLVE_TIMEOUT);
+  assert.ok(status().textContent.startsWith("Current settings solved"), `${message}: ${status().textContent}`);
+}
+
+test("the app shares sliders, solves combined controls, replays flow widths and recovers from loading errors", {timeout: 3 * SOLVE_TIMEOUT}, async () => {
   const elements = [...html.matchAll(/<([a-z][\w-]*)\s+([^>]*?)>/gi)].map(match => {
     const attributes = Object.fromEntries([...match[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(attribute => [attribute[1], attribute[2] ?? ""]));
     return new Element(match[1], attributes);
@@ -230,7 +243,7 @@ test("the app shares sliders, solves combined controls, replays flow widths and 
       byId.get(id).dispatch("input");
     }
     assert.equal(byId.get("heart-case").value, "custom");
-    await waitUntil(() => byId.get("solver-status").textContent.startsWith("Current settings solved"), `Live IDA solve failed: ${byId.get("solver-status").textContent}`);
+    await waitForSolve(() => byId.get("solver-status"), "Live IDA solve failed");
     assert.equal(workerCount, 1);
     assert.ok(assets.some(asset => asset.endsWith("/solver/engine.wasm")));
     assert.equal(byId.get("metric-3").textContent, "87");
@@ -283,7 +296,7 @@ test("the app shares sliders, solves combined controls, replays flow widths and 
     await waitUntil(() => !byId.get("workspace").hidden, "Female physiology did not load");
     assert.equal(byId.get("individual-label").textContent, "Female reference");
     assert.equal(Number(byId.get("hepatic").value), combined.hepatic);
-    await waitUntil(() => byId.get("solver-status").textContent.startsWith("Current settings solved"), "Female IDA solve failed");
+    await waitForSolve(() => byId.get("solver-status"), "Female IDA solve failed");
     assert.equal(workerCount, 2);
     assert.ok(assets.some(asset => asset.endsWith("/female/solver/model.wasm")));
     assert.notEqual(descendants(byId.get("circulation-schematic")).find(item => item.getAttribute("class") === "cv-body").innerHTML, maleBody);

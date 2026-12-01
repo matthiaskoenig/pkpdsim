@@ -112,6 +112,7 @@ FIGURES = [
     "mouse.html",
     "rat.html",
     "pig.html",
+    "perfusion_setup.svg",
 ]
 
 
