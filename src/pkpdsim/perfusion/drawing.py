@@ -75,12 +75,14 @@ _SVG: Final = "http://www.w3.org/2000/svg"
 _INK: Final = "#010203"
 """The colour the chart draws the outlines and the labels in, which the drawing
 writes as `currentColor`: a colour no part of the drawing has of its own."""
-_WIDTH: Final = 420.0
+_WIDTH: Final = 446.0
 """The width of the drawing in pixels: at the width of a phone, 340 pixels of a
-figure, its labels are drawn at 10.5 pixels, above the three quarters of its
+figure, its labels are drawn at 9.9 pixels, above the three quarters of its
 size below which sbmlsim-web shows a drawing as a preview which a tap enlarges
-(a figure narrower than 315 pixels); the value of the pump, the longest an app
-prints (`0.415 ml/min/g`), stays clear of the reservoir and the gas."""
+(a figure narrower than 335 pixels); the values an app prints above the parts
+keep at least ten pixels from every other label and line: the value of the
+pump, the longest (`0.415 ml/min/g`), from the reservoir and the gas, and the
+value of the heat exchanger from the label of the inflow."""
 _HEIGHT: Final = 214.0
 """The height of the drawing in pixels."""
 _LABEL: Final = 13.0
@@ -112,29 +114,29 @@ _RESERVOIR: Final = (18.0, 50.0, 44.0, 70.0)
 """The vessel of the reservoir: left, top, width and height."""
 _LEVEL: Final = 66.0
 """The level of the perfusate in the reservoir."""
-_PUMP: Final = (122.0, 15.0)
+_PUMP: Final = (124.0, 15.0)
 """The centre x and the radius of the pump."""
-_OXYGENATOR: Final = (162.0, 44.0, 36.0)
+_OXYGENATOR: Final = (174.0, 44.0, 36.0)
 """The housing of the oxygenator: left, width and height, centred on the tubing."""
 _GAS: Final = 52.0
 """The top of the gas inflow of the oxygenator."""
-_HEAT: Final = (232.0, 40.0, 36.0)
+_HEAT: Final = (244.0, 40.0, 36.0)
 """The housing of the heat exchanger: left, width and height."""
-_INFLOW: Final = 298.0
+_INFLOW: Final = 316.0
 """The x of the inflow sampling port."""
-_CHAMBER: Final = (320.0, 58.0, 86.0, 92.0)
+_CHAMBER: Final = (346.0, 58.0, 86.0, 92.0)
 """The organ chamber: left, top, width and height."""
 _ORGAN_SIZE: Final = (60.0, 40.0)
 """The width and the height of the organ."""
-_DRAIN: Final = 340.0
+_DRAIN: Final = 366.0
 """The x of the drain of the organ chamber into the return tubing."""
-_OUTFLOW: Final = 290.0
+_OUTFLOW: Final = 316.0
 """The x of the outflow sampling port."""
 _LEFT: Final = 6.0
 """The x of the return tubing left of the reservoir."""
 _PORT: Final = (12.0, 4.0)
 """The length of the stub of a sampling port and the radius of its cap."""
-_COLLECTOR: Final = (388.0, 158.0, 14.0, 28.0)
+_COLLECTOR: Final = (414.0, 158.0, 14.0, 28.0)
 """The collector of the bile or the urine: centre x, top, width and height."""
 
 
