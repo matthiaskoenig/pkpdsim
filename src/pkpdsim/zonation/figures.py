@@ -1256,7 +1256,7 @@ def layer_profile(
 def lobule_axes(
     aspect: float | None = None, *, label: str | None = None, labels: bool = False
 ) -> tuple[ChartAxis, ChartAxis]:
-    """Get the axes of a panel of the lobule: the hexagon at one scale, no ticks.
+    """Get the axes of a panel of the lobule: the hexagon at one scale, no axis lines or ticks.
 
     The renderer has no equal aspect of its own, so the limits do it: they
     hold the hexagon with its triads (`LOBULE_X`, and `LOBULE_Y_BARE` high, or
@@ -1291,7 +1291,12 @@ def lobule_axes(
             height,
         )
     )
-    hidden: dict[str, Any] = {"ticks_visible": False, "tick_marks_visible": False}
+    # a lobule panel shows the hexagon alone: no axis lines, ticks or labels
+    hidden: dict[str, Any] = {
+        "ticks_visible": False,
+        "tick_marks_visible": False,
+        "line_visible": False,
+    }
     return (
         ChartAxis(
             label=label,

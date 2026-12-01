@@ -5,9 +5,12 @@ import json
 import numpy as np
 import pytest
 
-from pkpdsim.zonation import LobuleGeometry, ids, lobule_geometry
+from pkpdsim.zonation import LobuleGeometry, ids, lobule_geometry, zone_targets
+from pkpdsim.zonation.geometry import Layer
 from pkpdsim.zonation.profiles import zone_areas
 from pkpdsim.zonation.render import lobule_bands
+
+from .test_chain import TRACER, _Diffusing, _settings
 
 HEXAGON_AREA = 3.0 * np.sqrt(3.0) / 2.0
 """The area of the hexagon of the circumradius 1."""
@@ -78,3 +81,27 @@ def test_the_geometry_refuses_what_the_bands_refuse() -> None:
         lobule_geometry(0)
     with pytest.raises(ValueError, match="two points"):
         lobule_geometry(3, points=1)
+
+
+def test_zone_targets_are_entities_of_the_model() -> None:
+    """The targets of a readout per zone are the ids the engine emits, over a real chain."""
+    n = 4
+    model = _Diffusing(_settings(n, 0.01), [TRACER], None).build()
+    sids = {
+        str(e.sid)
+        for group in (model.compartments, model.species, model.parameters)
+        for e in group or []
+    }
+    for layer in (Layer.PLASMA, Layer.DISSE, "cell"):
+        targets = zone_targets("tr", n, layer=layer)
+        assert len(targets) == n
+        assert set(targets) <= sids
+        assert targets == tuple(
+            ids.species("tr", layer, ids.zone(k)) for k in range(1, n + 1)
+        )
+    assert zone_targets("tr", 2, layer="cell") == ("tr_cell_z1", "tr_cell_z2")
+
+
+def test_zone_targets_refuse_no_zone() -> None:
+    with pytest.raises(ValueError, match="at least one zone"):
+        zone_targets("tr", 0, layer="cell")

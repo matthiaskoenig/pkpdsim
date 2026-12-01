@@ -269,6 +269,8 @@ o2_pp = o2_vas_z1
 glc_pc = glc_vas_z2
 ```
 
+`pkpdsim.perfusion.ids.zone_targets(quantity, n, cell=False)` names the species of a quantity in every zone, periportal first: the perfusate of a zone (`glc_vas_z1`, `glc_vas_z2`, ...) or, with `cell=True`, its cells (`atp_z1_cell`, ...), the targets of a map of the zones on the polygons of `pkpdsim.zonation.lobule_geometry(n)`.
+
 The specific activities `a_<e>` (µkat per mmole of enzyme) are placeholders of 1 until the enzyme contents are fitted, see the notes of `[enzymes]` of the parameter database.
 
 ## The kidney and the generic organ

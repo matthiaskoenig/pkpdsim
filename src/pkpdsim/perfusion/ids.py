@@ -127,6 +127,7 @@ __all__ = [
     "vascular_fraction",
     "volume",
     "zone_id",
+    "zone_targets",
 ]
 
 F_T = "f_T"
@@ -332,6 +333,28 @@ def zone_id(k: int) -> str:
     if k < 1:
         raise ValueError(f"A zone is numbered from 1, not {k}.")
     return f"z{k}"
+
+
+def zone_targets(quantity: str, n: int, *, cell: bool = False) -> tuple[str, ...]:
+    """Get the ids of a quantity in every zone of an organ, the targets of a map.
+
+    Args:
+        quantity: the quantity token (`glc`, `atp`).
+        n: the number of zones.
+        cell: the quantity in the living cells of a zone (`cell_site`)
+            instead of its vascular space.
+
+    Returns:
+        The ids of `species` at the zone or at its cells, periportal first,
+        the order of the polygons of `pkpdsim.zonation.lobule_geometry(n)`.
+
+    Raises:
+        ValueError: for less than one zone.
+    """
+    if n < 1:
+        raise ValueError(f"An organ has at least one zone, not {n}.")
+    zones = (zone_id(k) for k in range(1, n + 1))
+    return tuple(species(quantity, cell_site(z) if cell else z) for z in zones)
 
 
 def _cell_layer() -> str:

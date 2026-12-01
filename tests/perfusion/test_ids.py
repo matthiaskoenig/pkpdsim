@@ -53,3 +53,10 @@ def test_the_perfusion_ids_of_the_cells_are_those_of_the_flat_model(
     the liver are a submodel, whose states the liver exposes under these names, the
     cells of the kidney and a generic organ are emitted by the builder."""
     assert made == expected
+
+
+def test_the_zone_targets_are_the_species_of_every_zone_and_refuse_no_zone() -> None:
+    assert perf_ids.zone_targets("glc", 2) == ("glc_vas_z1", "glc_vas_z2")
+    assert perf_ids.zone_targets("atp", 2, cell=True) == ("atp_z1_cell", "atp_z2_cell")
+    with pytest.raises(ValueError, match="at least one zone"):
+        perf_ids.zone_targets("glc", 0)

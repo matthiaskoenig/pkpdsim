@@ -1317,6 +1317,7 @@ def test_the_axes_of_a_lobule_hold_it_at_one_scale_without_ticks() -> None:
         for axis in (x, y):
             assert axis.ticks_visible is False
             assert axis.tick_marks_visible is False
+            assert axis.line_visible is False
     # the triads stand outside the corners, the name of the portal triad below
     assert LOBULE_X > 1.0 + 0.045
     assert abs(_PT[1]) < LOBULE_Y
@@ -1727,6 +1728,32 @@ def test_a_grid_of_lobules_takes_one_colour_bar_and_stays_light(tmp_path: Path) 
     # the budget of this figure, two lobules of ten zones with one colour bar
     # at the default sampling of the bands; `points=256` would be a regression
     assert path.stat().st_size < 260 * 1024
+
+
+def test_a_lobule_panel_draws_the_hexagon_and_no_axis_lines() -> None:
+    """No L of the axes beside the hexagon, on a map and on a composed grid."""
+    for chart in (
+        lobule_map(_result(), "drg", time=60, zones=N),
+        _lobule_chart(anatomy=True, labels=True),
+    ):
+        svg = _rendered(chart)
+        assert "charton-axis-line" not in svg
+        assert "charton-tick" not in svg
+    # the caption under the map stays
+    assert "portal triads (0, periportal)" in lobule_map(
+        _result(), "drg", time=60, zones=N
+    ).svg().replace("&#40;", "(").replace("&#41;", ")")
+
+
+def test_an_all_zero_readout_draws() -> None:
+    """A readout of zeros, e.g. the necrosis at the start, is one colour on 0 to 1."""
+    chart = lobule_map(_result(), "drg", time=0.0, zones=N)
+    (plot,) = _plots(chart)
+    assert (_scale_of(plot).low, _scale_of(plot).high) == (0.0, 1.0)
+    faces = _zone_faces(chart)
+    assert len(faces) == N
+    assert set(faces) == {_scale_of(plot).colors([0.0])[0]}
+    _rendered(chart)
 
 
 def test_a_missing_colour_which_draws_nothing_is_refused() -> None:

@@ -5,7 +5,10 @@ draws, as plain tuples a page takes as JSON (`LobuleGeometry.to_dict`): the
 rings of the polygon of every zone with the zone id as its id, the outline of
 the hexagon and the corners which hold the portal triads. A map of a
 readout colours polygon `k` by the value of zone `k`, so the same picture is
-drawn by the renderer of sbmlsim-core in a static figure and in the browser.
+drawn by the renderer of sbmlsim-core in a static figure and in the browser;
+`zone_targets` names the SBML ids of a quantity per zone, in the order of the
+polygons (the perfusion models name theirs with
+`pkpdsim.perfusion.ids.zone_targets`).
 """
 
 import math
@@ -15,7 +18,7 @@ from typing import Any
 from pkpdsim.zonation import ids
 from pkpdsim.zonation.render import lobule_bands
 
-__all__ = ["LobuleGeometry", "lobule_geometry"]
+__all__ = ["LobuleGeometry", "lobule_geometry", "zone_targets"]
 
 Point = tuple[float, float]
 """A point `(x, y)` of the hexagon of the circumradius 1, the central vein at the origin."""
@@ -91,3 +94,23 @@ def lobule_geometry(n: int, *, points: int | None = None) -> LobuleGeometry:
         outline=corners,
         triads=corners,
     )
+
+
+def zone_targets(quantity: str, n: int, *, layer: str) -> tuple[str, ...]:
+    """Get the ids of a quantity in a layer of every zone, the targets of a map.
+
+    Args:
+        quantity: the id of the quantity (`glc`).
+        n: the number of zones.
+        layer: the layer (`Layer.CELL`, `"plasma"`).
+
+    Returns:
+        The ids `<quantity>_<layer>_<zone>` (`ids.species`), periportal first,
+        the order of the polygons of `lobule_geometry(n)`.
+
+    Raises:
+        ValueError: for less than one zone.
+    """
+    if n < 1:
+        raise ValueError(f"A lobule has at least one zone, not {n}.")
+    return tuple(ids.species(quantity, layer, ids.zone(k)) for k in range(1, n + 1))
