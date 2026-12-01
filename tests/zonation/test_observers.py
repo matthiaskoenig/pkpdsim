@@ -359,8 +359,19 @@ def test_the_dose_of_the_initial_concentrations_follows_the_zones(
         if str(c.sid).startswith("V_") and c.sid != "V_bile_duct"
     }
     r = individual(path, **sizes)  # a volume of its own in every zone and layer
+    # SBML: a species declared by its initial concentration keeps it when the
+    # size of its compartment changes before the initialization, so its amount
+    # is the declared concentration times the size of the individual (PEtab v2,
+    # the engine core). The roadrunner path of pkpdsim before 0.51 set the sizes
+    # on the initialized model, which kept the amounts of the default sizes, a
+    # defect of that path (0.3345 of the record against 1.3036).
+    declared = {str(c.sid): float(c.value) for c in model.compartments}  # ty: ignore[invalid-argument-type]
     for sp in cells:
-        expected += r[f"[{sp.sid}]"] * r[str(sp.compartment)]
+        compartment = str(sp.compartment)
+        size = sizes.get(compartment, declared[compartment])
+        concentration = float(sp.initialConcentration)  # ty: ignore[invalid-argument-type]
+        expected += concentration * size
+        assert r[f"[{sp.sid}]"] == pytest.approx(concentration, rel=1e-12)
     assert len({r[v] for v in sizes}) == len(sizes)
     assert r[observers.ledger("dose", "drg")] == pytest.approx(
         expected, rel=1e-12, abs=0

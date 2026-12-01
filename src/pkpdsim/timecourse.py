@@ -63,6 +63,25 @@ class Simulation:
     parts: list[SimPart]
 
 
+def simulator_of(model: SBMLModel) -> Simulator:
+    """Get a simulator of one thread with the integrator settings of a loaded model.
+
+    `sbmlsim.simulator.Simulator.simulate` gives a model the settings of its
+    simulator, so a function which simulates a model of its caller without a
+    simulator of the caller takes this one, which keeps the settings of the
+    model (e.g. the tolerances of `pkpdsim.model.PKPDModel.load_model`).
+
+    Args:
+        model: the loaded model.
+
+    Returns:
+        The simulator.
+    """
+    from sbmlsim.simulator import Simulator
+
+    return Simulator(n_workers=1, **dict(model.integrator_state()[1]))
+
+
 def run_simulation(
     model: SBMLModel, sim: Simulation, simulator: Simulator | None = None
 ) -> pd.DataFrame:
@@ -81,7 +100,8 @@ def run_simulation(
         model: the loaded model, with its selections.
         sim: the simulation.
         simulator: the simulator, whose integrator settings the model gets;
-            one thread with the settings of sbmlsim without one.
+            one thread with the settings of the model without one
+            (`simulator_of`), so the model keeps its settings.
 
     Returns:
         The timecourse of the simulation, the timecourses of its parts one
@@ -89,10 +109,9 @@ def run_simulation(
     """
     from sbmlsim.simulation import Change
     from sbmlsim.simulation import Simulation as SbmlsimSimulation
-    from sbmlsim.simulator import Simulator
 
     start = time.perf_counter()
-    simulator = simulator or Simulator(n_workers=1)
+    simulator = simulator or simulator_of(model)
     grids: list[np.ndarray] = []
     changes: list[Change] = []
     t_offset: float = 0.0

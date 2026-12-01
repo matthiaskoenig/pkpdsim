@@ -150,3 +150,13 @@ def test_repeated_runs_reset_initial_event_delays() -> None:
     second = run_simulation(runner, simulation, CLOCK)
     assert first["flag"].iloc[10] == 1.0
     np.testing.assert_allclose(first.to_numpy(), second.to_numpy(), atol=1e-7)
+
+
+def test_the_model_keeps_its_integrator_settings(model_path: Path) -> None:
+    """Without a simulator the model is simulated with its own settings, which it keeps."""
+    simulator = Simulator(n_workers=1, relative_tolerance=1e-14)
+    model = simulator.load(AbstractModel(source=model_path, selections=["time", "[S]"]))
+    before = model.integrator_state()
+    run_simulation(model, SIM)
+    assert model.integrator_state() == before
+    assert dict(before[1])["relative_tolerance"] == 1e-14

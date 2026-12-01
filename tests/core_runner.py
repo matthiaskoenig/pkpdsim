@@ -23,6 +23,15 @@ of the model itself and simulates every step with `sbmlsim.simulator.Simulator`.
 - `reset` and `resetAll` take the state and the changes back: the next
   simulation starts from the initialization with the values before it.
 
+The state is the values of the model and not the state of its events (which
+triggers were true, the pending delayed events), which a simulation from the
+values would evaluate anew: an event whose trigger is still true at the start
+of the next step would fire again, a pending delayed event would be lost. A
+model with events is therefore simulated or read only from its
+initialization: a simulation or a read after a simulation raises
+`NotImplementedError` (`reset` first, or simulate the whole timecourse at
+once).
+
 The selections are those of sbmlsim: `S` the amount of a species, `[S]` its
 concentration, a parameter, a compartment, a reaction its rate and `time`. A
 simulation gives a `NamedArray`, the values with the names of their columns
@@ -201,6 +210,7 @@ class CoreRunner:
         ]
         self._state_ids = _state_ids(self._document)
         self._rated: SBMLModel | None = None
+        self._events = self._document.getModel().getNumEvents() > 0
         self._all: list[str] | None = None
         self.initialize(**changes)
 
@@ -360,7 +370,19 @@ class CoreRunner:
         return NamedArray(np.column_stack([values[c] for c in columns]), columns)
 
     def _simulation(self, start: float, end: float, times: list[float]) -> Simulation:
-        """The simulation from the state with the changes set since."""
+        """The simulation from the state with the changes set since.
+
+        Raises:
+            NotImplementedError: for a model with events after a simulation,
+                whose events have a state the instance does not carry.
+        """
+        if self._events and (self._state is not None or self._end is not None):
+            raise NotImplementedError(
+                "The model has events, whose state (the triggers which are "
+                "true, the pending delayed events) a CoreRunner does not carry "
+                "from one simulation to the next: reset it, or simulate the "
+                "whole timecourse at once."
+            )
         self._settle()
         preinit = {**self._init, **(self._state or {})}
         changes = (

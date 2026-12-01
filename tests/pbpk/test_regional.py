@@ -133,3 +133,13 @@ def test_the_condition_of_the_study_is_taken_back(tmp_path: Path) -> None:
     assert again == pytest.approx(fasted, rel=1e-12)
     with pytest.raises(ValueError, match=r"has no \['X_nowhere'\]"):
         _ratios(r, S, ["ile2"], DOSE, changes={"X_nowhere": 1.0})
+
+
+def test_the_model_keeps_its_integrator_settings(tmp_path: Path) -> None:
+    """Without a simulator the derivation simulates with the settings of the model."""
+    model = _model(tmp_path).sbml_model
+    model.set_integrator_settings(relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    before = model.integrator_state()
+    release_auc_ratios(model, S, ["ile2"], DOSE, end=600.0, points=601)
+    assert model.integrator_state() == before
+    assert dict(before[1])["relative_tolerance"] == 1e-12

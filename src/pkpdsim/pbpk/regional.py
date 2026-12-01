@@ -206,8 +206,9 @@ def release_auc_ratios(
     initialization) with the factors set at the start; the oral solution is
     the dose state `SOLDOSE_<s>`, a release the dose dissolved in the lumen
     of the segment (`dose/Mr/Vlumen`). The AUC is the trapezoid of
-    `observable` over `points` equidistant times from 0 to `end`. The model
-    is not changed, its selections are kept.
+    `observable` over `points` equidistant times from 0 to `end`. The
+    selections of the model are kept, its integrator settings too unless a
+    simulator of other settings is given.
 
     Args:
         model: the loaded flat model.
@@ -215,8 +216,9 @@ def release_auc_ratios(
         segments: the release segments (`ile2`, `asc`).
         dose: the dose [mg].
         simulator: the simulator with the tolerances of the derivation (e.g.
-            absolute 1e-14, relative 1e-10), one thread with the settings of
-            sbmlsim without one.
+            absolute 1e-14, relative 1e-10), whose settings the model gets;
+            one thread with the settings of the model without one
+            (`pkpdsim.timecourse.simulator_of`), so the model keeps them.
         factors: the factors of the profile by key (`regional_key`), those
             of the model if `None`.
         changes: the condition of the study, initial values by id (`FED`,
@@ -233,9 +235,9 @@ def release_auc_ratios(
         ValueError: for a segment which does not absorb, or a model without
             the oral solution, a lumen, a factor or a changed id.
     """
-    from sbmlsim.simulator import Simulator
+    from pkpdsim.timecourse import simulator_of
 
-    simulator = simulator or Simulator(n_workers=1)
+    simulator = simulator or simulator_of(model)
     condition = {sid: float(x) for sid, x in (changes or {}).items()}
     _check(model, list(condition))
     return _ratios(
@@ -274,8 +276,8 @@ def derive_regional_absorption(
     large intestine are refused), each the root of the ratio of its segment
     within `bounds` with the other factors fixed, in the order of `targets`
     and in turns, starting from the factors of the model, until no factor
-    moves by more than `xtol`. The model is not changed, it keeps its own
-    factors.
+    moves by more than `xtol`. The model keeps its own factors, see
+    `release_auc_ratios` for its settings.
 
     Args:
         model: the model, see `release_auc_ratios`.
@@ -301,10 +303,11 @@ def derive_regional_absorption(
             derivation needs.
         RuntimeError: if the factors do not converge in `max_turns` turns.
     """
-    from sbmlsim.simulator import Simulator
     from scipy.optimize import brentq
 
-    simulator = simulator or Simulator(n_workers=1)
+    from pkpdsim.timecourse import simulator_of
+
+    simulator = simulator or simulator_of(model)
 
     keys = {seg: regional_key(seg) for seg in targets}
     twice = sorted({k for k in keys.values() if list(keys.values()).count(k) > 1})
