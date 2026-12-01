@@ -16,8 +16,8 @@ from pbpk.conftest import individual
 from sbmlutils.factory import create_model
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 from pkpdsim.zonation import ZonationBuilder, ids
 from pkpdsim.zonation.flow import ImposedFlow, PressureFlow

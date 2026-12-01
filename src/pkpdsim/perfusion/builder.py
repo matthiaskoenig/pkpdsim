@@ -84,10 +84,6 @@ from sbmlutils.factory import (
 from sbmlutils.metadata import BQB, SBO
 from sbmlutils.validation import ValidationOptions, validate_doc
 
-from pkpdsim.pbpk.annotation import TAXA, initial_assignment
-from pkpdsim.pbpk.placement import value_parameter
-from pkpdsim.pbpk.units import MODEL_UNITS, U
-from pkpdsim.pbpk.values import model_choice
 from pkpdsim.perfusion import circuit, core, ids, observers
 from pkpdsim.perfusion.cell_model import ARRHENIUS, cell_model
 from pkpdsim.perfusion.cell_model import constants as cell_constants
@@ -97,7 +93,11 @@ from pkpdsim.perfusion.definition import (
     Organ,
     PerfusionDefinition,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.annotation import TAXA, initial_assignment
+from pkpdsim.sbml.objects import SbmlObjects
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import MODEL_UNITS, OrganUnits, U
+from pkpdsim.sbml.values import model_choice
 from pkpdsim.templates import terms_of_use
 from pkpdsim.zonation import composition
 from pkpdsim.zonation import ids as zonation_ids
@@ -197,7 +197,7 @@ class _Organ(NamedTuple):
     """The compartments and objects of the zones of an organ."""
 
     compartments: list[Compartment]
-    objects: core.CoreObjects
+    objects: SbmlObjects
     bile: list[str]
     """The formulas of the bile secretion of the zones (a liver)."""
     comp: Model | None = None
@@ -206,7 +206,7 @@ class _Organ(NamedTuple):
 
 def _zone_core(
     definition: PerfusionDefinition, zone: str, profile: Mapping[str, float]
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the cellular core of a zone which the builder emits itself (no liver)."""
     return core.core_objects(
         core.CoreNames(zone),
@@ -255,7 +255,7 @@ def _organ(
     rho, f_vas, f_cell = organ.density, organ.vascular_fraction, organ.cell_fraction
     assert rho is not None and f_vas is not None and f_cell is not None
     volume = m.value / rho.value
-    out = core.CoreObjects(
+    out = SbmlObjects(
         parameters=[
             value_parameter(ids.mass(key), m, U.kg, f"mass of the {what}", _P),
             value_parameter(
@@ -613,7 +613,7 @@ def _liver(
             # what the composed model carries, no simulation reads it.
             p.value = ph[str(p.sid)]
     species: dict[str, Species] = {}
-    out = core.CoreObjects()
+    out = SbmlObjects()
     bile: list[str] = []
     for k in range(1, n + 1):
         zone = ids.zone_id(k)
@@ -635,7 +635,7 @@ def _liver(
         species.update({str(x.sid): x for x in zone_species})
         out += circuit.fresh_assignments(zone, definition.perfusate, released)
         bile.append(_zone_formula(str(rule.value), names(zone), replaced_by(zone)))
-    out += core.CoreObjects(
+    out += SbmlObjects(
         species=[species.get(str(x.sid), x) for x in model.species],
         reactions=list(model.reactions),
         parameters=list(model.parameters),
@@ -677,7 +677,7 @@ def _liver(
 
 def _kidney(
     definition: PerfusionDefinition, organ: KidneyOrgan
-) -> tuple[Compartment, core.CoreObjects, dict[str, str]]:
+) -> tuple[Compartment, SbmlObjects, dict[str, str]]:
     """Get the filtration and the urine of a kidney.
 
     The GFR of an ample flow `GFR_max_<organ> = gfr_<organ>*M_<organ>` (an
@@ -712,12 +712,12 @@ def _kidney(
     gfr_id, f_id = ids.gfr(key), ids.reabsorption(key)
     max_id, ff_id = ids.gfr_max(key), ids.ff_max(key)
     tracers = definition.perfusate.tracers
-    out = core.CoreObjects(
+    out = SbmlObjects(
         parameters=[
             value_parameter(
                 ids.gfr_specific(key),
-                circuit.converted(gfr, 1.0, PU.l_per_min_kg, "ml/min/g"),
-                PU.l_per_min_kg,
+                circuit.converted(gfr, 1.0, OrganUnits.l_per_min_kg, "ml/min/g"),
+                OrganUnits.l_per_min_kg,
                 "glomerular filtration rate per mass of the kidney",
                 _P,
             ),
@@ -855,7 +855,7 @@ def _kidney(
     return compartment, out, outflows
 
 
-def _flow(objects: core.CoreObjects, site: str, formula: str) -> None:
+def _flow(objects: SbmlObjects, site: str, formula: str) -> None:
     """Add the flow of the perfusate out of a site, `Q_<site>` (l/min)."""
     name = f"flow of the perfusate out of {site}"
     objects.parameters.append(
@@ -900,7 +900,7 @@ def tracer_ids(definition: PerfusionDefinition, tracer: str) -> set[str]:
     out = {ids.species(tracer, s) for s in (*sites, ids.PERIPORTAL, ids.PERICENTRAL)}
     out.add(ids.fresh(tracer))
     out |= {
-        ids.flow(tracer, a, b)
+        zonation_ids.flow(tracer, a, b)
         for a, b in zip(sites, [*sites[1:], sites[0]], strict=True)
     }
     if isinstance(definition.organ, KidneyOrgan):
@@ -947,7 +947,7 @@ def compose(
 
     objects = circuit.temperature_objects(definition.temperature)
     objects += circuit.oxygen_objects()
-    objects += core.CoreObjects(parameters=core.buffer_parameters())
+    objects += SbmlObjects(parameters=core.buffer_parameters())
     objects += circuit.perfusate_parameters(perfusate, released)
     objects += circuit.circuit_objects(definition.circuit, perfusate, released)
     zones_of = _organ(definition, extension)
@@ -964,7 +964,7 @@ def compose(
         compartments.append(urine)
         objects += kidney
         objects += observers.urine_objects()
-    objects += core.CoreObjects(
+    objects += SbmlObjects(
         parameters=core.core_parameters(
             definition.core,
             released=released,
@@ -974,7 +974,7 @@ def compose(
     objects += circuit.flow_objects(
         sites, perfusate, released, outflows, zone_flows=zones_of.comp is None
     )
-    objects += core.CoreObjects(parameters=observers.enzyme_parameters(enzymes))
+    objects += SbmlObjects(parameters=observers.enzyme_parameters(enzymes))
     for site in sites:
         objects += observers.site_objects(site, enzymes)
     objects += observers.mean_objects(
@@ -1005,7 +1005,7 @@ def compose(
             ),  # ordinary differential equation model
         ],
         creators=list(definition.creators),
-        units=PU,
+        units=OrganUnits,
         model_units=MODEL_UNITS,
         compartments=compartments,
         species=objects.species,

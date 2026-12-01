@@ -85,10 +85,7 @@ from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.organ import Boundary, OrganContext
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.placement import value_parameter
 from pkpdsim.pbpk.routes import ORAL
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import FrozenMap, Q, Value, check_positive, check_unit
 from pkpdsim.pbpk.variants.gut import GUT_ORGANS, GutBuilder, mucosal_substances
 from pkpdsim.pbpk.variants.lumen_options import (
     COLON,
@@ -104,6 +101,9 @@ from pkpdsim.pbpk.variants.segments import (
     segments,
     single_lumen,
 )
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import FrozenMap, Q, Value, check_positive, check_unit
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.chemistry import CustomReaction, Metabolism, Transport

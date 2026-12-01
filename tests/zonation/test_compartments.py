@@ -9,9 +9,8 @@ from core_runner import CoreRunner
 from sbmlutils.factory import Compartment, create_model
 
 from pkpdsim.database.tables import entry
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 from pkpdsim.zonation import ids
 from pkpdsim.zonation.builder import ZonationBuilder
@@ -214,7 +213,7 @@ def test_the_total_volume_is_the_parenchyma() -> None:
 
 def test_a_liver_mass_in_another_mass_unit_is_converted() -> None:
     """A mass in g gives the volumes of the same mass in kg."""
-    in_g = _total(liver_mass=Value(7.229, PU.g))
+    in_g = _total(liver_mass=Value(7.229, OrganUnits.g))
     in_kg = _total(liver_mass=Value(0.007229, U.kg))
     assert in_g == pytest.approx(in_kg)
 

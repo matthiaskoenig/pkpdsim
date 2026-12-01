@@ -67,7 +67,6 @@ from pkpdsim.pbpk.annotation import (
 )
 from pkpdsim.pbpk.builder import BuildResult, build
 from pkpdsim.pbpk.distribution import constant
-from pkpdsim.pbpk.values import Value
 from pkpdsim.sbml.domains import (
     BOOLEAN,
     DOMAIN,
@@ -79,6 +78,7 @@ from pkpdsim.sbml.domains import (
     domain_uncertainty,
 )
 from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.values import Value
 
 from .conftest import cardiac_pd
 

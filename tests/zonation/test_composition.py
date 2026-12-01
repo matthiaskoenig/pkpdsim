@@ -9,8 +9,8 @@ from core_runner import CoreRunner
 from sbmlutils.factory import PORT_SUFFIX, Model
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.zonation import ids
 from pkpdsim.zonation.builder import ZonationBuilder
 from pkpdsim.zonation.composition import CellPorts, compose, write

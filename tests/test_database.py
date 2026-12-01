@@ -11,7 +11,7 @@ from pkpdsim.database import integration, studies, tables
 from pkpdsim.database.integration import Estimate, log_location, random_effects
 from pkpdsim.database.studies import Group, Record, Summary
 from pkpdsim.pbpk.data import sbml_uncertainty
-from pkpdsim.pbpk.units import U
+from pkpdsim.sbml.units import U
 
 CIRRHOSIS_C = {"condition": "cirrhosis", "child_pugh": "C"}
 

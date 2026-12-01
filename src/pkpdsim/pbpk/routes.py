@@ -97,10 +97,10 @@ from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.organs import Pool
-from pkpdsim.pbpk.placement import value_parameter
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula, Q, check_literals
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula, Q, check_literals
 
 __all__ = [
     "DEPOT",

@@ -35,7 +35,6 @@ from pkpdsim.pbpk.annotation import SEGMENTS
 from pkpdsim.pbpk.definition import PBPKDefinition
 from pkpdsim.pbpk.figure import schematic_svg
 from pkpdsim.pbpk.organs import Organ, Part
-from pkpdsim.pbpk.units import U
 from pkpdsim.pbpk.visual.anatomy import (
     OBSERVER_TEXT,
     TITLES,
@@ -46,6 +45,7 @@ from pkpdsim.pbpk.visual.animal import figure_of, reference_volumes
 from pkpdsim.pbpk.visual.body import reference_body
 from pkpdsim.pbpk.visual.content import ModelContent
 from pkpdsim.pbpk.visual.resources import anatomy
+from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import unit_text
 from pkpdsim.sex import Sex
 

@@ -6,8 +6,7 @@ model; a unit outside `U` (`EXTRA_UNITS`, `ML_PER_MIN_1P73M2`) is one only of
 a model which uses it.
 
 `U` and `MODEL_UNITS` are the SBML writing kit's (`pkpdsim.sbml.units`), which
-every library of pkpdsim shares; this module is the import path of the library
-and re-exports them unchanged. The units outside `U` and the labels of the
+every library of pkpdsim shares. The units outside `U` and the labels of the
 figures are the library's own.
 """
 
@@ -17,8 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 from sbmlutils.factory import UnitDefinition
 
-from pkpdsim.sbml.units import MODEL_UNITS, U
-
 if TYPE_CHECKING:
     from sbmlsim.plot import Axis
 
@@ -27,10 +24,8 @@ __all__ = [
     "HOUR",
     "KG_PER_MIN",
     "ML_PER_MIN_1P73M2",
-    "MODEL_UNITS",
     "UNIT_LABELS",
     "WEEK",
-    "U",
     "axis",
     "unit_label",
 ]

@@ -47,10 +47,12 @@ from sbmlutils.factory import (
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
-from pkpdsim.pbpk.annotation import annotate, initial_assignment
+from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import cite, load
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.units import WEEK, U
+from pkpdsim.pbpk.units import WEEK
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.units import U
 from pkpdsim.sex import Sex
 from pkpdsim.species import Species as BuildSpecies
 

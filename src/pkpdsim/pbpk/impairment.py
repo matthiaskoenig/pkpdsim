@@ -109,7 +109,7 @@ from pkpdsim.pbpk.age import (
     protein_factor,
     protein_factors,
 )
-from pkpdsim.pbpk.annotation import annotate, initial_assignment
+from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.chemistry import Metabolism, Transport
 from pkpdsim.pbpk.circadian import circadian_factor, circadian_keys, protein_rhythms
 from pkpdsim.pbpk.data import cite, load
@@ -129,8 +129,9 @@ from pkpdsim.pbpk.sex_differences import (
     sex_factor,
 )
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import number
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import number
 from pkpdsim.sex import Sex
 from pkpdsim.species import Species
 

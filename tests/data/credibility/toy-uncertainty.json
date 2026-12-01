@@ -3,17 +3,16 @@
     "model": "credibility",
     "title": "Toy model with every kind of evidence",
     "fits": [
-      "DECAY_20261107_050828__39f89"
+      "DECAY_20261201_182730__d1ec5"
     ],
     "versions": {
-      "pkpdsim": "0.19.0",
-      "sbmlsim": "0.16.0",
-      "sbmlutils": "0.17.2",
-      "libroadrunner": "2.11.0"
+      "sbmlsim": "0.61.0",
+      "sbmlutils": "0.19.1",
+      "sbmlsim-core": "0.55.0"
     },
     "commit": "0123abc",
     "dirty": null,
-    "date": "2026-11-07T05:08:32+01:00",
+    "date": "2026-12-01T18:27:32+01:00",
     "lock": null
   },
   "contexts": [
@@ -51,14 +50,14 @@
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "platform",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
           "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare).",
           "step": null
         },
         {
@@ -93,7 +92,7 @@
           "id": "model_inputs",
           "name": "Model inputs",
           "status": "assessed",
-          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of the Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 27.6 over the quantities and hold 100 % of the 10 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.67). The acceptance with probability at least 0.9: within_2fold >= 70: P = 0.25, rejected.",
+          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of their posterior or Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 29.5 over the quantities and hold 100 % of the 10 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.68). The acceptance with probability at least 0.9: within_2fold >= 70: P = 0.25, rejected.",
           "step": null
         },
         {
@@ -128,7 +127,7 @@
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
           "status": "not_assessed",
-          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the pairs of its arms; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
           "step": 3
         },
         {
@@ -143,9 +142,6 @@
       "n_evaluable": 10,
       "minimum_points": 5,
       "verification": [],
-      "ratios": [],
-      "ratio_acceptance": null,
-      "temporal": null,
       "uncertainty": {
         "n_draws": 8,
         "seed": 1234,
@@ -158,10 +154,10 @@
         "fits": [
           {
             "fit": "DECAY",
-            "fit_id": "DECAY_20261107_050828__39f89",
+            "fit_id": "DECAY_20261201_182730__d1ec5",
             "n_parameters": 1,
             "correlated": false,
-            "note": "independent draws, the fit has no Fisher information",
+            "note": "nothing to correlate",
             "n_failed": 0
           }
         ],
@@ -171,7 +167,7 @@
           {
             "quantity": "[A]",
             "n_points": 10,
-            "band_fold": 27.602442680015667,
+            "band_fold": 29.488898331913038,
             "coverage": 1.0
           }
         ],
@@ -180,8 +176,8 @@
             "name": "within_2fold",
             "limit": ">= 70",
             "estimate": 0.25,
-            "low": 0.019219422321674395,
-            "high": 0.7454853143208591,
+            "low": 0.015410003347948509,
+            "high": 0.5850324681542767,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -194,22 +190,16 @@
             "kind": "quantity",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.6734566099745474
+            "index": 0.6804531996541855
           },
           {
             "target": "within_2fold",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.5892857142857143
+            "index": 0.45639534883720934
           }
         ]
-      },
-      "inputs": {
-        "n_mappings": 2,
-        "n_checked": 0,
-        "inputs": [],
-        "differs": []
       },
       "variability": {
         "subjects": 8,
@@ -229,8 +219,8 @@
         "n_points": 10,
         "n_groups": 10,
         "coverage": 1.0,
-        "low": 0.7224672001371107,
-        "high": 0.9999999999999999,
+        "low": 0.7224672001371109,
+        "high": 1.0,
         "level": 0.95,
         "agreement": "consistent",
         "quantities": [
@@ -241,6 +231,16 @@
           }
         ],
         "failed": 0
+      },
+      "extensions": {
+        "inputs": {
+          "inputs": {
+            "n_mappings": 2,
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
+          }
+        }
       }
     },
     {
@@ -272,7 +272,7 @@
         },
         {
           "name": "GMFE",
-          "value": 1.002235893718994,
+          "value": 1.0022358054052323,
           "limit": "<= 1.5",
           "met": true
         }
@@ -283,14 +283,14 @@
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "platform",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
           "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare).",
           "step": null
         },
         {
@@ -325,7 +325,7 @@
           "id": "model_inputs",
           "name": "Model inputs",
           "status": "assessed",
-          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of the Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 27.6 over the quantities and hold 100 % of the 10 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.67). The acceptance with probability at least 0.9: within_2fold >= 80: P = 0.25, rejected, GMFE <= 1.5: P = 0.25, rejected.",
+          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of their posterior or Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 29.5 over the quantities and hold 100 % of the 10 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.68). The acceptance with probability at least 0.9: within_2fold >= 80: P = 0.25, rejected, GMFE <= 1.5: P = 0.25, rejected.",
           "step": null
         },
         {
@@ -360,7 +360,7 @@
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
           "status": "not_assessed",
-          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the pairs of its arms; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
           "step": 3
         },
         {
@@ -375,31 +375,6 @@
       "n_evaluable": 10,
       "minimum_points": 10,
       "verification": [],
-      "ratios": [],
-      "ratio_acceptance": null,
-      "temporal": {
-        "studies": [],
-        "n_points": 0,
-        "n_evaluable": 0,
-        "acceptance": [
-          {
-            "name": "within_2fold",
-            "value": null,
-            "limit": ">= 80",
-            "met": null
-          },
-          {
-            "name": "GMFE",
-            "value": null,
-            "limit": "<= 1.5",
-            "met": null
-          }
-        ],
-        "n_known": 0,
-        "undated": [
-          "CredA"
-        ]
-      },
       "uncertainty": {
         "n_draws": 8,
         "seed": 1234,
@@ -412,10 +387,10 @@
         "fits": [
           {
             "fit": "DECAY",
-            "fit_id": "DECAY_20261107_050828__39f89",
+            "fit_id": "DECAY_20261201_182730__d1ec5",
             "n_parameters": 1,
             "correlated": false,
-            "note": "independent draws, the fit has no Fisher information",
+            "note": "nothing to correlate",
             "n_failed": 0
           }
         ],
@@ -425,7 +400,7 @@
           {
             "quantity": "[A]",
             "n_points": 10,
-            "band_fold": 27.602442680015667,
+            "band_fold": 29.488898331913038,
             "coverage": 1.0
           }
         ],
@@ -434,8 +409,8 @@
             "name": "within_2fold",
             "limit": ">= 80",
             "estimate": 0.25,
-            "low": 0.01343118334576432,
-            "high": 0.7762933337870428,
+            "low": 0.010769168541931995,
+            "high": 0.6387497814021033,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -445,8 +420,8 @@
             "name": "GMFE",
             "limit": "<= 1.5",
             "estimate": 0.25,
-            "low": 0.01343118334576432,
-            "high": 0.7762933337870428,
+            "low": 0.010769168541931995,
+            "high": 0.6387497814021033,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -459,29 +434,23 @@
             "kind": "quantity",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.6734566099745474
+            "index": 0.6804531996541855
           },
           {
             "target": "within_2fold",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.5892857142857143
+            "index": 0.45639534883720934
           },
           {
             "target": "GMFE",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.390528865696966
+            "index": 0.45866771222856373
           }
         ]
-      },
-      "inputs": {
-        "n_mappings": 2,
-        "n_checked": 0,
-        "inputs": [],
-        "differs": []
       },
       "variability": {
         "subjects": 8,
@@ -501,8 +470,8 @@
         "n_points": 10,
         "n_groups": 10,
         "coverage": 1.0,
-        "low": 0.7224672001371107,
-        "high": 0.9999999999999999,
+        "low": 0.7224672001371109,
+        "high": 1.0,
         "level": 0.95,
         "agreement": "consistent",
         "quantities": [
@@ -513,6 +482,41 @@
           }
         ],
         "failed": 0
+      },
+      "extensions": {
+        "temporal": {
+          "temporal": {
+            "studies": [],
+            "n_points": 0,
+            "n_evaluable": 0,
+            "acceptance": [
+              {
+                "name": "within_2fold",
+                "value": null,
+                "limit": ">= 80",
+                "met": null
+              },
+              {
+                "name": "GMFE",
+                "value": null,
+                "limit": "<= 1.5",
+                "met": null
+              }
+            ],
+            "n_known": 0,
+            "undated": [
+              "CredA"
+            ]
+          }
+        },
+        "inputs": {
+          "inputs": {
+            "n_mappings": 2,
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
+          }
+        }
       }
     },
     {
@@ -557,7 +561,7 @@
         },
         {
           "name": "GMFE",
-          "value": 1.002235893718994,
+          "value": 1.0022358054052323,
           "limit": "<= 1.3",
           "met": true
         }
@@ -568,14 +572,14 @@
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "platform",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
           "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare).",
           "step": null
         },
         {
@@ -610,7 +614,7 @@
           "id": "model_inputs",
           "name": "Model inputs",
           "status": "assessed",
-          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of the Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 27.6 over the quantities and hold 100 % of the 5 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.67). The acceptance with probability at least 0.9: within_2fold >= 90: P = 0.125, rejected, within_1.5fold >= 70: P = 0.125, rejected, GMFE <= 1.3: P = 0.125, rejected.",
+          "statement": "The parameter uncertainty of 1 adopted fit (0 with the correlation of their posterior or Fisher information) propagated with 8 draws. The 90 % bands of the predictions have a median fold width of up to 29.5 over the quantities and hold 100 % of the 5 evaluable decisive observations. The variance of the quantities is carried most by [A]: DECAY.k (0.68). The acceptance with probability at least 0.9: within_2fold >= 90: P = 0.25, rejected, within_1.5fold >= 70: P = 0.125, rejected, GMFE <= 1.3: P = 0.125, rejected.",
           "step": null
         },
         {
@@ -645,7 +649,7 @@
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
           "status": "not_assessed",
-          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the pairs of its arms; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
           "step": 3
         },
         {
@@ -660,37 +664,6 @@
       "n_evaluable": 5,
       "minimum_points": 20,
       "verification": [],
-      "ratios": [],
-      "ratio_acceptance": null,
-      "temporal": {
-        "studies": [],
-        "n_points": 0,
-        "n_evaluable": 0,
-        "acceptance": [
-          {
-            "name": "within_2fold",
-            "value": null,
-            "limit": ">= 90",
-            "met": null
-          },
-          {
-            "name": "within_1.5fold",
-            "value": null,
-            "limit": ">= 70",
-            "met": null
-          },
-          {
-            "name": "GMFE",
-            "value": null,
-            "limit": "<= 1.3",
-            "met": null
-          }
-        ],
-        "n_known": 0,
-        "undated": [
-          "CredA"
-        ]
-      },
       "uncertainty": {
         "n_draws": 8,
         "seed": 1234,
@@ -703,10 +676,10 @@
         "fits": [
           {
             "fit": "DECAY",
-            "fit_id": "DECAY_20261107_050828__39f89",
+            "fit_id": "DECAY_20261201_182730__d1ec5",
             "n_parameters": 1,
             "correlated": false,
-            "note": "independent draws, the fit has no Fisher information",
+            "note": "nothing to correlate",
             "n_failed": 0
           }
         ],
@@ -716,7 +689,7 @@
           {
             "quantity": "[A]",
             "n_points": 5,
-            "band_fold": 27.602442680015667,
+            "band_fold": 29.488898331913038,
             "coverage": 1.0
           }
         ],
@@ -724,9 +697,9 @@
           {
             "name": "within_2fold",
             "limit": ">= 90",
-            "estimate": 0.125,
-            "low": 0.0020876917903447367,
-            "high": 0.6833325472973173,
+            "estimate": 0.25,
+            "low": 0.008748240737349589,
+            "high": 0.6668883154063756,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -736,8 +709,8 @@
             "name": "within_1.5fold",
             "limit": ">= 70",
             "estimate": 0.125,
-            "low": 0.0020876917903447367,
-            "high": 0.6833325472973173,
+            "low": 0.00026898852462364786,
+            "high": 0.6056697184838991,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -747,8 +720,8 @@
             "name": "GMFE",
             "limit": "<= 1.3",
             "estimate": 0.125,
-            "low": 0.0020876917903447367,
-            "high": 0.6833325472973173,
+            "low": 0.00026898852462364786,
+            "high": 0.6056697184838991,
             "n": 8,
             "n_failed": 0,
             "decision": "rejected",
@@ -761,36 +734,30 @@
             "kind": "quantity",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.6734566099745474
+            "index": 0.6804531996541855
           },
           {
             "target": "within_2fold",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.5892857142857143
+            "index": 0.45639534883720934
           },
           {
             "target": "within_1.5fold",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.5651408450704225
+            "index": 0.2867647058823529
           },
           {
             "target": "GMFE",
             "kind": "rule",
             "fit": "DECAY",
             "parameter": "k",
-            "index": 0.3905288656969659
+            "index": 0.4586677122285642
           }
         ]
-      },
-      "inputs": {
-        "n_mappings": 1,
-        "n_checked": 0,
-        "inputs": [],
-        "differs": []
       },
       "variability": {
         "subjects": 8,
@@ -810,7 +777,7 @@
         "n_points": 5,
         "n_groups": 5,
         "coverage": 1.0,
-        "low": 0.5655175352168251,
+        "low": 0.5655175352168254,
         "high": 1.0,
         "level": 0.95,
         "agreement": "consistent",
@@ -822,6 +789,47 @@
           }
         ],
         "failed": 0
+      },
+      "extensions": {
+        "temporal": {
+          "temporal": {
+            "studies": [],
+            "n_points": 0,
+            "n_evaluable": 0,
+            "acceptance": [
+              {
+                "name": "within_2fold",
+                "value": null,
+                "limit": ">= 90",
+                "met": null
+              },
+              {
+                "name": "within_1.5fold",
+                "value": null,
+                "limit": ">= 70",
+                "met": null
+              },
+              {
+                "name": "GMFE",
+                "value": null,
+                "limit": "<= 1.3",
+                "met": null
+              }
+            ],
+            "n_known": 0,
+            "undated": [
+              "CredA"
+            ]
+          }
+        },
+        "inputs": {
+          "inputs": {
+            "n_mappings": 1,
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
+          }
+        }
       }
     }
   ],
@@ -838,8 +846,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -859,8 +867,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -880,8 +888,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 5,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -901,8 +909,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -958,8 +966,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 2.997456535098109,
-        "AFE": 0.33361618034847307,
+        "GMFE": 2.99745603816811,
+        "AFE": 0.3336162356566698,
         "within_1.25fold": 0.0,
         "within_1.5fold": 0.0,
         "within_2fold": 0.0,
@@ -979,47 +987,6 @@
   "notes": "",
   "verification": null,
   "cross_validations": [],
-  "studies": [
-    {
-      "study": "CredA",
-      "folder": null,
-      "fits": [
-        "DECAY"
-      ],
-      "n_points": 30,
-      "recorded": false,
-      "collected": null,
-      "dating": null,
-      "updated": null,
-      "released": null,
-      "pkdb_id": null,
-      "source_digest": null,
-      "pkdb_data_commit": null,
-      "pkdb_data_dirty": null,
-      "n_tables": 0,
-      "changed": null
-    },
-    {
-      "study": "CredB",
-      "folder": null,
-      "fits": [
-        "DECAY"
-      ],
-      "n_points": 10,
-      "recorded": false,
-      "collected": null,
-      "dating": null,
-      "updated": null,
-      "released": null,
-      "pkdb_id": null,
-      "source_digest": null,
-      "pkdb_data_commit": null,
-      "pkdb_data_dirty": null,
-      "n_tables": 0,
-      "changed": null
-    }
-  ],
-  "inputs": [],
   "vpc": [
     {
       "fit": "DECAY",
@@ -1043,10 +1010,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.12879026041235064,
-      "median": 0.3978600569790738,
-      "high": 0.8761755511268127,
+      "PRED": 0.18376319793998344,
+      "low": 0.13827455608001857,
+      "median": 0.3723105065236537,
+      "high": 0.9604911504844005,
       "inside": true
     },
     {
@@ -1057,10 +1024,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.018993336481827317,
-      "median": 0.1602674350741888,
-      "high": 0.7679260273281845,
+      "PRED": 0.033769647527859686,
+      "low": 0.02126961365528201,
+      "median": 0.14071964231077638,
+      "high": 0.9225423587220255,
       "inside": true
     },
     {
@@ -1071,10 +1038,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0030973429822308976,
-      "median": 0.06563429670123697,
-      "high": 0.6732617623495404,
+      "PRED": 0.006205754751846578,
+      "low": 0.0034169286312821035,
+      "median": 0.053979830645373136,
+      "high": 0.8861375779961624,
       "inside": true
     },
     {
@@ -1085,10 +1052,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005058836083376786,
-      "median": 0.027439980904250802,
-      "high": 0.5907320213939624,
+      "PRED": 0.001140414024598329,
+      "low": 0.0005870468969484149,
+      "median": 0.021099118637217543,
+      "high": 0.8512255812936542,
       "inside": true
     },
     {
@@ -1113,10 +1080,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.1309437850011145,
-      "median": 0.3978600569790738,
-      "high": 0.8769058496984073,
+      "PRED": 0.18376319793998344,
+      "low": 0.14060311855361612,
+      "median": 0.3745734414364809,
+      "high": 0.9607687061127612,
       "inside": true
     },
     {
@@ -1127,10 +1094,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.020053603805841213,
-      "median": 0.1602606614541875,
-      "high": 0.7691675257834628,
+      "PRED": 0.033769647527859686,
+      "low": 0.02188484146226293,
+      "median": 0.14086070351957342,
+      "high": 0.9230930000752808,
       "inside": true
     },
     {
@@ -1141,10 +1108,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0033802203135649593,
-      "median": 0.06478052559031157,
-      "high": 0.674655934879117,
+      "PRED": 0.006205754751846578,
+      "low": 0.003547172446956161,
+      "median": 0.05419866935159286,
+      "high": 0.8869013800090354,
       "inside": true
     },
     {
@@ -1155,10 +1122,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.000571510850879297,
-      "median": 0.026725811760341726,
-      "high": 0.5918012480349808,
+      "PRED": 0.001140414024598329,
+      "low": 0.0006156582438852987,
+      "median": 0.0212807707749605,
+      "high": 0.8521446046093611,
       "inside": true
     },
     {
@@ -1183,10 +1150,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.12957133403654172,
-      "median": 0.3936005265824754,
-      "high": 0.8770862850458837,
+      "PRED": 0.18376319793998344,
+      "low": 0.1417210855301985,
+      "median": 0.3675757337447843,
+      "high": 0.9607687061127612,
       "inside": true
     },
     {
@@ -1197,10 +1164,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.01966518470633607,
-      "median": 0.1573746562245676,
-      "high": 0.7699568838768508,
+      "PRED": 0.033769647527859686,
+      "low": 0.02197588100407557,
+      "median": 0.13759370323853093,
+      "high": 0.9230892665460246,
       "inside": true
     },
     {
@@ -1211,10 +1178,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0032669006540953795,
-      "median": 0.0640410429484485,
-      "high": 0.6759614227732518,
+      "PRED": 0.006205754751846578,
+      "low": 0.0036474643046429155,
+      "median": 0.05269568820506686,
+      "high": 0.8868871655131646,
       "inside": true
     },
     {
@@ -1225,10 +1192,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005589130907884904,
-      "median": 0.026723967028488373,
-      "high": 0.5932598961758982,
+      "PRED": 0.001140414024598329,
+      "low": 0.0006172105298808156,
+      "median": 0.020276089510338997,
+      "high": 0.8521049921393135,
       "inside": true
     },
     {
@@ -1253,10 +1220,10 @@
       "DV": 2.0100000000000002,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.1298332439593115,
-      "median": 0.3934788872653976,
-      "high": 0.8770179327112553,
+      "PRED": 0.18376319793998344,
+      "low": 0.13941443779859738,
+      "median": 0.37096596865552994,
+      "high": 0.960599072632836,
       "inside": false
     },
     {
@@ -1267,10 +1234,10 @@
       "DV": 1.35,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.019107878137170596,
-      "median": 0.15806741688705545,
-      "high": 0.7693380081356083,
+      "PRED": 0.033769647527859686,
+      "low": 0.021569439061891963,
+      "median": 0.14035009298295467,
+      "high": 0.9227764587881934,
       "inside": false
     },
     {
@@ -1281,10 +1248,10 @@
       "DV": 0.8999999999999999,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0032119279330539547,
-      "median": 0.06436383444557076,
-      "high": 0.6750279349346198,
+      "PRED": 0.006205754751846578,
+      "low": 0.003502365739033479,
+      "median": 0.05317692145828155,
+      "high": 0.8864612642273225,
       "inside": false
     },
     {
@@ -1295,11 +1262,11 @@
       "DV": 0.6000000000000001,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005391400575331132,
-      "median": 0.026732101206596814,
-      "high": 0.5924026183659048,
-      "inside": false
+      "PRED": 0.001140414024598329,
+      "low": 0.0006065283192212671,
+      "median": 0.020631791964476006,
+      "high": 0.8515865586728074,
+      "inside": true
     },
     {
       "fit": "DECAY",
@@ -1323,10 +1290,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.13056774434987373,
-      "median": 0.39473286932498075,
-      "high": 0.8765530190154718,
+      "PRED": 0.18376319793998344,
+      "low": 0.14060311855361612,
+      "median": 0.3745734414364809,
+      "high": 0.9607687061127612,
       "inside": true
     },
     {
@@ -1337,10 +1304,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.01976290882371911,
-      "median": 0.1581431657215296,
-      "high": 0.7686121987763698,
+      "PRED": 0.033769647527859686,
+      "low": 0.021762303114829008,
+      "median": 0.1418291825558488,
+      "high": 0.9230931454956731,
       "inside": true
     },
     {
@@ -1351,10 +1318,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0032535404273988104,
-      "median": 0.06475586294825032,
-      "high": 0.673988918047015,
+      "PRED": 0.006205754751846578,
+      "low": 0.003547172446956161,
+      "median": 0.05477204797474859,
+      "high": 0.8869013800090354,
       "inside": true
     },
     {
@@ -1365,10 +1332,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.000541938327859446,
-      "median": 0.027090872676169876,
-      "high": 0.591480908025487,
+      "PRED": 0.001140414024598329,
+      "low": 0.0006145300352634324,
+      "median": 0.0212807707749605,
+      "high": 0.8521446046093611,
       "inside": true
     },
     {
@@ -1393,10 +1360,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.12879026041235064,
-      "median": 0.39796782893371196,
-      "high": 0.8770379941084088,
+      "PRED": 0.18376319793998344,
+      "low": 0.14060311855361612,
+      "median": 0.37011483528940703,
+      "high": 0.9607698426267598,
       "inside": true
     },
     {
@@ -1407,10 +1374,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.019042476319479605,
-      "median": 0.1593651934974979,
-      "high": 0.7696357110952096,
+      "PRED": 0.033769647527859686,
+      "low": 0.022297693724002685,
+      "median": 0.1400412018152673,
+      "high": 0.9231086773820598,
       "inside": true
     },
     {
@@ -1421,10 +1388,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0031120741781355374,
-      "median": 0.06475586294825032,
-      "high": 0.6752527962567462,
+      "PRED": 0.006205754751846578,
+      "low": 0.0036474643046429155,
+      "median": 0.053550603911594774,
+      "high": 0.8869440502322964,
       "inside": true
     },
     {
@@ -1435,10 +1402,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005265894899973748,
-      "median": 0.027090872676169872,
-      "high": 0.5927823972787726,
+      "PRED": 0.001140414024598329,
+      "low": 0.0006254634534480736,
+      "median": 0.020793660870649506,
+      "high": 0.8522146797758904,
       "inside": true
     },
     {
@@ -1463,10 +1430,10 @@
       "DV": 0.67,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.13008781543684383,
-      "median": 0.39367735310349566,
-      "high": 0.876703979265321,
+      "PRED": 0.18376319793998344,
+      "low": 0.13835564604052245,
+      "median": 0.3709659686555299,
+      "high": 0.9604911504844005,
       "inside": true
     },
     {
@@ -1477,10 +1444,10 @@
       "DV": 0.45,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.019812048661371394,
-      "median": 0.1579916680525813,
-      "high": 0.7687799877341939,
+      "PRED": 0.033769647527859686,
+      "low": 0.021437030395151612,
+      "median": 0.14062370308399336,
+      "high": 0.922560799016259,
       "inside": true
     },
     {
@@ -1491,10 +1458,10 @@
       "DV": 0.3,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.0032121604261998262,
-      "median": 0.06355691390495177,
-      "high": 0.6743284171741599,
+      "PRED": 0.006205754751846578,
+      "low": 0.0035023657390334784,
+      "median": 0.05336958008332135,
+      "high": 0.8861484904039361,
       "inside": true
     },
     {
@@ -1505,10 +1472,10 @@
       "DV": 0.2,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005354139298830836,
-      "median": 0.026378027574607332,
-      "high": 0.5917829392363569,
+      "PRED": 0.001140414024598329,
+      "low": 0.0005956624309883536,
+      "median": 0.020513504498858116,
+      "high": 0.8511932751147173,
       "inside": true
     },
     {
@@ -1533,10 +1500,10 @@
       "DV": 0.0,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.13705887290427876,
-      "low": 0.13037224167879552,
-      "median": 0.39666797459972153,
-      "high": 0.8769872354906869,
+      "PRED": 0.18376319793998344,
+      "low": 0.13941443779859738,
+      "median": 0.37011483528940703,
+      "high": 0.9607687061127612,
       "inside": false
     },
     {
@@ -1547,10 +1514,10 @@
       "DV": 0.0,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.018785546983006808,
-      "low": 0.01981204866137139,
-      "median": 0.16016526364322536,
-      "high": 0.7692390171752522,
+      "PRED": 0.033769647527859686,
+      "low": 0.0216181511699968,
+      "median": 0.1400412018152673,
+      "high": 0.9231086773820598,
       "inside": false
     },
     {
@@ -1561,10 +1528,10 @@
       "DV": 0.0,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0025747823680408975,
-      "low": 0.003207510563282403,
-      "median": 0.06563429670123695,
-      "high": 0.67501575941504,
+      "PRED": 0.006205754751846578,
+      "low": 0.003502365739033479,
+      "median": 0.053731627739868185,
+      "high": 0.8869440502322964,
       "inside": false
     },
     {
@@ -1575,11 +1542,58 @@
       "DV": 0.0,
       "N": 4,
       "statistic": "mean",
-      "PRED": 0.0003529045990170874,
-      "low": 0.0005391400575331132,
-      "median": 0.02717456470091455,
-      "high": 0.5923953829975818,
+      "PRED": 0.001140414024598329,
+      "low": 0.0006049171103203769,
+      "median": 0.020781262811036136,
+      "high": 0.8522146797758904,
       "inside": false
     }
-  ]
+  ],
+  "extensions": {
+    "inputs": {
+      "inputs": []
+    },
+    "studies": {
+      "studies": [
+        {
+          "study": "CredA",
+          "folder": null,
+          "fits": [
+            "DECAY"
+          ],
+          "n_points": 30,
+          "recorded": false,
+          "collected": null,
+          "dating": null,
+          "updated": null,
+          "released": null,
+          "pkdb_id": null,
+          "source_digest": null,
+          "pkdb_data_commit": null,
+          "pkdb_data_dirty": null,
+          "n_tables": 0,
+          "changed": null
+        },
+        {
+          "study": "CredB",
+          "folder": null,
+          "fits": [
+            "DECAY"
+          ],
+          "n_points": 10,
+          "recorded": false,
+          "collected": null,
+          "dating": null,
+          "updated": null,
+          "released": null,
+          "pkdb_id": null,
+          "source_digest": null,
+          "pkdb_data_commit": null,
+          "pkdb_data_dirty": null,
+          "n_tables": 0,
+          "changed": null
+        }
+      ]
+    }
+  }
 }

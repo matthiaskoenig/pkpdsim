@@ -57,7 +57,7 @@ from sbmlutils.factory.units import Units, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
-from pkpdsim.pbpk.annotation import annotate, initial_assignment
+from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.chemistry import CustomReaction, Saturable
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.impairment import organ_activity
@@ -65,9 +65,7 @@ from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.placement import (
     ONE,
-    FormulaParameter,
     OrganFormulaParameter,
-    formula_assignment,
     formula_ids,
     formula_problems,
     has_turnover,
@@ -78,12 +76,17 @@ from pkpdsim.pbpk.placement import (
     species_compartment,
     species_start,
     start_formula,
-    value_parameter,
 )
 from pkpdsim.pbpk.proteins import turnover
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import MODEL_UNITS, U
-from pkpdsim.pbpk.values import Q
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.parameters import (
+    FormulaParameter,
+    formula_assignment,
+    value_parameter,
+)
+from pkpdsim.sbml.units import MODEL_UNITS, U
+from pkpdsim.sbml.values import Q
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.organ import OrganContext

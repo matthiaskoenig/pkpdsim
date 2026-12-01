@@ -13,8 +13,8 @@ The engine is one class: `ZonationBuilder(settings, substances, cell_model)` and
 ```python
 from pkpdsim.pbpk.physiology import reference_flow
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 from pkpdsim.zonation.builder import ZonationBuilder
 from pkpdsim.zonation.flow import ImposedFlow

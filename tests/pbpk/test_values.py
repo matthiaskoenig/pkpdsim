@@ -4,8 +4,8 @@ import libsbml
 from sbmlutils.factory import Uncertainty, UncertParameter
 
 from pkpdsim.pbpk import MODEL_UNITS, Formula, U, Value, as_value, fitted
-from pkpdsim.pbpk.values import check_domain, equal_by_value
 from pkpdsim.sbml.domains import BOOLEAN, FRACTION
+from pkpdsim.sbml.values import check_domain, equal_by_value
 
 
 def test_fitted_takes_fit_record_kwargs() -> None:

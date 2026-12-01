@@ -19,10 +19,10 @@ from sbmlutils.metadata import SBO
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.placement import value_parameter
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import FrozenMap, Q, check_unit, number
 from pkpdsim.pbpk.variants.segments import SEGMENTS, SMALL
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import FrozenMap, Q, check_unit, number
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.definition import PBPKDefinition

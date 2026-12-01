@@ -58,8 +58,8 @@ from pkpdsim.pbpk.physiology import (
     reference_fractions,
     reference_liver_flow,
 )
-from pkpdsim.pbpk.units import U
 from pkpdsim.sbml.domains import NONNEGATIVE
+from pkpdsim.sbml.units import U
 from pkpdsim.sex import Sex
 from pkpdsim.zonation import ids as zids
 from pkpdsim.zonation.geometry import geometry, porosities, reference_liver_mass

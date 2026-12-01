@@ -9,8 +9,6 @@ from pbpk.conftest import compiled
 from sbmlutils.factory import Compartment, FactoryResult, Model, Parameter, create_model
 from sbmlutils.metadata import SBO
 
-from pkpdsim.pbpk.units import MODEL_UNITS, U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.perfusion import core, ids
 from pkpdsim.perfusion.definition import (
     Circuit,
@@ -21,7 +19,9 @@ from pkpdsim.perfusion.definition import (
     Perfusate,
     PerfusionDefinition,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.objects import SbmlObjects
+from pkpdsim.sbml.units import MODEL_UNITS, OrganUnits, U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species as BuildSpecies
 
 if TYPE_CHECKING:
@@ -59,7 +59,7 @@ def zone_objects(
     composition: core.Composition | None = None,
     bile: bool = True,
     released: tuple[str, ...] = ids.RELEASABLE,
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the cellular core of a zone and its vascular space (the objects of a kidney zone)."""
     return core.core_objects(
         core.CoreNames(zone),
@@ -87,7 +87,7 @@ def zone_model(
     and of the buffer are defined once; nothing flows in or out.
     """
     params = params or core.CoreParameters.default()
-    objects = core.CoreObjects()
+    objects = SbmlObjects()
     compartments = []
     for zone in zones:
         cells, vascular = ids.cells(zone), ids.vascular(zone)
@@ -172,7 +172,7 @@ def liver_definition(
         circuit=Circuit.default(),
         perfusate=perfusate,
         temperature=Value(
-            temperature, PU.delta_degC, "ModelChoice", "the test temperature"
+            temperature, OrganUnits.delta_degC, "ModelChoice", "the test temperature"
         ),
         core=core.CoreParameters.default(),
     )
@@ -197,7 +197,9 @@ def _definition(
         organ=organ,
         circuit=Circuit.default(),
         perfusate=perfusate,
-        temperature=Value(37.0, PU.delta_degC, "ModelChoice", "the test temperature"),
+        temperature=Value(
+            37.0, OrganUnits.delta_degC, "ModelChoice", "the test temperature"
+        ),
         core=core.CoreParameters.default(core_section),
     )
 
@@ -223,7 +225,7 @@ def generic_definition(
     sid: str = "perfusion_muscle",
 ) -> PerfusionDefinition:
     """Get a generic organ (the muscle by default) of `mass` g in the circuit."""
-    organ = GenericOrgan(key, Value(mass, PU.g, "ModelChoice", "the test mass"))
+    organ = GenericOrgan(key, Value(mass, OrganUnits.g, "ModelChoice", "the test mass"))
     return _definition(
         organ, "generic", tracers=tracers, sid=sid, name=f"perfused rat {key}"
     )

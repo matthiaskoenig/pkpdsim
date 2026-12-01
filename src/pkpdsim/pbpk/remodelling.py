@@ -50,8 +50,8 @@ from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.lobes import Lobe
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.units import U
 from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import Formula, Value
 
 if TYPE_CHECKING:

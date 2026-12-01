@@ -27,8 +27,9 @@ from sbmlsim import distrib
 from sbmlutils.factory import Parameter, Species
 
 from pkpdsim.pbpk.organs import Organ, Part, as_member
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import (
+from pkpdsim.sbml.domains import FRACTION
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import (
     SID,
     Formula,
     ModelParameter,
@@ -39,7 +40,6 @@ from pkpdsim.pbpk.values import (
     check_unit,
     number,
 )
-from pkpdsim.sbml.domains import FRACTION
 
 __all__ = [
     "LINEAR",

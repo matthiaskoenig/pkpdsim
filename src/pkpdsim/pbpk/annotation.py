@@ -30,8 +30,7 @@ inhibition constant) is `BQB.IS_PROPERTY_OF` the protein.
 
 The annotations which every library of pkpdsim writes, the initial assignment
 of a constant (`initial_assignment`) and the taxon of a build (`TAXA`), are
-the SBML writing kit's (`pkpdsim.sbml.annotation`); this module is the import
-path of the library and re-exports them unchanged.
+the SBML writing kit's (`pkpdsim.sbml.annotation`).
 
 `annotate`, `KINDS` and the places (`ORGANS`, `POOLS`, `SEGMENTS`, `SITES`)
 stay here, and on purpose. `annotate` is called by this library only: the
@@ -67,7 +66,7 @@ from pkpdsim.annotations import compartments as _compartments
 from pkpdsim.pbpk.organs import Organ, Pool
 from pkpdsim.pbpk.proteins import PROTEINS
 from pkpdsim.pbpk.substance import Mode, Substance
-from pkpdsim.sbml.annotation import TAXA, initial_assignment
+from pkpdsim.sbml.annotation import TAXA
 from pkpdsim.sbml.domains import (
     BOOLEAN,
     DOMAIN,
@@ -81,11 +80,9 @@ from pkpdsim.species import Species as BuildSpecies
 
 __all__ = [
     "KINDS",
-    "TAXA",
     "Kind",
     "Term",
     "annotate",
-    "initial_assignment",
     "model_annotations",
     "pbpko",
     "requested_terms",

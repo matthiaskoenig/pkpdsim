@@ -15,9 +15,8 @@ import pytest
 from core_runner import CoreRunner
 from sbmlutils.factory import PORT_SUFFIX, Model, Parameter, create_model
 
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
 from pkpdsim.zonation import ZonationBuilder, ids
 from pkpdsim.zonation.composition import CellPorts, compose, write
 from pkpdsim.zonation.flow import ImposedFlow
@@ -223,7 +222,7 @@ def test_a_given_temperature_parameter_replaces_the_default() -> None:
     mine = Parameter(
         "T",
         25.0,
-        unit=PU.delta_degC,
+        unit=OrganUnits.delta_degC,
         name="temperature of the circuit",
         constant=False,
     )

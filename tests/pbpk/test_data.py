@@ -8,7 +8,7 @@ import pytest
 
 from pkpdsim.pbpk import cite, sources
 from pkpdsim.pbpk.data import load, value
-from pkpdsim.pbpk.units import U
+from pkpdsim.sbml.units import U
 
 
 def _tables(node: object) -> list[dict[str, Any]]:

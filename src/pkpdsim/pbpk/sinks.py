@@ -20,10 +20,10 @@ from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import cite, value
 from pkpdsim.pbpk.definition import PBPKDefinition
-from pkpdsim.pbpk.placement import value_parameter
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.pbpk.variants.segments import intestine_table
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 
 __all__ = ["sink_objects"]
 

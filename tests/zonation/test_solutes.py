@@ -11,8 +11,8 @@ from dataclasses import dataclass
 import pytest
 
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Q, Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Q, Value
 from pkpdsim.zonation import ZonationBuilder, ids
 from pkpdsim.zonation.flow import ImposedFlow
 from pkpdsim.zonation.geometry import Layer

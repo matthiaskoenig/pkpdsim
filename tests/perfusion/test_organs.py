@@ -11,7 +11,6 @@ import pytest
 from sbmlutils.validation import ValidationOptions, validate_doc
 
 from pkpdsim.database import tables
-from pkpdsim.pbpk.values import FrozenMap, Value
 from pkpdsim.perfusion import core, ids
 from pkpdsim.perfusion.builder import build, zone_factors
 from pkpdsim.perfusion.definition import (
@@ -20,7 +19,8 @@ from pkpdsim.perfusion.definition import (
     LiverOrgan,
     PerfusionDefinition,
 )
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits
+from pkpdsim.sbml.values import FrozenMap, Value
 from pkpdsim.species import Species
 from pkpdsim.zonation.profiles import Sigmoid
 
@@ -288,8 +288,8 @@ def test_validate_refuses_core_units_and_starts() -> None:
     assert d.validate() == []
     wrong = dataclasses.replace(
         d.core,
-        GLCIM_Vmax=dataclasses.replace(d.core.GLCIM_Vmax, unit=PU.per_min),
-        NEC_k=dataclasses.replace(d.core.NEC_k, unit=PU.mM),
+        GLCIM_Vmax=dataclasses.replace(d.core.GLCIM_Vmax, unit=OrganUnits.per_min),
+        NEC_k=dataclasses.replace(d.core.NEC_k, unit=OrganUnits.mM),
     )
     problems = "\n".join(dataclasses.replace(d, core=wrong).validate())
     assert "GLCIM_Vmax must be in" in problems
@@ -297,7 +297,7 @@ def test_validate_refuses_core_units_and_starts() -> None:
     starts = dict(d.core.starts)
     del starts["atp"]
     starts["unknown"] = starts["glc"]
-    starts["glc"] = dataclasses.replace(starts["glc"], unit=PU.ml)
+    starts["glc"] = dataclasses.replace(starts["glc"], unit=OrganUnits.ml)
     core_ = dataclasses.replace(d.core, starts=FrozenMap(starts))
     problems = "\n".join(dataclasses.replace(d, core=core_).validate())
     assert "lack ['atp']" in problems
@@ -331,42 +331,42 @@ def test_the_validation_of_the_organs() -> None:
     assert isinstance(kidney, KidneyOrgan)
     bad = dataclasses.replace(
         kidney,
-        gfr=Value(1.0, PU.ml_per_min, "ModelChoice", "wrong unit"),
-        reabsorption=Value(1.0, PU.dimensionless, "ModelChoice", "all"),
+        gfr=Value(1.0, OrganUnits.ml_per_min, "ModelChoice", "wrong unit"),
+        reabsorption=Value(1.0, OrganUnits.dimensionless, "ModelChoice", "all"),
     )
     problems = "\n".join(dataclasses.replace(d, organ=bad).validate())
     assert "ml_per_min_g" in problems
     assert "reabsorption" in problems
     # a slow pump flow is no problem: the filtration follows it
     slow = dataclasses.replace(
-        d.circuit, flow=Value(0.1, PU.ml_per_min, "ModelChoice", "slow")
+        d.circuit, flow=Value(0.1, OrganUnits.ml_per_min, "ModelChoice", "slow")
     )
     assert dataclasses.replace(d, circuit=slow).validate() == []
     for ff in (0.0, 1.5):
         bad = dataclasses.replace(
-            kidney, ff_max=Value(ff, PU.dimensionless, "ModelChoice", "test")
+            kidney, ff_max=Value(ff, OrganUnits.dimensionless, "ModelChoice", "test")
         )
         problems = "\n".join(dataclasses.replace(d, organ=bad).validate())
         assert "ff_max" in problems, ff
     # a generic organ: a token of the ids, the fractions of an organ of the
     # physiology table or given
     for key in ("res", "z1", "Mu", "1a"):
-        organ = GenericOrgan(key, Value(1.0, PU.g, "ModelChoice", "test"))
+        organ = GenericOrgan(key, Value(1.0, OrganUnits.g, "ModelChoice", "test"))
         problems = "\n".join(
             dataclasses.replace(generic_definition(), organ=organ).validate()
         )
         assert f"'{key}'" in problems, key
-    unknown = GenericOrgan("xx", Value(1.0, PU.g, "ModelChoice", "test"))
+    unknown = GenericOrgan("xx", Value(1.0, OrganUnits.g, "ModelChoice", "test"))
     problems = "\n".join(
         dataclasses.replace(generic_definition(), organ=unknown).validate()
     )
     assert "vascular_fraction" in problems
     given = GenericOrgan(
         "xx",
-        Value(1.0, PU.g, "ModelChoice", "test"),
-        vascular_fraction=Value(0.1, PU.dimensionless, "ModelChoice", "test"),
-        cell_fraction=Value(0.7, PU.dimensionless, "ModelChoice", "test"),
-        density=Value(1.0, PU.kg_per_l, "ModelChoice", "test"),
+        Value(1.0, OrganUnits.g, "ModelChoice", "test"),
+        vascular_fraction=Value(0.1, OrganUnits.dimensionless, "ModelChoice", "test"),
+        cell_fraction=Value(0.7, OrganUnits.dimensionless, "ModelChoice", "test"),
+        density=Value(1.0, OrganUnits.kg_per_l, "ModelChoice", "test"),
     )
     assert dataclasses.replace(generic_definition(), organ=given).validate() == []
     assert isinstance(liver_definition().organ, LiverOrgan)
@@ -375,7 +375,7 @@ def test_the_validation_of_the_organs() -> None:
 def test_zones_and_profiles_follow_the_mass() -> None:
     """`zones` is positional after the mass (the token and the mass of a
     generic organ)."""
-    mass = Value(1.0, PU.g, "ModelChoice", "test")
+    mass = Value(1.0, OrganUnits.g, "ModelChoice", "test")
     assert LiverOrgan(mass, 3).zones == 3
     assert KidneyOrgan(mass, 2).zones == 2
     assert GenericOrgan("mu", mass, 4, {"OXPHOS": [1, 1, 1, 2]}).zones == 4

@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from pkpdsim.perfusion import core
+from pkpdsim.sbml.objects import SbmlObjects
 
 GOLDEN = Path(__file__).parent / "data" / "zone_objects.json"
 CELLS = "Vcell_z1"
@@ -78,7 +78,7 @@ def key(obj: object) -> str:
     raise ValueError(f"No id of {obj!r}.")
 
 
-def describe_objects(objects: core.CoreObjects) -> dict[str, dict[str, Any]]:
+def describe_objects(objects: SbmlObjects) -> dict[str, dict[str, Any]]:
     """Describe the objects by kind and id."""
     return {
         kind: {key(o): describe(o) for o in getattr(objects, kind)} for kind in KINDS

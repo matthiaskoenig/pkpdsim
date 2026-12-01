@@ -4,8 +4,7 @@ A generator of a library creates the species, reactions, parameters, rules
 and assignments of one part of a model and hands them over as one object
 (`SbmlObjects`), which adds to the objects of the other parts; the builder
 puts them into the model. The container is the SBML writing kit's, so that
-the generators of the libraries hand over the same object: the machine
-perfusion library knows it as `pkpdsim.perfusion.core.CoreObjects`.
+the generators of the libraries hand over the same object.
 """
 
 import dataclasses

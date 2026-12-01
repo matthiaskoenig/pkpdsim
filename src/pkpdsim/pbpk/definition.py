@@ -34,8 +34,8 @@ from pkpdsim.pbpk.proteins import PROTEINS
 from pkpdsim.pbpk.routes import Route, inhaled_split
 from pkpdsim.pbpk.slow_pool import SlowPool, check_slow_pools
 from pkpdsim.pbpk.substance import Erythrocytes, Kp, KpMethod, Mode, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import (
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import (
     SID,
     Formula,
     FrozenMap,

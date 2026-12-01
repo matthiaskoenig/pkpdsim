@@ -12,7 +12,7 @@ the urine, `GenericOrgan` without excretion; each releases its quantities of
 writes its SBML.
 
 The numbers of a definition are `Value`s in the units an experimenter gives
-them (ml, ml/min, g, kPa, degC, `pkpdsim.perfusion.units.PU`), which the
+them (ml, ml/min, g, kPa, degC, `pkpdsim.sbml.units.OrganUnits`), which the
 build converts into the units of the model; `validate` refuses a value in
 another unit. The defaults (`Circuit.default`, `Perfusate.default`,
 `LiverOrgan.default`, `KidneyOrgan.default`) are the numbers of the
@@ -32,11 +32,10 @@ from sbmlutils.factory import Creator
 from sbmlutils.factory.units import UnitDefinition, UnitType
 
 from pkpdsim.database.tables import entry
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import SID, FrozenMap, Value, check_literals
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.core import PROCESSES, CoreParameters
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import SID, FrozenMap, Value, check_literals
 from pkpdsim.species import Species
 
 __all__ = [
@@ -63,19 +62,19 @@ the constants of the core.
 """
 
 _TABLE_UNITS: dict[str, UnitDefinition] = {
-    "ml": PU.ml,
-    "ml/min": PU.ml_per_min,
-    "ml/min/g": PU.ml_per_min_g,
-    "g": PU.g,
+    "ml": OrganUnits.ml,
+    "ml/min": OrganUnits.ml_per_min,
+    "ml/min/g": OrganUnits.ml_per_min_g,
+    "g": OrganUnits.g,
     "kg/l": U.kg_per_l,
-    "kPa": PU.kPa,
+    "kPa": OrganUnits.kPa,
     "mM": U.mM,
-    "mM/kPa": PU.mM_per_kPa,
+    "mM/kPa": OrganUnits.mM_per_kPa,
     "1/min": U.per_min,
-    "1/K": PU.per_K,
-    "degC": PU.delta_degC,
-    "J/mol/K": PU.J_per_mole_K,
-    "ukat/mmol": PU.ukat_per_mmole,
+    "1/K": OrganUnits.per_K,
+    "degC": OrganUnits.delta_degC,
+    "J/mol/K": OrganUnits.J_per_mole_K,
+    "ukat/mmol": OrganUnits.ukat_per_mmole,
     "dimensionless": U.dimensionless,
 }
 """The unit definitions of the units of the perfusion table."""
@@ -174,7 +173,7 @@ class Perfusate:
         for name in ("glucose", "lactate", "hco3", "k"):
             out += _unit(where, name, getattr(self, name), U.mM)
             out += _at_least(where, name, getattr(self, name), 0.0)
-        out += _unit(where, "o2_target_kpa", self.o2_target_kpa, PU.kPa)
+        out += _unit(where, "o2_target_kpa", self.o2_target_kpa, OrganUnits.kPa)
         out += _at_least(where, "o2_target_kpa", self.o2_target_kpa, 0.0)
         out += _unit(where, "ph", self.ph, U.dimensionless)
         if not PH_RANGE[0] <= self.ph.value <= PH_RANGE[1]:
@@ -249,16 +248,16 @@ class Circuit:
         where = "circuit"
         out: list[str] = []
         for name in ("reservoir", "tubing_in", "tubing_out"):
-            out += _unit(where, name, getattr(self, name), PU.ml)
+            out += _unit(where, name, getattr(self, name), OrganUnits.ml)
             out += _positive(where, name, getattr(self, name))
-        out += _unit(where, "flow", self.flow, PU.ml_per_min)
+        out += _unit(where, "flow", self.flow, OrganUnits.ml_per_min)
         out += _at_least(where, "flow", self.flow, 0.0)
         for name in ("oxygenator_k", "oxygenator_k_co2"):
             value = getattr(self, name)
             out += _unit(where, name, value, U.per_min)
             if value is not None:
                 out += _at_least(where, name, value, 0.0)
-        out += _unit(where, "pco2_gas", self.pco2_gas, PU.kPa)
+        out += _unit(where, "pco2_gas", self.pco2_gas, OrganUnits.kPa)
         if self.pco2_gas is not None:
             out += _at_least(where, "pco2_gas", self.pco2_gas, 0.0)
         for name in ("reservoir", "tubing_in", "tubing_out", "flow"):
@@ -424,7 +423,7 @@ class _Zonated(ABC):
     def problems(self) -> list[str]:
         """Get what is wrong with the organ."""
         where = self.what
-        out = _unit(where, "mass", self.mass, PU.g)
+        out = _unit(where, "mass", self.mass, OrganUnits.g)
         out += _positive(where, "mass", self.mass)
         if self.mass.uncertainties:
             out.append(
@@ -595,7 +594,7 @@ class KidneyOrgan(_Zonated):
         """Get what is wrong with the kidney."""
         where = self.what
         out = super().problems()
-        out += _unit(where, "gfr", self.gfr, PU.ml_per_min_g)
+        out += _unit(where, "gfr", self.gfr, OrganUnits.ml_per_min_g)
         out += _positive(where, "gfr", self.gfr)
         out += _unit(where, "reabsorption", self.reabsorption, U.dimensionless)
         f = self.reabsorption
@@ -670,7 +669,7 @@ class GenericOrgan(_Zonated):
             key,
             Value(
                 mass.value * 1e3,
-                PU.g,
+                OrganUnits.g,
                 mass.source,
                 f"physiology_{species}.toml [male.organs.{key}] mass in g; "
                 f"{mass.notes}",
@@ -789,7 +788,9 @@ class PerfusionDefinition:
             out.append(f"the id '{self.sid}' is no SId")
         out += self.circuit.problems()
         out += self.perfusate.problems()
-        out += _unit("temperature", "temperature", self.temperature, PU.delta_degC)
+        out += _unit(
+            "temperature", "temperature", self.temperature, OrganUnits.delta_degC
+        )
         if not self.temperature.value > -273.15:
             out.append("temperature: below the absolute zero")
         out += self._organ_problems()

@@ -389,7 +389,7 @@ def test_the_healthy_gfr_needs_a_model_object() -> None:
 def test_the_molecular_weights_of_a_definition() -> None:
     """`Mr_<s>` of the substances and of the parameters of the definition."""
     from pkpdsim.pbpk import U, Value, molecular_weights
-    from pkpdsim.pbpk.values import Formula, ModelParameter
+    from pkpdsim.sbml.values import Formula, ModelParameter
 
     renin = ModelParameter(
         "Mr_ren", Value(45057.0, U.g_per_mole), U.g_per_mole, domain=NONNEGATIVE

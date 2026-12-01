@@ -29,7 +29,7 @@ from pkpdsim.pbpk import (
 )
 from pkpdsim.pbpk.organ import Boundary, StandardOrgan
 from pkpdsim.pbpk.placement import place
-from pkpdsim.pbpk.units import MODEL_UNITS, U
+from pkpdsim.sbml.units import MODEL_UNITS, U
 
 from .conftest import simple_drug
 

@@ -3,17 +3,16 @@
     "model": "credibility",
     "title": "Toy model with every kind of evidence",
     "fits": [
-      "DECAY_20261107_055403__e894d"
+      "DECAY_20261201_182730__42a83"
     ],
     "versions": {
-      "pkpdsim": "0.19.0",
-      "sbmlsim": "0.16.0",
-      "sbmlutils": "0.17.2",
-      "libroadrunner": "2.11.0"
+      "sbmlsim": "0.61.0",
+      "sbmlutils": "0.19.1",
+      "sbmlsim-core": "0.55.0"
     },
     "commit": "0123abc",
     "dirty": null,
-    "date": "2026-11-07T05:54:07+01:00",
+    "date": "2026-12-01T18:27:32+01:00",
     "lock": null
   },
   "contexts": [
@@ -51,14 +50,14 @@
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "assessed",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
-          "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "status": "assessed",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare). Non-negativity of 1 case, largest deviation 5.8e-17 at male without a change: A: passed.",
           "step": null
         },
         {
@@ -72,14 +71,14 @@
           "id": "numerical_solver_error",
           "name": "Numerical solver error",
           "status": "assessed",
-          "statement": "Largest relative difference 2.8e-06 of 10 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_train at 8, acceptance unchanged: passed.",
+          "statement": "Largest relative difference 1.5e-06 of 10 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_train at 8, acceptance unchanged: passed.",
           "step": null
         },
         {
           "id": "use_error",
           "name": "Use error",
           "status": "assessed",
-          "statement": "The builds are valid SBML with consistent units and the 10 decisive predictions are finite: passed. Plausibility of the values of 4 cases: passed.",
+          "statement": "The variants are valid SBML with consistent units and the 10 decisive predictions are finite: passed. Dose states of the model of 1 case: passed. Plausibility of the values of 4 cases: passed.",
           "step": null
         },
         {
@@ -113,9 +112,9 @@
         {
           "id": "equivalency_of_inputs",
           "name": "Equivalency of input parameters",
-          "status": "assessed",
-          "statement": "The simulated inputs of 2 of the 2 decisive mappings against the subjects and the doses their studies report: Vc (1 equivalent, 1 not reported; simulated 1 l).",
-          "step": null
+          "status": "not_assessed",
+          "statement": "Whether the inputs of the simulations of the evidence are the ones of the context of use: the individuals and their variability.",
+          "step": 4
         },
         {
           "id": "output_comparison",
@@ -128,7 +127,7 @@
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
           "status": "not_assessed",
-          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the pairs of its arms; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
           "step": 3
         },
         {
@@ -147,7 +146,7 @@
           "check": "tolerances",
           "factor": "discretization_error",
           "n_points": 10,
-          "max_difference": 2.4564432740018067e-06,
+          "max_difference": 2.4564427911527025e-06,
           "at": "CredA.fm_train at 6",
           "acceptance_changed": false,
           "passed": true,
@@ -157,7 +156,7 @@
           "check": "integrator",
           "factor": "numerical_solver_error",
           "n_points": 10,
-          "max_difference": 2.755331904059288e-06,
+          "max_difference": 1.467655621896344e-06,
           "at": "CredA.fm_train at 8",
           "acceptance_changed": false,
           "passed": true,
@@ -169,6 +168,26 @@
           "n_points": 10,
           "max_difference": null,
           "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "dose_states",
+          "factor": "use_error",
+          "n_points": 1,
+          "max_difference": null,
+          "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "non_negativity",
+          "factor": "numerical_code_verification",
+          "n_points": 1,
+          "max_difference": 5.760159873470622e-17,
+          "at": "male without a change: A",
           "acceptance_changed": null,
           "passed": true,
           "problems": []
@@ -194,30 +213,18 @@
           "problems": []
         }
       ],
-      "ratios": [],
-      "ratio_acceptance": null,
-      "temporal": null,
       "uncertainty": null,
-      "inputs": {
-        "n_mappings": 2,
-        "n_checked": 2,
-        "inputs": [
-          {
-            "target": "Vc",
-            "kind": "covariate",
-            "unit": "l",
+      "variability": null,
+      "extensions": {
+        "inputs": {
+          "inputs": {
             "n_mappings": 2,
-            "low": 1.0,
-            "high": 1.0,
-            "n_equivalent": 1,
-            "n_in_range": 0,
-            "n_differs": 0,
-            "n_not_reported": 1
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
           }
-        ],
-        "differs": []
-      },
-      "variability": null
+        }
+      }
     },
     {
       "id": "dose",
@@ -248,7 +255,7 @@
         },
         {
           "name": "GMFE",
-          "value": 1.002235893718994,
+          "value": 1.0022358054052323,
           "limit": "<= 1.5",
           "met": true
         }
@@ -259,14 +266,14 @@
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "assessed",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
-          "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "status": "assessed",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare). Non-negativity of 1 case, largest deviation 5.8e-17 at male without a change: A: passed.",
           "step": null
         },
         {
@@ -280,14 +287,14 @@
           "id": "numerical_solver_error",
           "name": "Numerical solver error",
           "status": "assessed",
-          "statement": "Largest relative difference 2.8e-06 of 10 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_dose at 8, acceptance unchanged: passed.",
+          "statement": "Largest relative difference 1.5e-06 of 10 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_dose at 8, acceptance unchanged: passed.",
           "step": null
         },
         {
           "id": "use_error",
           "name": "Use error",
           "status": "assessed",
-          "statement": "The builds are valid SBML with consistent units and the 10 decisive predictions are finite: passed. Plausibility of the values of 4 cases: passed.",
+          "statement": "The variants are valid SBML with consistent units and the 10 decisive predictions are finite: passed. Dose states of the model of 1 case: passed. Plausibility of the values of 4 cases: passed.",
           "step": null
         },
         {
@@ -321,22 +328,22 @@
         {
           "id": "equivalency_of_inputs",
           "name": "Equivalency of input parameters",
-          "status": "assessed",
-          "statement": "The simulated inputs of 2 of the 2 decisive mappings against the subjects and the doses their studies report: Vc (2 equivalent; simulated 1 l).",
-          "step": null
+          "status": "not_assessed",
+          "statement": "Whether the inputs of the simulations of the evidence are the ones of the context of use: the individuals and their variability.",
+          "step": 4
         },
         {
           "id": "output_comparison",
           "name": "Output comparison",
           "status": "assessed",
-          "statement": "2 of 2 acceptance rules met on the validation evidence, 0 not evaluable. Studies collected after their fit: 1 study (0 collected before), 10 evaluable points, 2 of 2 rules met.",
+          "statement": "2 of 2 acceptance rules met on the validation evidence, 0 not evaluable. No decisive study was collected after its fit (0 collected before, 1 without a date).",
           "step": null
         },
         {
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
           "status": "not_assessed",
-          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the pairs of its arms; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
           "step": 3
         },
         {
@@ -355,7 +362,7 @@
           "check": "tolerances",
           "factor": "discretization_error",
           "n_points": 10,
-          "max_difference": 2.4564432740018067e-06,
+          "max_difference": 2.4564427911527025e-06,
           "at": "CredA.fm_dose at 6",
           "acceptance_changed": false,
           "passed": true,
@@ -365,7 +372,7 @@
           "check": "integrator",
           "factor": "numerical_solver_error",
           "n_points": 10,
-          "max_difference": 2.755331904059288e-06,
+          "max_difference": 1.467655621896344e-06,
           "at": "CredA.fm_dose at 8",
           "acceptance_changed": false,
           "passed": true,
@@ -377,6 +384,26 @@
           "n_points": 10,
           "max_difference": null,
           "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "dose_states",
+          "factor": "use_error",
+          "n_points": 1,
+          "max_difference": null,
+          "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "non_negativity",
+          "factor": "numerical_code_verification",
+          "n_points": 1,
+          "max_difference": 5.760159873470622e-17,
+          "at": "male without a change: A",
           "acceptance_changed": null,
           "passed": true,
           "problems": []
@@ -402,61 +429,43 @@
           "problems": []
         }
       ],
-      "ratios": [],
-      "ratio_acceptance": null,
-      "temporal": {
-        "studies": [
-          {
-            "study": "CredA",
-            "fit": "DECAY",
-            "fit_date": "2026-11-07",
-            "collected": "2026-11-08",
-            "released": null,
-            "pkdb_id": null,
-            "n_points": 10,
-            "n_evaluable": 10
-          }
-        ],
-        "n_points": 10,
-        "n_evaluable": 10,
-        "acceptance": [
-          {
-            "name": "within_2fold",
-            "value": 100.0,
-            "limit": ">= 80",
-            "met": true
-          },
-          {
-            "name": "GMFE",
-            "value": 1.002235893718994,
-            "limit": "<= 1.5",
-            "met": true
-          }
-        ],
-        "n_known": 0,
-        "undated": []
-      },
       "uncertainty": null,
-      "inputs": {
-        "n_mappings": 2,
-        "n_checked": 2,
-        "inputs": [
-          {
-            "target": "Vc",
-            "kind": "covariate",
-            "unit": "l",
-            "n_mappings": 2,
-            "low": 1.0,
-            "high": 1.0,
-            "n_equivalent": 2,
-            "n_in_range": 0,
-            "n_differs": 0,
-            "n_not_reported": 0
+      "variability": null,
+      "extensions": {
+        "temporal": {
+          "temporal": {
+            "studies": [],
+            "n_points": 0,
+            "n_evaluable": 0,
+            "acceptance": [
+              {
+                "name": "within_2fold",
+                "value": null,
+                "limit": ">= 80",
+                "met": null
+              },
+              {
+                "name": "GMFE",
+                "value": null,
+                "limit": "<= 1.5",
+                "met": null
+              }
+            ],
+            "n_known": 0,
+            "undated": [
+              "CredA"
+            ]
           }
-        ],
-        "differs": []
-      },
-      "variability": null
+        },
+        "inputs": {
+          "inputs": {
+            "n_mappings": 2,
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
+          }
+        }
+      }
     },
     {
       "id": "renal",
@@ -475,14 +484,14 @@
           "description": "the concentration of A",
           "ratio": false,
           "coverage": "covered",
-          "n_points": 10
+          "n_points": 5
         },
         {
           "id": "A_ratio",
           "description": "the concentration in renal impairment over the healthy one",
           "ratio": true,
-          "coverage": "covered",
-          "n_points": 1
+          "coverage": null,
+          "n_points": 0
         }
       ],
       "acceptance": [
@@ -500,46 +509,46 @@
         },
         {
           "name": "GMFE",
-          "value": 1.002235893718994,
+          "value": 1.0022358054052323,
           "limit": "<= 1.3",
           "met": true
         }
       ],
-      "verdict": "supported",
+      "verdict": "insufficient_evidence",
       "factors": [
         {
           "id": "software_quality_assurance",
           "name": "Software quality assurance",
           "status": "assessed",
-          "statement": "pkpdsim and sbmlsim are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
+          "statement": "sbmlsim and the libraries of the model are released packages with tests and continuous integration; the model is released reproducibly from its repository with the versions and the commit of the provenance. Rebuild of 1 case: passed.",
           "step": null
         },
         {
           "id": "numerical_code_verification",
           "name": "Numerical code verification",
-          "status": "platform",
-          "statement": "sbmlsim runs the SBML Test Suite and the PEtab test suite.",
+          "status": "assessed",
+          "statement": "sbmlsim simulates with its engine sbmlsim-core, which passes 1754 of the 1789 timecourse cases of the SBML Test Suite (the others have a fast reaction, which it does not simulate), and runs the PEtab test suite; the agreement of the simulations of the model with other simulators is its agreement report of sbmlsim-compare (https://github.com/matthiaskoenig/sbmlsim-compare). Non-negativity of 1 case, largest deviation 5.8e-17 at male without a change: A: passed.",
           "step": null
         },
         {
           "id": "discretization_error",
           "name": "Discretization error",
           "status": "assessed",
-          "statement": "Largest relative difference 2.5e-06 of 10 decisive predictions with the tolerances of the fits divided by 100, at CredA.fm_dose at 6, acceptance unchanged: passed.",
+          "statement": "Largest relative difference 2.5e-06 of 5 decisive predictions with the tolerances of the fits divided by 100, at CredA.fm_renal at 6, acceptance unchanged: passed.",
           "step": null
         },
         {
           "id": "numerical_solver_error",
           "name": "Numerical solver error",
           "status": "assessed",
-          "statement": "Largest relative difference 2.8e-06 of 10 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_dose at 8, acceptance unchanged: passed.",
+          "statement": "Largest relative difference 1.5e-06 of 5 decisive predictions with the BDF of CVODE of at most order 2 at the tightened tolerances, at CredA.fm_renal at 8, acceptance unchanged: passed.",
           "step": null
         },
         {
           "id": "use_error",
           "name": "Use error",
           "status": "assessed",
-          "statement": "The builds are valid SBML with consistent units and the 10 decisive predictions are finite: passed. Plausibility of the values of 4 cases: passed.",
+          "statement": "The variants are valid SBML with consistent units and the 5 decisive predictions are finite: passed. Dose states of the model of 1 case: passed. Plausibility of the values of 4 cases: passed.",
           "step": null
         },
         {
@@ -560,7 +569,7 @@
           "id": "test_samples",
           "name": "Test samples",
           "status": "assessed",
-          "statement": "10 points of 2 mappings of 1 study of the validation evidence decide, 10 of them evaluable (minimum 5).",
+          "statement": "5 points of 1 mapping of 1 study of the validation evidence decide, 5 of them evaluable (minimum 20).",
           "step": null
         },
         {
@@ -573,42 +582,42 @@
         {
           "id": "equivalency_of_inputs",
           "name": "Equivalency of input parameters",
-          "status": "assessed",
-          "statement": "The simulated inputs of 2 of the 2 decisive mappings against the subjects and the doses their studies report: Vc (2 equivalent; simulated 1 l).",
-          "step": null
+          "status": "not_assessed",
+          "statement": "Whether the inputs of the simulations of the evidence are the ones of the context of use: the individuals and their variability.",
+          "step": 4
         },
         {
           "id": "output_comparison",
           "name": "Output comparison",
           "status": "assessed",
-          "statement": "4 of 4 acceptance rules met on the validation evidence, 0 not evaluable. Studies collected after their fit: 1 study (0 collected before), 10 evaluable points, 3 of 3 rules met.",
+          "statement": "3 of 3 acceptance rules met on the validation evidence, 0 not evaluable. No decisive study was collected after its fit (0 collected before, 1 without a date).",
           "step": null
         },
         {
           "id": "relevance_of_quantities",
           "name": "Relevance of the quantities of interest",
-          "status": "assessed",
-          "statement": "1 of 1 ratio pair within the limits of Guest et al. (>= 80 %), 1 of 1 ratio quantity covered.",
-          "step": null
+          "status": "not_assessed",
+          "statement": "Whether the quantities of the evidence answer the question, e.g. the ratios of a special population. A context with a ratio quantity and its pairing assesses it by the evidence extension of the pairing; else only that every claimed quantity which is no ratio has decisive points in the claimed domain is checked, see the relevance of the validation activities.",
+          "step": 3
         },
         {
           "id": "relevance_of_validation",
           "name": "Relevance of the validation activities to the COU",
           "status": "assessed",
-          "statement": "2 of 2 claimed values and 1 of 1 quantity of interest covered.",
+          "statement": "1 of 2 claimed values and 1 of 1 quantity of interest covered.",
           "step": null
         }
       ],
-      "n_decisive": 10,
-      "n_evaluable": 10,
-      "minimum_points": 5,
+      "n_decisive": 5,
+      "n_evaluable": 5,
+      "minimum_points": 20,
       "verification": [
         {
           "check": "tolerances",
           "factor": "discretization_error",
-          "n_points": 10,
-          "max_difference": 2.4564432740018067e-06,
-          "at": "CredA.fm_dose at 6",
+          "n_points": 5,
+          "max_difference": 2.4564427911527025e-06,
+          "at": "CredA.fm_renal at 6",
           "acceptance_changed": false,
           "passed": true,
           "problems": []
@@ -616,9 +625,9 @@
         {
           "check": "integrator",
           "factor": "numerical_solver_error",
-          "n_points": 10,
-          "max_difference": 2.755331904059288e-06,
-          "at": "CredA.fm_dose at 8",
+          "n_points": 5,
+          "max_difference": 1.467655621896344e-06,
+          "at": "CredA.fm_renal at 8",
           "acceptance_changed": false,
           "passed": true,
           "problems": []
@@ -626,9 +635,29 @@
         {
           "check": "setup",
           "factor": "use_error",
-          "n_points": 10,
+          "n_points": 5,
           "max_difference": null,
           "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "dose_states",
+          "factor": "use_error",
+          "n_points": 1,
+          "max_difference": null,
+          "at": "",
+          "acceptance_changed": null,
+          "passed": true,
+          "problems": []
+        },
+        {
+          "check": "non_negativity",
+          "factor": "numerical_code_verification",
+          "n_points": 1,
+          "max_difference": 5.760159873470622e-17,
+          "at": "male without a change: A",
           "acceptance_changed": null,
           "passed": true,
           "problems": []
@@ -654,95 +683,49 @@
           "problems": []
         }
       ],
-      "ratios": [
-        {
-          "quantity": "A_ratio",
-          "fit": "DECAY",
-          "experiment": "CredA",
-          "numerator": "fm_renal",
-          "denominator": "fm_dose",
-          "observed": 1.0,
-          "predicted": 1.0,
-          "limit": 1.25,
-          "within": true,
-          "metadata": {
-            "tissue": "PLASMA",
-            "route": "IV",
-            "application_form": "NR",
-            "dosing": "SINGLE",
-            "fasting": "NR",
-            "health": "RENAL_IMPAIRMENT",
-            "coadministration": "NONE",
-            "genotype": "NR",
-            "phenotype": "NR"
+      "uncertainty": null,
+      "variability": null,
+      "extensions": {
+        "temporal": {
+          "temporal": {
+            "studies": [],
+            "n_points": 0,
+            "n_evaluable": 0,
+            "acceptance": [
+              {
+                "name": "within_2fold",
+                "value": null,
+                "limit": ">= 90",
+                "met": null
+              },
+              {
+                "name": "within_1.5fold",
+                "value": null,
+                "limit": ">= 70",
+                "met": null
+              },
+              {
+                "name": "GMFE",
+                "value": null,
+                "limit": "<= 1.3",
+                "met": null
+              }
+            ],
+            "n_known": 0,
+            "undated": [
+              "CredA"
+            ]
+          }
+        },
+        "inputs": {
+          "inputs": {
+            "n_mappings": 1,
+            "n_checked": 0,
+            "inputs": [],
+            "differs": []
           }
         }
-      ],
-      "ratio_acceptance": {
-        "name": "Guest",
-        "value": 100.0,
-        "limit": ">= 80",
-        "met": true
-      },
-      "temporal": {
-        "studies": [
-          {
-            "study": "CredA",
-            "fit": "DECAY",
-            "fit_date": "2026-11-07",
-            "collected": "2026-11-08",
-            "released": null,
-            "pkdb_id": null,
-            "n_points": 10,
-            "n_evaluable": 10
-          }
-        ],
-        "n_points": 10,
-        "n_evaluable": 10,
-        "acceptance": [
-          {
-            "name": "within_2fold",
-            "value": 100.0,
-            "limit": ">= 90",
-            "met": true
-          },
-          {
-            "name": "within_1.5fold",
-            "value": 100.0,
-            "limit": ">= 70",
-            "met": true
-          },
-          {
-            "name": "GMFE",
-            "value": 1.002235893718994,
-            "limit": "<= 1.3",
-            "met": true
-          }
-        ],
-        "n_known": 0,
-        "undated": []
-      },
-      "uncertainty": null,
-      "inputs": {
-        "n_mappings": 2,
-        "n_checked": 2,
-        "inputs": [
-          {
-            "target": "Vc",
-            "kind": "covariate",
-            "unit": "l",
-            "n_mappings": 2,
-            "low": 1.0,
-            "high": 1.0,
-            "n_equivalent": 2,
-            "n_in_range": 0,
-            "n_differs": 0,
-            "n_not_reported": 0
-          }
-        ],
-        "differs": []
-      },
-      "variability": null
+      }
     }
   ],
   "evidence": [
@@ -758,8 +741,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -779,8 +762,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -800,8 +783,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 5,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -821,29 +804,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
-        "within_1.25fold": 100.0,
-        "within_1.5fold": 100.0,
-        "within_2fold": 100.0,
-        "within_1sd": null,
-        "within_2sd": null
-      }
-    },
-    {
-      "context": "renal",
-      "name": "healthy reference",
-      "role": "validation",
-      "description": "",
-      "selection": "CredA: fm_dose",
-      "n_points": 5,
-      "n_mappings": 1,
-      "n_studies": 1,
-      "outliers_dropped": 0,
-      "limitation_subtracted": 0,
-      "metrics": {
-        "GMFE": 1.002235893718994,
-        "AFE": 1.000848541045419,
+        "GMFE": 1.0022358054052323,
+        "AFE": 1.0008487069700094,
         "within_1.25fold": 100.0,
         "within_1.5fold": 100.0,
         "within_2fold": 100.0,
@@ -873,9 +835,9 @@
       "context": "renal",
       "field": "health",
       "value": "HEALTHY",
-      "coverage": "validated",
+      "coverage": "uncovered",
       "claimed": true,
-      "n_points": 5
+      "n_points": 0
     },
     {
       "context": "renal",
@@ -899,8 +861,8 @@
       "outliers_dropped": 0,
       "limitation_subtracted": 0,
       "metrics": {
-        "GMFE": 2.997456535098109,
-        "AFE": 0.33361618034847307,
+        "GMFE": 2.99745603816811,
+        "AFE": 0.3336162356566698,
         "within_1.25fold": 0.0,
         "within_1.5fold": 0.0,
         "within_2fold": 0.0,
@@ -934,7 +896,20 @@
     "battery": {
       "results": [
         {
+          "check": "dose_states",
+          "label": "dose states of the model",
+          "factor": "use_error",
+          "status": "passed",
+          "cases": 1,
+          "largest": null,
+          "at": "",
+          "problems": [],
+          "statement": "Every state in mg which a reaction reads is a dose state the battery knows, so every dose of the model is checked."
+        },
+        {
           "check": "mass_balance",
+          "label": "mass balance",
+          "factor": "numerical_code_verification",
           "status": "not_applicable",
           "cases": 0,
           "largest": null,
@@ -944,15 +919,19 @@
         },
         {
           "check": "non_negativity",
-          "status": "not_applicable",
-          "cases": 0,
-          "largest": null,
-          "at": "",
+          "label": "non-negativity",
+          "factor": "numerical_code_verification",
+          "status": "passed",
+          "cases": 1,
+          "largest": 5.760159873470622e-17,
+          "at": "male without a change: A",
           "problems": [],
-          "statement": "The model has no substance with a molecular weight `Mr_<s>`, the convention of the PBPK models the checks of the simulations read."
+          "statement": "No species becomes negative beyond 1e-06 of its largest value."
         },
         {
           "check": "zero_dose",
+          "label": "zero dose",
+          "factor": "numerical_code_verification",
           "status": "not_applicable",
           "cases": 0,
           "largest": null,
@@ -962,24 +941,19 @@
         },
         {
           "check": "steady_state",
+          "label": "steady state",
+          "factor": "numerical_code_verification",
           "status": "not_applicable",
           "cases": 0,
           "largest": null,
           "at": "",
           "problems": [],
-          "statement": "The model has no substance with a molecular weight `Mr_<s>`, the convention of the PBPK models the checks of the simulations read."
+          "statement": "Not applicable to any variant. male: The model has no substance with a molecular weight `Mr_<s>`, the convention of the PBPK models the checks of the simulations read."
         },
         {
           "check": "superposition",
-          "status": "not_applicable",
-          "cases": 0,
-          "largest": null,
-          "at": "",
-          "problems": [],
-          "statement": "The model has no substance with a molecular weight `Mr_<s>`, the convention of the PBPK models the checks of the simulations read."
-        },
-        {
-          "check": "cross_simulator",
+          "label": "superposition",
+          "factor": "numerical_code_verification",
           "status": "not_applicable",
           "cases": 0,
           "largest": null,
@@ -989,217 +963,80 @@
         },
         {
           "check": "plausibility",
+          "label": "plausibility of the values",
+          "factor": "use_error",
           "status": "passed",
           "cases": 4,
           "largest": null,
           "at": "",
           "problems": [],
-          "statement": "The default individual has finite values, positive compartments and species which are not negative, and no fitted value lies within 0.001 of the range of a bound."
+          "statement": "The initial state has finite values, positive compartments and species which are not negative, and no fitted value lies within 0.001 of the range of a bound."
         },
         {
           "check": "rebuild",
+          "label": "rebuild",
+          "factor": "software_quality_assurance",
           "status": "passed",
           "cases": 1,
           "largest": null,
           "at": "",
           "problems": [],
-          "statement": "The factory writes the SBML files of the model again, equal but for the dates of the model history."
+          "statement": "The factory builds the models of the project again, equal but for the dates of the model history."
         }
       ],
-      "fates": [],
-      "settings": "roadrunner CVODE BDF, rtol 1e-10, atol 1e-16; every simulation 48 h on a grid of 10 min; a dose of 10 mg, an infusion over 60 min; the superposition of 0.01 mg at 0 and 720 min."
+      "sections": {
+        "fates": []
+      },
+      "settings": "sbmlsim-core CVODE BDF, rtol 1e-10, atol 1e-16; every simulation from 0 to 2880 on a grid of 288 intervals. The model starts at its steady state, which is checked. The time in min, 48 h on a grid of 10 min; a dose of 10 mg, an infusion over 60 min; the superposition of 0.01 mg at 0 and 720 min."
     }
   },
   "cross_validations": [],
-  "studies": [
-    {
-      "study": "CredA",
-      "folder": "/tmp/pytest-of-mkoenig/pytest-1780/test_reference0/data/CredA",
-      "fits": [
-        "DECAY"
-      ],
-      "n_points": 30,
-      "recorded": true,
-      "collected": "2026-11-08",
-      "dating": "collection",
-      "updated": null,
-      "released": null,
-      "pkdb_id": null,
-      "source_digest": null,
-      "pkdb_data_commit": null,
-      "pkdb_data_dirty": null,
-      "n_tables": 1,
-      "changed": []
+  "vpc": [],
+  "extensions": {
+    "inputs": {
+      "inputs": []
     },
-    {
-      "study": "CredB",
-      "folder": "/tmp/pytest-of-mkoenig/pytest-1780/test_reference0/data/CredB",
-      "fits": [
-        "DECAY"
-      ],
-      "n_points": 10,
-      "recorded": true,
-      "collected": "2026-10-28",
-      "dating": "collection",
-      "updated": null,
-      "released": null,
-      "pkdb_id": null,
-      "source_digest": null,
-      "pkdb_data_commit": null,
-      "pkdb_data_dirty": null,
-      "n_tables": 0,
-      "changed": null
+    "studies": {
+      "studies": [
+        {
+          "study": "CredA",
+          "folder": null,
+          "fits": [
+            "DECAY"
+          ],
+          "n_points": 30,
+          "recorded": false,
+          "collected": null,
+          "dating": null,
+          "updated": null,
+          "released": null,
+          "pkdb_id": null,
+          "source_digest": null,
+          "pkdb_data_commit": null,
+          "pkdb_data_dirty": null,
+          "n_tables": 0,
+          "changed": null
+        },
+        {
+          "study": "CredB",
+          "folder": null,
+          "fits": [
+            "DECAY"
+          ],
+          "n_points": 10,
+          "recorded": false,
+          "collected": null,
+          "dating": null,
+          "updated": null,
+          "released": null,
+          "pkdb_id": null,
+          "source_digest": null,
+          "pkdb_data_commit": null,
+          "pkdb_data_dirty": null,
+          "n_tables": 0,
+          "changed": null
+        }
+      ]
     }
-  ],
-  "inputs": [
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_train",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_dose",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_renal",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_limit",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_subject",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredA",
-      "mapping": "fm_outlier",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": 1.05,
-      "low": null,
-      "high": null,
-      "reported_by": [
-        "group all"
-      ],
-      "status": "equivalent",
-      "ratio": 0.9523809523809523
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredB",
-      "mapping": "fm_dose",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": null,
-      "low": null,
-      "high": null,
-      "reported_by": [],
-      "status": "not_reported",
-      "ratio": null
-    },
-    {
-      "fit": "DECAY",
-      "experiment": "CredB",
-      "mapping": "fm_zero",
-      "target": "Vc",
-      "kind": "covariate",
-      "measurement": "volume",
-      "unit": "l",
-      "simulated": 1.0,
-      "source": "model",
-      "reported": null,
-      "low": null,
-      "high": null,
-      "reported_by": [],
-      "status": "not_reported",
-      "ratio": null
-    }
-  ],
-  "vpc": []
+  }
 }

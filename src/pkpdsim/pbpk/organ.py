@@ -110,8 +110,8 @@ from pkpdsim.pbpk.stationary import (
     tissue_start,
 )
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Q
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Q
 from pkpdsim.species import Species as BuildSpecies
 
 if TYPE_CHECKING:

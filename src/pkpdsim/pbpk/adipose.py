@@ -62,13 +62,15 @@ from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.age import AGE_REFERENCE, AgeCurve
-from pkpdsim.pbpk.annotation import annotate, initial_assignment
+from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.curves import Curve, Interpolation
 from pkpdsim.pbpk.data import cite, load, value
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.physiology import body_composition
-from pkpdsim.pbpk.units import KG_PER_MIN, U
-from pkpdsim.pbpk.values import Formula, Value, number
+from pkpdsim.pbpk.units import KG_PER_MIN
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula, Value, number
 from pkpdsim.sex import Sex
 from pkpdsim.species import Species as BuildSpecies
 

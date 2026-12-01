@@ -24,8 +24,8 @@ from sbmlutils.factory import Parameter, create_model
 
 from pkpdsim.pbpk.physiology import reference_flow
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 from pkpdsim.species import Species
 from pkpdsim.zonation import ZonationBuilder, ids
 from pkpdsim.zonation.flow import (
@@ -451,7 +451,7 @@ def test_the_table_count_of_fenestrae_agrees_with_the_measured_porosity() -> Non
 
 def test_a_formula_flow_is_refused() -> None:
     """A flow which is a formula would have no number to check."""
-    from pkpdsim.pbpk.values import Formula
+    from pkpdsim.sbml.values import Formula
 
     flow = ImposedFlow(Formula("1 + 1", U.l_per_min))
     with pytest.raises(ValueError, match="PressureFlow"):

@@ -23,12 +23,11 @@ from sbmlutils.metadata import SBO
 from sbmlutils.validation import ValidationOptions, validate_doc
 
 from pkpdsim.database.tables import entry
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.perfusion import circuit, core, ids
 from pkpdsim.perfusion.builder import PerfusionExtension, build, zone_cell_model
 from pkpdsim.perfusion.definition import LiverOrgan, Perfusate
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
 from pkpdsim.templates import terms_of_use
 
 from .conftest import liver_definition, load_circuit
@@ -626,7 +625,7 @@ def test_the_validation_of_a_definition(tmp_path: Path) -> None:
         perfusate=dataclasses.replace(
             d.perfusate, carrier="rbc", tracers=("glc", "1x")
         ),
-        temperature=Value(37.0, PU.kelvin, "ModelChoice", "wrong unit"),
+        temperature=Value(37.0, OrganUnits.kelvin, "ModelChoice", "wrong unit"),
     )
     problems = "\n".join(bad.validate())
     for text in ("OXPHOS", "NEC", "rbc", "'glc'", "'1x'", "delta_degC"):
@@ -670,7 +669,7 @@ def test_the_fractions_of_the_table_are_checked() -> None:
     d = liver_definition(1)
     organ = LiverOrgan(
         mass=d.organ.mass,
-        cell_fraction=Value(0.9, PU.dimensionless, "ModelChoice", "too large"),
+        cell_fraction=Value(0.9, OrganUnits.dimensionless, "ModelChoice", "too large"),
     )
     problems = dataclasses.replace(d, organ=organ).validate()
     assert any("exceed 1" in p for p in problems)
@@ -710,7 +709,7 @@ def test_the_gas_follows_a_change_of_the_fresh_perfusate(tmp_path: Path) -> None
 def test_a_given_gas_is_a_constant(tmp_path: Path) -> None:
     """A pCO2 of the gas in the definition is a constant without an assignment."""
     d = liver_definition(1)
-    gas = Value(5.0, PU.kPa, "ModelChoice", "a test")
+    gas = Value(5.0, OrganUnits.kPa, "ModelChoice", "a test")
     d = dataclasses.replace(d, circuit=dataclasses.replace(d.circuit, pco2_gas=gas))
     path = build(d, tmp_path)
     r = individual(path, **{ids.fresh("hco3"): 12.0})

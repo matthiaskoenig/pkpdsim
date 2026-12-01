@@ -39,11 +39,10 @@ composition replaces by the zone.
 from sbmlutils.factory import Compartment, Creator, Model, Parameter
 from sbmlutils.metadata import SBO
 
-from pkpdsim.pbpk.units import MODEL_UNITS, U
 from pkpdsim.perfusion import core, ids
 from pkpdsim.perfusion.circuit import temperature_objects
 from pkpdsim.perfusion.definition import table_value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.units import MODEL_UNITS, OrganUnits, U
 from pkpdsim.zonation.composition import CellPorts
 
 __all__ = ["ARRHENIUS", "CELL_MODEL_ID", "cell_model", "constants"]
@@ -184,7 +183,7 @@ def cell_model(
         name="cellular core of the machine perfusion library",
         notes=notes,
         creators=list(creators) if creators else None,
-        units=PU,
+        units=OrganUnits,
         model_units=MODEL_UNITS,
         compartments=[
             Compartment(

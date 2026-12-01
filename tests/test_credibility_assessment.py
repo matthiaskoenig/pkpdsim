@@ -1,15 +1,17 @@
 """The assessment of a model by sbmlsim with the extensions and the battery of pkpdsim.
 
-`tests/data/credibility/toy-0.19.json` and `toy-uncertainty-0.19.json` are the
-records pkpdsim 0.19 wrote for the toy credibility model (`run_credibility`
-before the credibility moved into sbmlsim, the second with the propagation of
-the uncertainty and the variability, without the verification),
-`toy-extensions-0.19.json` the record of the toy with the ratio pairs of its
-renal context, a study collected after the fit and the volume `Vc` checked
-against the groups of a study (`_data`), and `battery-drug-0.19.json` the
-battery of the drug model of `test_credibility_battery`; the assessment by the
-kind `credibility` gives the same verdicts and evidence, the battery of sbmlsim
-with the PK battery the same checks.
+`tests/data/credibility/toy.json` and `toy-uncertainty.json` are the records
+of the toy credibility model (`run_credibility`, the second with the
+propagation of the uncertainty and the variability, without the verification),
+`toy-extensions.json` the record of the toy with the ratio pairs of its renal
+context, a study collected after the fit and the volume `Vc` checked against
+the groups of a study (`_data`), and `battery-drug.json` the battery of the
+drug model of `test_credibility_battery`, all in the format of the current
+sbmlsim; the assessment by the kind `credibility` gives the same verdicts and
+evidence again, the battery of sbmlsim with the PK battery the same checks.
+They carry the verdicts pkpdsim 0.19 gave, migrated to the current format in
+pkpdsim 0.55.0; a change of the format is a migration of these records, not a
+reader of an older one.
 """
 
 import dataclasses
@@ -31,15 +33,15 @@ from test_credibility_battery import _model
 from test_credibility_ratios import _renal
 
 from pkpdsim.cli import credibility_command
-from pkpdsim.credibility import DOSE_STATES, EXTENSIONS, PK_BATTERY
+from pkpdsim.credibility import EXTENSIONS, PK_BATTERY
 from pkpdsim.credibility.ratios import section_pairs
 from pkpdsim.data import StudyRecord, study_record_path, table_digests
 from pkpdsim.model import PKPDModel
 
 DATA = Path(__file__).parent / "data" / "credibility"
 
-#: the outputs pkpdsim 0.19 wrote, every one of which the command writes again
-FILES_0_19 = {
+#: the outputs of the command
+FILES = {
     "battery.tsv",
     "contexts.tsv",
     "credibility.json",
@@ -65,60 +67,6 @@ FILES_0_19 = {
 
 #: the records of the run of the kind next to the outputs
 RUN_RECORDS = {"run.json", "spec.json", "summary.json", "progress.jsonl"}
-
-#: the factor whose status and statement change: the generic non-negativity of
-#: the battery of sbmlsim assesses the numerical code verification of every
-#: model, which pkpdsim 0.19 did only for a model with a substance
-CODE_VERIFICATION = "numerical_code_verification"
-
-#: the texts of the statements of the factors which sbmlsim words otherwise,
-#: the text of pkpdsim 0.19 by the one of sbmlsim
-SBMLSIM_TEXTS = {
-    "pkpdsim and sbmlsim are released packages": (
-        "sbmlsim and the libraries of the model are released packages"
-    ),
-    "The builds are valid SBML": "The variants are valid SBML",
-    "assesses it by the pairs of its arms;": (
-        "assesses it by the evidence extension of the pairing;"
-    ),
-    # the correlation of a propagation comes from the posterior of a fit as well
-    # since sbmlsim 0.20, which added the Laplace posterior as a source
-    "with the correlation of the Fisher information": (
-        "with the correlation of their posterior or Fisher information"
-    ),
-}
-
-
-#: the checks pkpdsim added after 0.19: a record of 0.19 has neither their
-#: result nor their sentence in the statement of their factor, so the stored
-#: records are compared without them and the rest exactly. `dose_states` is
-#: the check of 0.22, the dose states of a model the battery does not know
-#: (matthiaskoenig/pkpdsim#115)
-CHECKS_AFTER_0_19 = (DOSE_STATES,)
-
-#: the sentences of `CHECKS_AFTER_0_19` in the statement of a factor, as
-#: sbmlsim words them: the label of the check, its cases, its deviation and
-#: its problems, up to its result
-AFTER_0_19 = re.compile(
-    "|".join(
-        rf"{c.label[0].upper()}{re.escape(c.label[1:])} of \d+ cases?.*?"
-        r": (?:passed|failed)\. "
-        for c in CHECKS_AFTER_0_19
-    )
-)
-
-
-def _before(statement: str) -> str:
-    """Get a statement without the sentences of the checks added after 0.19."""
-    return AFTER_0_19.sub("", statement)
-
-
-def _worded(statement: str) -> str:
-    """Get a statement of pkpdsim 0.19 in the words of sbmlsim."""
-    for old, new in SBMLSIM_TEXTS.items():
-        statement = statement.replace(old, new)
-    return statement
-
 
 #: a number of a statement: an integer, a decimal or a number with an exponent,
 #: not a digit inside a word such as `C1` or `within_2fold`
@@ -246,9 +194,8 @@ def _compare(
         )
         assert _rows(list(after.acceptance), list(before.acceptance))
         assert _same(list(after.quantities), list(before.quantities))
-        # the sections of the extensions, the fields of 0.19 read as sections;
-        # a context without a ratio pairing has no section of the ratios, 0.19
-        # wrote an empty list
+        # the sections of the extensions; a context without a ratio pairing
+        # has no section of the ratios
         assert _same(
             section_pairs(after.section("ratios")),
             section_pairs(before.section("ratios")),
@@ -259,8 +206,6 @@ def _compare(
             ), (after.id, name)
         for a, b in zip(after.factors, before.factors, strict=True):
             assert a["id"] == b["id"]
-            if a["id"] == CODE_VERIFICATION:
-                continue
             assert a.keys() == b.keys()
             assert (a["id"], a["status"], a["name"], a["step"]) == (
                 b["id"],
@@ -268,7 +213,7 @@ def _compare(
                 b["name"],
                 b["step"],
             )
-            assert _same_statement(_before(a["statement"]), _worded(b["statement"])), (
+            assert _same_statement(a["statement"], b["statement"]), (
                 a["id"],
                 a["statement"],
                 b["statement"],
@@ -289,7 +234,7 @@ def _compare(
     assert _same(new.extensions["inputs"], old.extensions["inputs"])
 
 
-def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
+def test_the_assessment_gives_the_verdicts_of_its_record(
     credibility_model: PKPDModel,
     as_model: Callable[[PKPDModel], PKPDModel],
     tmp_path: Path,
@@ -298,8 +243,8 @@ def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
     out = tmp_path / "assessed"
     args = ["-o", str(out), "--source-commit", "0123abc"]
     assert credibility_command(model, args) == out
-    assert {p.name for p in out.iterdir()} == FILES_0_19 | RUN_RECORDS
-    old = CredibilityAssessment.from_json(DATA / "toy-0.19.json")
+    assert {p.name for p in out.iterdir()} == FILES | RUN_RECORDS
+    old = CredibilityAssessment.from_json(DATA / "toy.json")
     new = CredibilityAssessment.from_json(out / "credibility.json")
     _compare(old, new)
     assert (new.provenance.commit, new.provenance.dirty) == ("0123abc", None)
@@ -322,7 +267,7 @@ def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
     assert [c.verified for c in new.contexts] == [c.verified for c in old.contexts]
 
 
-def test_the_uncertainty_and_the_variability_of_pkpdsim_0_19(
+def test_the_uncertainty_and_the_variability_of_its_record(
     credibility_model: PKPDModel,
     as_model: Callable[[PKPDModel], PKPDModel],
     tmp_path: Path,
@@ -337,8 +282,8 @@ def test_the_uncertainty_and_the_variability_of_pkpdsim_0_19(
     ]
     credibility_command(model, args)
     # without the battery the table of the fates has no rows, as before
-    assert {p.name for p in out.iterdir()} == FILES_0_19 | RUN_RECORDS
-    old = CredibilityAssessment.from_json(DATA / "toy-uncertainty-0.19.json")
+    assert {p.name for p in out.iterdir()} == FILES | RUN_RECORDS
+    old = CredibilityAssessment.from_json(DATA / "toy-uncertainty.json")
     new = CredibilityAssessment.from_json(out / "credibility.json")
     _compare(old, new)
     for before, after in zip(old.contexts, new.contexts, strict=True):
@@ -350,8 +295,8 @@ def test_the_uncertainty_and_the_variability_of_pkpdsim_0_19(
         assert after.variability["agreement"] == before.variability["agreement"]
 
 
-@pytest.mark.parametrize("record", ["toy-0.19.json", "toy-uncertainty-0.19.json"])
-def test_a_record_of_pkpdsim_0_19_is_reported(record: str) -> None:
+@pytest.mark.parametrize("record", ["toy.json", "toy-uncertainty.json"])
+def test_a_record_is_reported(record: str) -> None:
     assessment = CredibilityAssessment.from_json(DATA / record)
     html = render_html(assessment, EXTENSIONS, PK_BATTERY)
     assert "Temporal validation" in html
@@ -406,7 +351,7 @@ def _days(record: CredibilityAssessment, data: Any) -> Any:  # noqa: ANN401
     return offset(data)
 
 
-def test_the_extensions_give_the_evidence_of_pkpdsim_0_19(
+def test_the_extensions_give_the_evidence_of_their_record(
     credibility_model: PKPDModel,
     as_model: Callable[[PKPDModel], PKPDModel],
     tmp_path: Path,
@@ -422,7 +367,7 @@ def test_the_extensions_give_the_evidence_of_pkpdsim_0_19(
     )
     out = tmp_path / "extensions"
     credibility_command(model, ["-o", str(out), "--source-commit", "0123abc"])
-    old = CredibilityAssessment.from_json(DATA / "toy-extensions-0.19.json")
+    old = CredibilityAssessment.from_json(DATA / "toy-extensions.json")
     new = CredibilityAssessment.from_json(out / "credibility.json")
     _compare(old, new, _days)
     renal = next(c for c in new.contexts if c.id == "renal")
@@ -459,19 +404,13 @@ def _same_noise(a: float, b: float) -> bool:
     return 1 / NOISE_FACTOR <= a / b <= NOISE_FACTOR
 
 
-def test_the_battery_of_the_drug_model_of_pkpdsim_0_19(tmp_path: Path) -> None:
+def test_the_battery_of_the_drug_model_gives_its_record(tmp_path: Path) -> None:
     old = Battery.from_dict(
-        json.loads((DATA / "battery-drug-0.19.json").read_text(encoding="utf-8"))
+        json.loads((DATA / "battery-drug.json").read_text(encoding="utf-8"))
     )
     new = run_battery(_model(tmp_path), rebuild=False)
-    added = {c.id for c in CHECKS_AFTER_0_19}
-    assert added <= {r.check.id for r in new.results}
-    # the check `cross_simulator` is retired: sbmlsim-compare compares the engines
-    retired = {"cross_simulator"}
-    results = [r for r in new.results if r.check.id not in added | retired]
-    before_results = [r for r in old.results if r.check.id not in retired]
-    assert [r.check.id for r in results] == [r.check.id for r in before_results]
-    for before, after in zip(before_results, results, strict=True):
+    assert [r.check.id for r in new.results] == [r.check.id for r in old.results]
+    for before, after in zip(old.results, new.results, strict=True):
         assert (after.status, after.cases) == (before.status, before.cases), after
         assert _same_noise(after.largest, before.largest), (
             after.check.id,

@@ -72,8 +72,7 @@ the proximal tubule, an efflux secretes into it, an influx reabsorbs from it
 The parameter of a number with its provenance (`value_parameter`,
 `value_notes`) and the parameter of a formula over the top model
 (`FormulaParameter`, `formula_assignment`) are the SBML writing kit's
-(`pkpdsim.sbml.parameters`), which every library of pkpdsim shares; this
-module is the import path of the library and re-exports them unchanged. The
+(`pkpdsim.sbml.parameters`), which every library of pkpdsim shares. The
 placement of a process in the parts of an organ stays here.
 """
 
@@ -106,15 +105,12 @@ from pkpdsim.pbpk.organs import Organ, Part
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.proteins import Inhibition
 from pkpdsim.pbpk.substance import KpMethod, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import ModelParameter, Q, Value
 from pkpdsim.sbml.parameters import (
-    FormulaParameter,
-    formula_assignment,
-    value_notes,
     value_parameter,
     with_domain,
 )
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import ModelParameter, Q, Value
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.organ import OrganContext
@@ -122,14 +118,12 @@ if TYPE_CHECKING:
 __all__ = [
     "ONE",
     "Apical",
-    "FormulaParameter",
     "Inhibitors",
     "OrganFormulaParameter",
     "Sink",
     "SpeciesStart",
     "apical_sink",
     "built_parts",
-    "formula_assignment",
     "formula_ids",
     "formula_problems",
     "fraction_parameters",
@@ -152,8 +146,6 @@ __all__ = [
     "stoichiometry",
     "turnover_proteins",
     "unbound",
-    "value_notes",
-    "value_parameter",
     "with_modifiers",
     "zone_ids",
 ]

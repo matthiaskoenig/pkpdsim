@@ -47,8 +47,8 @@ from pkpdsim.database.tables import load_folder
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.data import load
 from pkpdsim.pbpk.physiology import AGE_REFERENCE, DEFAULT_POPULATION, Sex
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Value
 
 __all__ = [
     "COVARIATES",

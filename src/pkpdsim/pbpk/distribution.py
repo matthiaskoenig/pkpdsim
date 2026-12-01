@@ -38,10 +38,10 @@ from pkpdsim.pbpk.impairment import ckd_unbound_fractions
 from pkpdsim.pbpk.kp import kp_values
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.physiology import Sex, reference_fractions
-from pkpdsim.pbpk.placement import value_parameter
 from pkpdsim.pbpk.substance import Kp, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula, Q, Value
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula, Q, Value
 from pkpdsim.species import Species
 
 __all__ = [

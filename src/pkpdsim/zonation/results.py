@@ -7,8 +7,7 @@ figure: `zone_values` the zones at a time, `zone_band` the same over the
 draws, `series_band` a time course over the draws, `zone_column` the
 `ZoneColumn` of a condition of `zone_profiles` and `band_text` the text a
 title names the band with. `Band` is a drawing input of plain arrays and lives
-with the figures, next to `ZoneColumn`; it is re-exported here, so a caller
-imports it from either module.
+with the figures (`pkpdsim.zonation.figures`), next to `ZoneColumn`.
 
 To read the zones at a time, take the nearest point of the result. Take the
 last of several points at the same distance, so a change of the simulation
@@ -53,7 +52,6 @@ from pkpdsim.zonation.figures import (
 )
 
 __all__ = [
-    "Band",
     "band_text",
     "series_band",
     "zone_band",

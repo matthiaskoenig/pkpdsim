@@ -63,8 +63,8 @@ from pkpdsim.pbpk.data import load
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.physiology import Sex, reference_hematocrit
 from pkpdsim.pbpk.substance import KpMethod, Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula, Q, Value
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula, Q, Value
 from pkpdsim.species import Species
 
 __all__ = [

@@ -51,13 +51,14 @@ from sbmlutils.factory import Compartment, Parameter, Reaction, Species
 from sbmlutils.factory.units import UnitType
 from sbmlutils.metadata import SBO
 
-from pkpdsim.pbpk.annotation import initial_assignment
-from pkpdsim.pbpk.placement import value_notes, value_parameter
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Value
 from pkpdsim.perfusion import core, ids
 from pkpdsim.perfusion.definition import Circuit, Perfusate, table_value
-from pkpdsim.perfusion.units import PU
+from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.objects import SbmlObjects
+from pkpdsim.sbml.parameters import value_notes, value_parameter
+from pkpdsim.sbml.units import OrganUnits, U
+from pkpdsim.sbml.values import Value
+from pkpdsim.zonation import ids as zonation_ids
 
 __all__ = [
     "ABSOLUTE_ZERO",
@@ -141,7 +142,7 @@ def converted(value: Value, factor: float, unit: UnitType, text: str) -> Value:
 
 def temperature_objects(
     temperature: Value, variable: str = ids.TEMPERATURE
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the temperature and the Arrhenius factor `f_T` of the rates.
 
     Args:
@@ -159,36 +160,40 @@ def temperature_objects(
     f_ea = table_value("temperature", "activation_energy_factor")
     ea = Value(
         f_ea.value * r_gas.value * (t_ref.value + ABSOLUTE_ZERO),
-        PU.J_per_mole,
+        OrganUnits.J_per_mole,
         f_ea.source,
         f"derived: Ea = f_Ea*R*T_ref with [temperature] activation_energy_factor "
         f"f_Ea = {f_ea.value} and the reference {t_ref.value} C of the perfusion "
         f"table; {f_ea.notes}",
     )
-    t_abs = f"{ABSOLUTE_ZERO} {PU.delta_degC.sid}"
-    return core.CoreObjects(
+    t_abs = f"{ABSOLUTE_ZERO} {OrganUnits.delta_degC.sid}"
+    return SbmlObjects(
         parameters=[
             value_parameter(
                 variable,
                 temperature,
-                PU.delta_degC,
+                OrganUnits.delta_degC,
                 "temperature",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),
             value_parameter(
                 ids.TEMPERATURE_REF,
                 t_ref,
-                PU.delta_degC,
+                OrganUnits.delta_degC,
                 "reference temperature of the rates",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),
             value_parameter(
-                ids.GAS_CONSTANT, r_gas, PU.J_per_mole_K, "molar gas constant", _P
+                ids.GAS_CONSTANT,
+                r_gas,
+                OrganUnits.J_per_mole_K,
+                "molar gas constant",
+                _P,
             ),
             value_parameter(
                 ids.ACTIVATION_ENERGY,
                 ea,
-                PU.J_per_mole,
+                OrganUnits.J_per_mole,
                 "activation energy of the rates",
                 _P,
             ),
@@ -214,7 +219,7 @@ def temperature_objects(
     )
 
 
-def oxygen_objects() -> core.CoreObjects:
+def oxygen_objects() -> SbmlObjects:
     """Get the solubility of the gases in the perfusate at the temperature.
 
     Returns:
@@ -222,40 +227,40 @@ def oxygen_objects() -> core.CoreObjects:
         assignment and the solubility of CO2 `alpha_co2`.
     """
     solubility = table_value("oxygen", "solubility")
-    return core.CoreObjects(
+    return SbmlObjects(
         parameters=[
             value_parameter(
                 ids.CO2_SOLUBILITY,
                 table_value("acid_base", "co2_solubility"),
-                PU.mM_per_kPa,
+                OrganUnits.mM_per_kPa,
                 "solubility of CO2",
                 _P,
             ),
             value_parameter(
                 ids.SOLUBILITY_REF,
                 solubility,
-                PU.mM_per_kPa,
+                OrganUnits.mM_per_kPa,
                 "solubility of oxygen at its reference temperature",
                 _P,
             ),
             value_parameter(
                 ids.SOLUBILITY_TEMPERATURE,
                 table_value("oxygen", "temperature"),
-                PU.delta_degC,
+                OrganUnits.delta_degC,
                 "reference temperature of the solubility of oxygen",
                 SBO.THERMODYNAMIC_TEMPERATURE,
             ),
             value_parameter(
                 ids.SOLUBILITY_COEFFICIENT,
                 table_value("oxygen", "temperature_coefficient"),
-                PU.per_K,
+                OrganUnits.per_K,
                 "temperature coefficient of the solubility of oxygen",
                 _P,
             ),
             Parameter(
                 ids.SOLUBILITY,
                 solubility.value,
-                PU.mM_per_kPa,
+                OrganUnits.mM_per_kPa,
                 constant=True,
                 name="solubility of oxygen at the temperature",
                 sboTerm=_P,
@@ -266,7 +271,7 @@ def oxygen_objects() -> core.CoreObjects:
                 ids.SOLUBILITY,
                 f"{ids.SOLUBILITY_REF} * exp({ids.SOLUBILITY_COEFFICIENT} * "
                 f"({ids.TEMPERATURE} - {ids.SOLUBILITY_TEMPERATURE}))",
-                PU.mM_per_kPa,
+                OrganUnits.mM_per_kPa,
                 "solubility of oxygen at the temperature",
             )
         ],
@@ -294,7 +299,7 @@ def composition(perfusate: Perfusate) -> core.Composition:
 
 def perfusate_parameters(
     perfusate: Perfusate, released: tuple[str, ...] = ids.RELEASABLE
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the fresh perfusate, the constants `<q>_fresh`, and the oxygen target.
 
     Args:
@@ -319,12 +324,12 @@ def perfusate_parameters(
         if q in ids.ENZYMES or q in perfusate.tracers:
             given[q] = none
     names = {q: quantity_label(q) for q in quantities(perfusate, released)}
-    out = core.CoreObjects(
+    out = SbmlObjects(
         parameters=[
             value_parameter(
                 ids.O2_TARGET,
                 perfusate.o2_target_kpa,
-                PU.kPa,
+                OrganUnits.kPa,
                 "oxygen partial pressure of the oxygenator",
                 _P,
             ),
@@ -366,13 +371,13 @@ def perfusate_parameters(
 
 def fresh_assignments(
     site: str, perfusate: Perfusate, released: tuple[str, ...] = ids.RELEASABLE
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the start of the perfusate species of a site, the fresh perfusate.
 
     The CO2 keeps the initial assignment of the buffer equilibrium of its
     site (`core.perfusate_objects`), which is the fresh CO2.
     """
-    return core.CoreObjects(
+    return SbmlObjects(
         assignments=[
             initial_assignment(
                 ids.species(q, site),
@@ -444,7 +449,7 @@ def fresh_co2_pressure(perfusate: Perfusate) -> Value:
     co2 = 10 ** (3 - perfusate.ph.value) * perfusate.hco3.value / ka
     return Value(
         co2 / alpha,
-        PU.kPa,
+        OrganUnits.kPa,
         "ModelChoice",
         "derived: the pCO2 of the fresh perfusate at the equilibrium of its "
         "bicarbonate buffer, CO2 = 10^(3 - pH_fresh) mM * HCO3_fresh/Ka_hco3, "
@@ -456,7 +461,7 @@ def fresh_co2_pressure(perfusate: Perfusate) -> Value:
 
 def circuit_objects(
     circuit: Circuit, perfusate: Perfusate, released: tuple[str, ...] = ids.RELEASABLE
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the perfusate of the reservoir and the tubing, the pump and the oxygenator.
 
     Args:
@@ -472,7 +477,7 @@ def circuit_objects(
         the fresh perfusate before the initialization moves the gas with it),
         the reactions of the oxygenator (oxygen and CO2).
     """
-    out = core.CoreObjects(
+    out = SbmlObjects(
         parameters=[
             value_parameter(
                 ids.Q_PUMP,
@@ -498,7 +503,7 @@ def circuit_objects(
             value_parameter(
                 ids.CO2_GAS,
                 circuit.pco2_gas or fresh_co2_pressure(perfusate),
-                PU.kPa,
+                OrganUnits.kPa,
                 "partial pressure of CO2 of the sweep gas",
                 SBO.PRESSURE,
             ),
@@ -509,7 +514,7 @@ def circuit_objects(
             initial_assignment(
                 ids.CO2_GAS,
                 f"{ids.fresh('co2')}/{ids.CO2_SOLUBILITY}",
-                PU.kPa,
+                OrganUnits.kPa,
                 "partial pressure of CO2 of the sweep gas, that of the fresh perfusate",
             )
         )
@@ -572,7 +577,7 @@ def flow_objects(
     released: tuple[str, ...] = ids.RELEASABLE,
     outflows: Mapping[str, str] | None = None,
     zone_flows: bool = True,
-) -> core.CoreObjects:
+) -> SbmlObjects:
     """Get the flow of the perfusate through the sites of the circuit.
 
     Args:
@@ -590,7 +595,7 @@ def flow_objects(
         The reaction `FLOW_<q>_<site>_<next>` of every quantity and site,
         `Q_pump * <q>_<site>` or the outflow of the site times `<q>_<site>`.
     """
-    out = core.CoreObjects()
+    out = SbmlObjects()
     outflows = outflows or {}
     for source, target in zip(sites, [*sites[1:], sites[0]], strict=True):
         if not zone_flows and ids.is_zone(source) and ids.is_zone(target):
@@ -600,7 +605,7 @@ def flow_objects(
             a, b = ids.species(q, source), ids.species(q, target)
             out.reactions.append(
                 Reaction(
-                    ids.flow(q, source, target),
+                    zonation_ids.flow(q, source, target),
                     f"{a} -> {b}",
                     formula=(f"{flow} * {a}", U.mmole_per_min),
                     compartment=ids.volume(source),

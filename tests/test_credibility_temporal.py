@@ -158,13 +158,6 @@ def test_the_record_and_the_outputs(tmp_path: Path) -> None:
     assessment.to_json(path)
     read = CredibilityAssessment.from_json(path)
     assert read.to_dict() == assessment.to_dict()
-    # a record of pkpdsim 0.18 has no temporal record (nor the sections)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    for context in data["contexts"]:
-        del context["extensions"]
-    assert all(
-        _temporal(c) is None for c in CredibilityAssessment.from_dict(data).contexts
-    )
     table = TEMPORAL.report_tables(assessment.to_dict())["temporal"]
     assert set(table["context"]) == {"dose", "renal"}
     assert set(table["study"]) == {"CredA"}

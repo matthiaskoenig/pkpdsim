@@ -38,7 +38,8 @@ from pkpdsim.pbpk.age import provenance
 from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import cite, load
 from pkpdsim.pbpk.organs import Organ
-from pkpdsim.pbpk.units import HOUR, U
+from pkpdsim.pbpk.units import HOUR
+from pkpdsim.sbml.units import U
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.definition import PBPKDefinition

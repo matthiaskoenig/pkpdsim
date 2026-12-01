@@ -86,7 +86,7 @@ from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.placement import Apical, place, with_modifiers
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
+from pkpdsim.sbml.units import U
 
 __all__ = ["NephronKidney"]
 

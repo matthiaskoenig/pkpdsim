@@ -19,10 +19,10 @@ from sbmlutils.metadata import SBO
 from pkpdsim.pbpk import MODEL_UNITS
 from pkpdsim.pbpk import ids as pbpk_ids
 from pkpdsim.pbpk.physiology import Sex, physiology_objects, reference_flow
-from pkpdsim.pbpk.placement import value_parameter
 from pkpdsim.pbpk.substance import Substance
-from pkpdsim.pbpk.units import U
-from pkpdsim.pbpk.values import Formula, Value
+from pkpdsim.sbml.parameters import value_parameter
+from pkpdsim.sbml.units import U
+from pkpdsim.sbml.values import Formula, Value
 from pkpdsim.species import Species
 from pkpdsim.zonation import ZonationBuilder, effective_peclet, ids
 from pkpdsim.zonation.flow import ImposedFlow
