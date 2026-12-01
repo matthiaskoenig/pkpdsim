@@ -86,7 +86,7 @@ from .conftest import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import roadrunner
+    from core_runner import CoreRunner
     from sbmlutils.factory import Sbase
 
     from pkpdsim.zonation.geometry import SinusoidGeometry
@@ -188,9 +188,7 @@ def _model(
     return build(d, tmp_path / sid).flat_path
 
 
-def _load(
-    model: Path | Callable[..., roadrunner.RoadRunner], **changes: float
-) -> roadrunner.RoadRunner:
+def _load(model: Path | Callable[..., CoreRunner], **changes: float) -> CoreRunner:
     """Load a model with changes before its initialization, tight tolerances.
 
     The model is a file or the `individuals` of one, loaded once for a test.
@@ -201,7 +199,7 @@ def _load(
     return r
 
 
-def _curves(r: roadrunner.RoadRunner) -> np.ndarray:
+def _curves(r: CoreRunner) -> np.ndarray:
     """The venous plasma and the liver outflow concentrations (mM) after an IV bolus of 10 mg."""
     r[ids.iv_dose(S)] = 10.0
     cols = [f"[{ids.pool_species(Pool.VENOUS, S)}]", ids.organ_outflow(Organ.LIVER, S)]
@@ -213,7 +211,7 @@ def _deviation(a: np.ndarray, b: np.ndarray, times: np.ndarray = MIXED) -> float
     return float(np.max(np.abs(b[times] - a[times]) / a[times]))
 
 
-def _extraction(r: roadrunner.RoadRunner) -> float:
+def _extraction(r: CoreRunner) -> float:
     """The extraction of the liver at the steady state of the infusion.
 
     `1 - Cout/Cin` with the plasma concentration of the inflow, the mix of
@@ -233,7 +231,7 @@ def _extraction(r: roadrunner.RoadRunner) -> float:
     return 1.0 - r[ids.organ_outflow(Organ.LIVER, S)] / cin
 
 
-def _x(r: roadrunner.RoadRunner, clint: float) -> float:
+def _x(r: CoreRunner, clint: float) -> float:
     """The dimensionless clearance `x` of the liver of the merged tissue.
 
     A zone exchanges `PS/n*fu*(Cpl - Cti/Kp)` and metabolizes

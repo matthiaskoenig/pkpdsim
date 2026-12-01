@@ -434,18 +434,18 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
     @classmethod
     @override
     def preload_in_forkserver(cls) -> None:
-        """Compile the builds of the class once for all workers of a pool.
+        """Parse the builds of the class once for all workers of a pool.
 
         The forkserver of a pool of sbmlsim calls it after it imported the
-        experiments (`SimulationExperiment.preload_in_forkserver`): it loads
+        experiments (`SimulationExperiment.preload_in_forkserver`): it parses
         the build of every sex the class simulates (`sex`,
         `simulation_sexes`) into the cache of the flat models
-        (`pkpdsim.pbpk.flat_model.preload`): the parsed model, which the
-        equilibration and the validity of the kidney outflow read, and the
-        model the equilibration simulates, so a worker inherits the compiled
-        model instead of compiling it (1 to 2 s of every worker of a run of
-        the HCTZ model of pkdb_models). A class without a model object
-        preloads nothing.
+        (`pkpdsim.pbpk.flat_model.preload`), which the equilibration and the
+        validity of the kidney outflow read, so a worker inherits the parsed
+        model. The model is not loaded in the engine core there, which starts
+        threads, and a fork of a process which runs threads may deadlock; a
+        worker loads it from the compiled model of its process. A class
+        without a model object preloads nothing.
         """
         if not hasattr(cls, "pkpd_model"):
             return

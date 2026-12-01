@@ -43,7 +43,7 @@ The models are simulated, fitted and assessed with sbmlsim; these pages are its 
 - **[Uncertainty of the fitted parameters](uncertainty.md)** - adopted fits whose values the factory takes, their confidence intervals as distrib uncertainties of the SBML parameters, and the run of the experiments over draws of the fitted parameters with bands (`run_simulation <package> --uncertainty`).
 - **[Context of use and credibility](credibility.md)** - what a model is credible for, which evidence supports each use and when the use is accepted.
 - **[Models and their commands](models.md)** - the model object of a package, the [commands](commands.md) which work with every model, the tests of a model as functions and the verification of a change (`pkpdsim-verify`).
-- **[Study data](data.md)**, **[timecourses in parts](timecourse.md)**, **[licenses](licenses.md)** and the **[release of a model repository](release.md)** - the studies of PK-DB a model keeps in its own folder, a model simulated directly with roadrunner in parts, the license texts of a COMBINE archive and the complete release of the repository of a model.
+- **[Study data](data.md)**, **[timecourses in parts](timecourse.md)**, **[licenses](licenses.md)** and the **[release of a model repository](release.md)** - the studies of PK-DB a model keeps in its own folder, a model simulated directly with the simulator of sbmlsim in parts, the license texts of a COMBINE archive and the complete release of the repository of a model.
 
 ## Quickstart
 
@@ -53,7 +53,9 @@ A definition of what is specific to the substance, and the library writes the wh
 from pathlib import Path
 from tempfile import mkdtemp
 
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Change, Simulation
+from sbmlsim.simulator import Simulator
 
 from pkpdsim.pbpk import Binding, Excretion, Kp, PBPKDefinition, Route, Substance, build
 
@@ -76,13 +78,16 @@ definition = PBPKDefinition(
 # the library adds the physiology, the organs, the routes and the observers
 model = build(definition, Path(mkdtemp()))
 
-r = load_roadrunner(model.flat_path)
-r.timeCourseSelections = ["time", "Carm_drg"]
-r["PODOSE_drg"] = 10.0  # mg
-s = r.simulate(0, 24 * 60, 1441)  # min
+simulator = Simulator(n_workers=1)
+r = simulator.load(
+    AbstractModel(source=model.flat_path, selections=["time", "Carm_drg"])
+)
+dose = Change(times=0.0, values={"PODOSE_drg": 10.0})  # mg
+s = simulator.simulate(r, Simulation(end=24 * 60, times=range(1441), changes=[dose]))
 
 carm = 1000 * s["Carm_drg"]  # µM
-print(f"BW {r['BW']:.0f} kg, Vli {r['Vli']:.2f} l, Qh {r['Qh']:.2f} l/min")
+bw, vli, qh = (r.loaded_value(sid) for sid in ("BW", "Vli", "Qh"))
+print(f"BW {bw:.0f} kg, Vli {vli:.2f} l, Qh {qh:.2f} l/min")
 print(f"Cmax {carm.max():.3f} µM, C(24 h) {carm[-1]:.3f} µM")
 ```
 

@@ -1,8 +1,9 @@
 from pathlib import Path
 
 import pytest
-import roadrunner
-from sbmlsim.model import SBMLModel, load_model
+from core_runner import CoreRunner
+from sbmlsim.model import SBMLModel
+from sbmlsim.simulator import Simulator
 from sbmlutils.factory import Compartment, Model, Species, create_model
 
 from pkpdsim.initial_values import (
@@ -49,10 +50,10 @@ def sbml(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-@pytest.fixture(scope="module", params=["roadrunner", "core"])
-def model(sbml: Path, request: pytest.FixtureRequest) -> SBMLModel:
-    """The model in every engine, whose changes must be the same."""
-    return load_model(sbml, engine=request.param)
+@pytest.fixture(scope="module")
+def model(sbml: Path) -> SBMLModel:
+    """The loaded model."""
+    return Simulator(n_workers=1).load(sbml)
 
 
 def test_init_concentrations_changes(model: SBMLModel) -> None:
@@ -68,9 +69,9 @@ def test_init_amounts_changes(model: SBMLModel) -> None:
 
 
 def test_changes_apply(sbml: Path) -> None:
-    """The changes are selections of roadrunner, which sets them on the model."""
-    model = load_model(sbml, engine="roadrunner")
-    r = roadrunner.RoadRunner(str(sbml))
+    """The changes are selections of sbmlsim, which sets them on the model."""
+    model = Simulator(n_workers=1).load(sbml)
+    r = CoreRunner(str(sbml))
     for key, value in init_concentrations_changes(model, "x", 2.0).items():
         r.setValue(f"init({key})", value)
     r.reset()

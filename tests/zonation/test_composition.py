@@ -5,7 +5,7 @@ from pathlib import Path
 import libsbml
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import PORT_SUFFIX, Model
 
 from pkpdsim.pbpk.substance import Substance
@@ -192,7 +192,7 @@ def test_a_unit_of_the_cell_model_alone_survives_the_merge(tmp_path: Path) -> No
 
 def test_the_flat_model_simulates(tmp_path: Path) -> None:
     """The toy takes up the drug of the Disse space of zone 1 into its cell."""
-    r = roadrunner.RoadRunner(str(_written(tmp_path)))
+    r = CoreRunner(str(_written(tmp_path)))
     assert np.all(np.isfinite(r.simulate(0, 60, 61)))
     r.reset()
     r[f"[{ids.species('drg', Layer.DISSE, 'z1')}]"] = 1.0
@@ -479,7 +479,7 @@ def test_the_exposed_flat_model_is_the_flat_model_without_exposing(
         (plain, [f"[M0{k}__drg]" for k in (1, 2, 3)]),
         (exposed, [f"[drg_z{k}_cell]" for k in (1, 2, 3)]),
     ):
-        rr = roadrunner.RoadRunner(str(path))
+        rr = CoreRunner(str(path))
         rr.timeCourseSelections = ["time", *names]
         ends.append(rr.simulate(0, 10, 11)[-1])
     # the drug is in the zones, and the same in the renamed elements

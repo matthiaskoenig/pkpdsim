@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import Parameter, Reaction, create_model
 
@@ -112,10 +112,8 @@ def _model_path(
     return path
 
 
-def _runner(
-    tmp_path: Path, settings: ZonationSettings, **kwargs: object
-) -> roadrunner.RoadRunner:
-    """The roadrunner model with the transcellular paths open and tight tolerances."""
+def _runner(tmp_path: Path, settings: ZonationSettings, **kwargs: object) -> CoreRunner:
+    """The loaded model with the transcellular paths open and tight tolerances."""
     path = _model_path(tmp_path, settings, **kwargs)  # ty: ignore[invalid-argument-type]
     changes = {}
     if settings.geometry is Geometry.SINUSOID:
@@ -130,7 +128,7 @@ def _runner(
     return r
 
 
-def _layer_tokens(r: roadrunner.RoadRunner) -> list[str]:
+def _layer_tokens(r: CoreRunner) -> list[str]:
     """The layers of the drug in the first zone, read from the species of the model."""
     return [
         sid.removeprefix("drg_").removesuffix("_z1")
@@ -139,9 +137,7 @@ def _layer_tokens(r: roadrunner.RoadRunner) -> list[str]:
     ]
 
 
-def _load(
-    r: roadrunner.RoadRunner, settings: ZonationSettings, c: float = 1.0
-) -> float:
+def _load(r: CoreRunner, settings: ZonationSettings, c: float = 1.0) -> float:
     """Put `c` mM into every layer of every zone and record it as the dose, return mmole.
 
     The dose is computed from the compartment volumes of the model and added
@@ -151,9 +147,9 @@ def _load(
     for layer in _layer_tokens(r):
         for k in range(1, settings.n_zones + 1):
             zone = ids.zone(k)
-            r[f"[{ids.species('drg', layer, zone)}]"] = c
+            # before the initialization, so the ledger takes the amount
+            r[f"init([{ids.species('drg', layer, zone)}])"] = c
             dose += c * r[ids.volume(layer, zone)]
-    observers.sync_dose(r, [DRG])
     assert r[observers.ledger("dose", "drg")] == pytest.approx(dose, rel=1e-12, abs=0)
     return dose
 
@@ -163,7 +159,7 @@ def _plasma(settings: ZonationSettings) -> str:
     return ids.VASCULAR if settings.geometry is Geometry.WELL_STIRRED else Layer.PLASMA
 
 
-def _zone_values(r: roadrunner.RoadRunner, settings: ZonationSettings) -> list[float]:
+def _zone_values(r: CoreRunner, settings: ZonationSettings) -> list[float]:
     """The concentration in the blood of every zone, periportal first."""
     return [
         r[f"[{ids.species('drg', _plasma(settings), ids.zone(k))}]"]
@@ -173,7 +169,7 @@ def _zone_values(r: roadrunner.RoadRunner, settings: ZonationSettings) -> list[f
 
 def _run(
     tmp_path: Path, n: int = 10, horizon: float = 5.0, **kwargs: object
-) -> tuple[roadrunner.RoadRunner, ZonationSettings]:
+) -> tuple[CoreRunner, ZonationSettings]:
     """A chain with an inflow of 1 mM and a drug which the cells consume."""
     settings = _settings(n, **kwargs)
     r = _runner(tmp_path, settings)
@@ -363,8 +359,19 @@ def test_the_dose_of_the_initial_concentrations_follows_the_zones(
         if str(c.sid).startswith("V_") and c.sid != "V_bile_duct"
     }
     r = individual(path, **sizes)  # a volume of its own in every zone and layer
+    # SBML: a species declared by its initial concentration keeps it when the
+    # size of its compartment changes before the initialization, so its amount
+    # is the declared concentration times the size of the individual (PEtab v2,
+    # the engine core). The roadrunner path of pkpdsim before 0.51 set the sizes
+    # on the initialized model, which kept the amounts of the default sizes, a
+    # defect of that path (0.3345 of the record against 1.3036).
+    declared = {str(c.sid): float(c.value) for c in model.compartments}  # ty: ignore[invalid-argument-type]
     for sp in cells:
-        expected += r[f"[{sp.sid}]"] * r[str(sp.compartment)]
+        compartment = str(sp.compartment)
+        size = sizes.get(compartment, declared[compartment])
+        concentration = float(sp.initialConcentration)  # ty: ignore[invalid-argument-type]
+        expected += concentration * size
+        assert r[f"[{sp.sid}]"] == pytest.approx(concentration, rel=1e-12)
     assert len({r[v] for v in sizes}) == len(sizes)
     assert r[observers.ledger("dose", "drg")] == pytest.approx(
         expected, rel=1e-12, abs=0
@@ -453,7 +460,7 @@ _CONFIGS = {
 
 def _balance_run(
     tmp_path: Path, name: str, **model: object
-) -> tuple[roadrunner.RoadRunner, float]:
+) -> tuple[CoreRunner, float]:
     """A loaded chain with an inflow, run for a while; the dose and the final state."""
     settings = _settings(5, **_CONFIGS[name])
     r = _runner(tmp_path, settings, **model)
@@ -593,21 +600,19 @@ def test_the_profile_ids_run_from_periportal_to_pericentral(tmp_path: Path) -> N
     ]  # fmt: skip
 
 
-def test_sync_dose_refuses_a_started_simulation(tmp_path: Path) -> None:
-    """After the start the amount present is no longer the dose."""
-    r = _runner(tmp_path, _settings(3))
-    r.simulate(0, 1, 10)
-    with pytest.raises(ValueError, match="only the dose at the start"):
-        observers.sync_dose(r, [DRG])
-
-
-def test_without_sync_dose_the_balance_shows_the_amount_set(tmp_path: Path) -> None:
-    """Writing species after load leaves the ledger at 0: the residual is the amount set."""
+def test_the_ledger_takes_the_species_set_before_the_initialization(
+    tmp_path: Path,
+) -> None:
+    """A species set before the initialization is the dose, one set at the start is not."""
     settings = _settings(3, flow=ImposedFlow(0.0), bile=None)
     r = _runner(tmp_path, settings, sink=0.0)
-    r["[drg_plasma_z2]"] = 1.0
+    r["[drg_plasma_z2]"] = 1.0  # a change at the start of the simulation
     assert r["balance_drg"] == pytest.approx(r["V_plasma_z2"], rel=1e-12, abs=0)
-    observers.sync_dose(r, ["drg"])
+    r.reset()
+    r["init([drg_plasma_z2])"] = 1.0  # before the initialization
+    assert r[observers.ledger("dose", "drg")] == pytest.approx(
+        r["V_plasma_z2"], rel=1e-12, abs=0
+    )
     assert abs(r["balance_drg"]) < 1e-15
 
 
@@ -633,15 +638,14 @@ def test_the_observers_of_a_composed_model_close_the_balance(tmp_path: Path) -> 
         document.getError(i).getMessage()[:400] for i in range(document.getNumErrors())
     ]
     assert problems == []  # errors and warnings both count
-    r = roadrunner.RoadRunner(str(flat))
+    r = CoreRunner(str(flat))
     r.integrator.absolute_tolerance = 1e-14
     r.integrator.relative_tolerance = 1e-10
     r["drg_plasma_in"] = 1.0
     r["drg_rbc_in"] = 1.0
     for layer in _layer_tokens(r):
         for k in range(1, n + 1):
-            r[f"[drg_{layer}_z{k}]"] = 0.5
-    observers.sync_dose(r, [DRG])
+            r[f"init([drg_{layer}_z{k}])"] = 0.5
     dose = r[observers.ledger("dose", "drg")]
     r.simulate(0, 3, 300)
     consumed = r[observers.ledger("consumed", "drg")]

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import create_model
 
@@ -54,7 +54,7 @@ def _bile_chain(
     mode: BileTransport | None = BileTransport.ADVECTIVE,
     mass: float = 1000.0,
     **kwargs: object,
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A model with 1 mM of the tracer in the canaliculus of one zone."""
     builder = ZonationBuilder(_settings(n, mode, mass, **kwargs), [TRACER], None)
     path = tmp_path / "bile.xml"
@@ -68,18 +68,18 @@ def _bile_chain(
     return r
 
 
-def _released(r: roadrunner.RoadRunner, zone: int) -> float:
+def _released(r: CoreRunner, zone: int) -> float:
     """The amount (mmole) released: 1 mM in the canaliculus of the zone."""
     return 1.0 * r[ids.volume(Layer.BILE, ids.zone(zone))]
 
 
-def _bile_ids(r: roadrunner.RoadRunner) -> list[str]:
+def _bile_ids(r: CoreRunner) -> list[str]:
     """The canalicular species of the tracer in the order of the zones."""
     n = sum(1 for s in r.model.getFloatingSpeciesIds() if s.startswith("tr_bile_z"))
     return [ids.species("tr", Layer.BILE, ids.zone(k)) for k in range(1, n + 1)]
 
 
-def _in_bile(r: roadrunner.RoadRunner) -> float:
+def _in_bile(r: CoreRunner) -> float:
     """The amount (mmole) of the tracer in the canaliculi of all zones."""
     return sum(
         r[f"[{sid}]"] * r[f"V_{sid.removeprefix('tr_')}"] for sid in _bile_ids(r)
@@ -341,7 +341,7 @@ def test_the_duct_collects_everything_of_few_zones(
     assert r[DUCT] / released == pytest.approx(1.0, abs=1e-6)
 
 
-def _conductances(r: roadrunner.RoadRunner, n: int) -> list[float]:
+def _conductances(r: CoreRunner, n: int) -> list[float]:
     """The conductance (l/min) of every interface of the chain from z<n> to the duct.
 
     The concentration of zone `k` is `k` mM, so every interface of the chain has

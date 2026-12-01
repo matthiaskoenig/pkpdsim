@@ -1,15 +1,11 @@
-"""Shared helpers of the perfusion tests.
-
-The tests compile their models at `JIT_OPTIMIZATION` (`O0`) as the PBPK tests
-do, with the same autouse fixture.
-"""
+"""Shared helpers of the perfusion tests."""
 
 import dataclasses
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pbpk.conftest import JIT_OPTIMIZATION, compiled, jit_optimization
+from pbpk.conftest import compiled
 from sbmlutils.factory import Compartment, FactoryResult, Model, Parameter, create_model
 from sbmlutils.metadata import SBO
 
@@ -29,15 +25,13 @@ from pkpdsim.perfusion.units import PU
 from pkpdsim.species import Species as BuildSpecies
 
 if TYPE_CHECKING:
-    import roadrunner
+    from core_runner import CoreRunner
 
 __all__ = [
     "CELLS",
-    "JIT_OPTIMIZATION",
     "VASCULAR",
     "ZONE",
     "generic_definition",
-    "jit_optimization",
     "kidney_definition",
     "liver_definition",
     "load_circuit",
@@ -150,7 +144,7 @@ def zone_model(
     return create_model(model, filepath=path, sbml_level=3, sbml_version=2)
 
 
-def load_zone(path: Path) -> roadrunner.RoadRunner:
+def load_zone(path: Path) -> CoreRunner:
     """Load a written zone model at `O0` with tight integrator tolerances."""
     r = compiled(path)
     r.integrator.absolute_tolerance = 1e-14
@@ -235,6 +229,6 @@ def generic_definition(
     )
 
 
-def load_circuit(path: Path) -> roadrunner.RoadRunner:
+def load_circuit(path: Path) -> CoreRunner:
     """Load a built circuit at `O0` with tight integrator tolerances."""
     return load_zone(path)

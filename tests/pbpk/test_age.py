@@ -256,7 +256,7 @@ def test_the_sex_factor_is_in_the_female_build_only(builds: dict[Sex, Path]) -> 
     male = individuals(builds[Sex.MALE])()
     female = individuals(builds[Sex.FEMALE])()
     assert female[sex_factor(key)] == 1.2
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError, match="no selections"):
         male[sex_factor(key)]
 
 

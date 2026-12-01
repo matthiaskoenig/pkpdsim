@@ -257,12 +257,12 @@ def _rectal_auc(result: BuildResult, portal: float) -> tuple[float, float]:
     out = ids.flat(Organ.LIVER, ids.outflow_reaction(Part.PLASMA, S))
     metabolism = ids.flat(Organ.LIVER, "DRGLI")
     r.timeCourseSelections = ["time", venous, out, metabolism]
-    result = r.simulate(0, 3 * DAY, 30001)
-    t, c = result[:, 0], result[:, 1]
+    s = r.simulate(0, 3 * DAY, 30001)
+    t, c = s[:, 0], s[:, 1]
     # the liver is one well-stirred compartment (perfusion-limited, first
     # order): the fraction of its inflow which leaves it unmetabolized is the
     # same at every time, the hepatic availability
-    j_out, j_met = result[-20000, 2], result[-20000, 3]
+    j_out, j_met = s[-20000, 2], s[-20000, 3]
     return float(np.trapezoid(c, t)), float(j_out / (j_out + j_met))
 
 

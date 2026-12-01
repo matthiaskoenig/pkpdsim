@@ -135,9 +135,7 @@ class PBPKDefinition:
             the newborn to 100 years. Without it (the default) the model is
             that of the reference individual of 35 years (`AGE_REFERENCE`),
             it has no `AGE`, and its curves are constants: a model of adults
-            pays nothing for the age. A build over age needs the roadrunner
-            with the cache of the initial value resolvers (see
-            `docs/pbpk/physiology.md`).
+            pays nothing for the age (see `docs/pbpk/physiology.md`).
         species: the species of the model, chosen when it is built: the
             human (ICRP 89, the default) or a laboratory animal (`Species.RAT`,
             `MOUSE`, `PIG`) with the reference animal of

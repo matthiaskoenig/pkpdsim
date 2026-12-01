@@ -9,7 +9,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import (
     Creator,
     Uncertainty,
@@ -86,12 +86,12 @@ def _closed(substance: Substance, sid: str = "closed") -> PBPKDefinition:
     )
 
 
-def _build(d: PBPKDefinition, path: Path) -> roadrunner.RoadRunner:
+def _build(d: PBPKDefinition, path: Path) -> CoreRunner:
     """Build and load a definition."""
     return load(build(d, path))
 
 
-def _drift(r: roadrunner.RoadRunner, sids: list[str], tend: float = DAY) -> float:
+def _drift(r: CoreRunner, sids: list[str], tend: float = DAY) -> float:
     """The relative change of the amount of substances (species, sinks, doses)."""
 
     def amount() -> float:
@@ -114,7 +114,7 @@ def _flat(result: BuildResult) -> libsbml.SBMLDocument:
 
 
 def test_build_validates_and_flattens(simple: BuildResult) -> None:
-    """Both files exist, are valid SBML and the flat model loads in roadrunner."""
+    """Both files exist, are valid SBML and the flat model loads in the engine core."""
     assert simple.comp_path.name == "simple.xml"
     assert simple.flat_path.name == "simple_flat.xml"
     for path in (simple.comp_path, simple.flat_path):
@@ -269,15 +269,15 @@ def test_flat_ids_follow_scheme(simple: BuildResult) -> None:
 def test_load_time(simple: BuildResult) -> None:
     """The flat model loads fast in sbmlsim.
 
-    Every quantity of parameters only is an initial assignment, since
-    roadrunner inlines assignment rules: with the deep rules of the physiology
-    the simple model took 28.8 s to compile (LLJIT O2), now about 2 s. The CPU
+    Every quantity of parameters only is an initial assignment, since a
+    compiler which inlines assignment rules repeats the deep rules of the
+    physiology: they took 28.8 s to compile in roadrunner (LLJIT O2), the
+    initial assignments about 2 s; the engine core loads it in less. The CPU
     time of the compile grows with the contention of the parallel test run
     (11 s observed among the workers), so the test runs only serially, in a
     run without pytest-xdist (`pytest -n 0`, the second command of tox and so
     of continuous integration); the structural guard
-    `test_rules_read_a_state` runs in every run. The model is compiled at the
-    level of production, `O2`, not at the level of the tests. The compile of
+    `test_rules_read_a_state` runs in every run. The compile of
     the same model takes what the machine takes: 10.6 s of CPU on a windows
     runner of continuous integration when the test was written, 15.1 to
     15.7 s on the windows and macos runners of 2026-11 and 20 s on a
@@ -288,7 +288,7 @@ def test_load_time(simple: BuildResult) -> None:
     initial assignments took 2 s, i.e. 14 times the compile of its machine.
     """
     start = time.process_time()
-    load(simple, "O2")
+    load(simple)
     assert time.process_time() - start < 30.0
 
 

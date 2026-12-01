@@ -118,16 +118,19 @@ glimepiride_body.xml glimepiride_body_flat.xml
 
 ## 5. Simulate an oral dose
 
-The flat model is loaded as sbmlsim loads it (`load_roadrunner`, the production path of the experiments). The dose is the dose state `PODOSE_gli` in mg; the arm vein plasma concentration `Carm_gli` (mM) is the observable which plasma data map to.
+The flat model is loaded in the engine core of sbmlsim, which every experiment simulates with. The dose is the dose state `PODOSE_gli` in mg, set at the start of the simulation; the arm vein plasma concentration `Carm_gli` (mM) is the observable which plasma data map to.
 
 ```python
 import numpy as np
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Change, Simulation
+from sbmlsim.simulator import Simulator
 
-r = load_roadrunner(result.flat_path)
-r.timeCourseSelections = ["time", "Carm_gli", "Aurine_gli_m1", "Aurine_gli_m2"]
-r["PODOSE_gli"] = 4.0  # mg
-s = r.simulate(0, 24 * 60, 1441)  # min
+simulator = Simulator(n_workers=1)
+selections = ["time", "Carm_gli", "Aurine_gli_m1", "Aurine_gli_m2"]
+r = simulator.load(AbstractModel(source=result.flat_path, selections=selections))
+dose = Change(times=0.0, values={"PODOSE_gli": 4.0})  # mg
+s = simulator.simulate(r, Simulation(end=24 * 60, times=range(1441), changes=[dose]))
 
 carm = s["Carm_gli"] * 1000  # µM
 i = int(np.argmax(carm))
@@ -146,15 +149,18 @@ The other observables are read the same way: `Cve_gli` (the venous plasma), `Chv
 
 ## 6. Change the individual
 
-The covariates are initial values: an experiment of sbmlsim changes them before the simulation, and every organ volume and flow follows. With plain roadrunner the initial value is set and the model reset:
+The covariates are initial values: a simulation of sbmlsim changes them before its initialization (`preinit_changes`, as an experiment does), and every organ volume and flow follows:
 
 ```python
-r.resetAll()
+values = simulator.load(
+    AbstractModel(source=result.flat_path, selections=["time", "Vad", "Vli", "CO"])
+)
 for bw in (73.0, 100.0):
-    r.setValue("init(BW)", bw)
-    r.reset()
+    individual = Simulation(end=1.0, times=[0.0], preinit_changes={"BW": bw})
+    v = simulator.simulate(values, individual)
     print(
-        f"BW {r['BW']:.0f} kg: Vad {r['Vad']:.1f} l, Vli {r['Vli']:.2f} l, CO {r['CO']:.2f} l/min"
+        f"BW {bw:.0f} kg: Vad {v['Vad'][0]:.1f} l, Vli {v['Vli'][0]:.2f} l, "
+        f"CO {v['CO'][0]:.2f} l/min"
     )
 ```
 

@@ -54,7 +54,9 @@ A definition of what is specific to the substance, and the library writes the wh
 from pathlib import Path
 from tempfile import mkdtemp
 
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Change, Simulation
+from sbmlsim.simulator import Simulator
 
 from pkpdsim.pbpk import Binding, Excretion, Kp, PBPKDefinition, Route, Substance, build
 
@@ -77,13 +79,16 @@ definition = PBPKDefinition(
 # the library adds the physiology, the organs, the routes and the observers
 model = build(definition, Path(mkdtemp()))
 
-r = load_roadrunner(model.flat_path)
-r.timeCourseSelections = ["time", "Carm_drg"]
-r["PODOSE_drg"] = 10.0  # mg
-s = r.simulate(0, 24 * 60, 1441)  # min
+simulator = Simulator(n_workers=1)
+r = simulator.load(
+    AbstractModel(source=model.flat_path, selections=["time", "Carm_drg"])
+)
+dose = Change(times=0.0, values={"PODOSE_drg": 10.0})  # mg
+s = simulator.simulate(r, Simulation(end=24 * 60, times=range(1441), changes=[dose]))
 
 carm = 1000 * s["Carm_drg"]  # µM
-print(f"BW {r['BW']:.0f} kg, Vli {r['Vli']:.2f} l, Qh {r['Qh']:.2f} l/min")
+bw, vli, qh = (r.loaded_value(sid) for sid in ("BW", "Vli", "Qh"))
+print(f"BW {bw:.0f} kg, Vli {vli:.2f} l, Qh {qh:.2f} l/min")
 print(f"Cmax {carm.max():.3f} µM, C(24 h) {carm[-1]:.3f} µM")
 ```
 
@@ -117,7 +122,7 @@ If you use `pkpdsim` please cite the archived software on [Zenodo](https://doi.o
 
 ## Installation
 
-`pkpdsim` requires python >= 3.14, simulates with sbmlsim 0.57 (`sbmlsim>=0.57.0`, installed with it) and is available from [pypi](https://pypi.org/project/pkpdsim/). sbmlsim needs a build of the `develop` branch of libroadrunner, which the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels) serves, see [Installation](https://matthiaskoenig.github.io/pkpdsim/installation/):
+`pkpdsim` requires python >= 3.14, simulates with the engine core of sbmlsim (sbmlsim-core, installed with it) and is available from [pypi](https://pypi.org/project/pkpdsim/). sbmlsim up to 0.60 still requires a build of the `develop` branch of libroadrunner (no import of pkpdsim), which the package index [roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels) serves, see [Installation](https://matthiaskoenig.github.io/pkpdsim/installation/):
 
 ```bash
 uv add pkpdsim

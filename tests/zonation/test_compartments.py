@@ -5,7 +5,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import Compartment, create_model
 
 from pkpdsim.database.tables import entry
@@ -162,7 +162,7 @@ def test_the_size_in_the_file_is_what_the_initial_assignment_evaluates(
         for i in range(written.getNumCompartments())
     }
     assert len(sizes) == len(model.compartments) > 0
-    rr = roadrunner.RoadRunner(str(path))
+    rr = CoreRunner(str(path))
     for sid, size in sizes.items():
         assert size > 0.0, sid
         assert rr[sid] == pytest.approx(size, rel=1e-12), sid
@@ -178,7 +178,7 @@ def test_the_initial_assignments_evaluate_to_the_layer_volumes(
     model = ZonationBuilder(settings, (), None).build()
     path = tmp_path / "liver.xml"
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-    rr = roadrunner.RoadRunner(str(path))
+    rr = CoreRunner(str(path))
     par = rr[ids.PARENCHYMA] * rr[ids.MASS] / rr[ids.DENSITY]
     # the reference liver of the table, in kg and kg/l
     assert rr[ids.MASS] == pytest.approx(_table_mass())

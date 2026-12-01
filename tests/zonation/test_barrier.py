@@ -11,7 +11,7 @@ from pathlib import Path
 import libsbml
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import create_model
 
@@ -76,7 +76,7 @@ def _barrier(
     porosity: float | None = None,
     builder: ZonationBuilder | None = None,
     **kwargs: object,
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A tracer in the plasma of every zone, with the transcellular paths set."""
     if porosity is not None:
         kwargs |= {"porosity_pp": porosity, "porosity_pc": porosity}
@@ -98,18 +98,18 @@ def _barrier(
     return r
 
 
-def _fenestral_fluxes(r: roadrunner.RoadRunner) -> list[float]:
+def _fenestral_fluxes(r: CoreRunner) -> list[float]:
     """The rate of the fenestral path (mmole/min) of every zone."""
     n = sum(1 for sid in r.model.getReactionIds() if sid.startswith("FEN_tr_"))
     return [r[f"FEN_tr_{ids.zone(k)}"] for k in range(1, n + 1)]
 
 
-def _flux(r: roadrunner.RoadRunner) -> float:
+def _flux(r: CoreRunner) -> float:
     """The rate of both paths from the plasma into the Disse space, first zone."""
     return r["FEN_tr_z1"] + r["END_tr_z1_in"]
 
 
-def _arrived(r: roadrunner.RoadRunner, horizon: float) -> float:
+def _arrived(r: CoreRunner, horizon: float) -> float:
     """The amount (mmole) in the space of Disse of the first zone after `horizon` min."""
     r.simulate(0, horizon, 101)
     return r["[tr_disse_z1]"] * r["V_disse_z1"]
@@ -211,7 +211,7 @@ def test_a_profile_scales_the_gradient(tmp_path: Path) -> None:
         assert b == pytest.approx(a * f)
 
 
-def _mismatch(r: roadrunner.RoadRunner, floor: float = 0.0) -> float:
+def _mismatch(r: CoreRunner, floor: float = 0.0) -> float:
     """The relative difference of plasma and Disse concentration at 0.5 min.
 
     No absolute tolerance: the tracer washes out of the lumen, so a late sample
@@ -424,7 +424,7 @@ def test_the_processes_are_registered() -> None:
     } <= processes
 
 
-def _mean_residence_time(r: roadrunner.RoadRunner) -> float:
+def _mean_residence_time(r: CoreRunner) -> float:
     """The mean time (min) a bolus in the first plasma takes to leave the chain."""
     n = sum(1 for sid in r.model.getFloatingSpeciesIds() if "_plasma_" in sid)
     for k in range(1, n + 1):
@@ -494,7 +494,7 @@ def test_the_fenestral_clearance_is_p_times_a_in_litres_per_minute(
     create_model(
         builder.build(), filepath=path, sbml_level=3, sbml_version=2, validate=False
     )
-    r = roadrunner.RoadRunner(str(path))
+    r = CoreRunner(str(path))
     r["P_fen_tr"] = 5.45e-9
     r[ids.porosity("z1")] = 1.0
     r[ids.area("pd", "z1")] = 11.26
@@ -553,7 +553,7 @@ def _steady(
     n: int = 10,
     geometry: Geometry = Geometry.SINUSOID,
     p_onc: float | None = None,
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A pressure-driven chain at the steady state of an inflow of 1 mM.
 
     The axial diffusion is switched off (`D_tr = 0`), so the convection, the
@@ -586,7 +586,7 @@ def _steady(
     return r
 
 
-def _profile(r: roadrunner.RoadRunner, layer: Layer | str, n: int = 10) -> list[float]:
+def _profile(r: CoreRunner, layer: Layer | str, n: int = 10) -> list[float]:
     """The concentrations of a layer over the zones."""
     return [r[f"[{ids.species('tr', layer, ids.zone(k))}]"] for k in range(1, n + 1)]
 

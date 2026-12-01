@@ -2,7 +2,7 @@
 
 The physiology of a woman changes over the pregnancy: the cardiac output and the blood volume rise, the blood is diluted, the GFR rises by a third, the albumin falls by a quarter and the activity of several enzymes changes. A model with a pregnancy (`PBPKDefinition(sex=Sex.FEMALE, pregnancy=Pregnancy())`, `pkpdsim.pbpk.pregnancy`, #134) knows the gestational age, and with the fetoplacental unit it gives the fetal exposure next to the maternal one.
 
-- `GA` is the gestational age (weeks since the first day of the last menstrual period, 0 not pregnant, 40 at term): an initial value as the covariates, which an experiment sets before the simulation (`preinit_changes`, or `init(GA)` in roadrunner). `Pregnancy(ga=30.0)` is the default of the build.
+- `GA` is the gestational age (weeks since the first day of the last menstrual period, 0 not pregnant, 40 at term): an initial value as the covariates, which an experiment sets before the simulation (`preinit_changes`). `Pregnancy(ga=30.0)` is the default of the build.
 - Every change of the maternal physiology is a factor `fpreg_<key>` of the published fits (`database/tables/pregnancy_human.toml`), 1 at GA 0 and linear between the gestational ages of the table. It multiplies its quantity as the factors of the impairment do: the cardiac output and with it every organ flow, the blood volume, the hematocrit, the GFR, the kidney flow, the plasma albumin and alpha-1-acid glycoprotein (so fu of a bound substance rises), the small intestinal transit and the activity of the enzymes and transporters of the liver and the kidney.
 - The body weight `BW` stays the body weight before the pregnancy, from which the organs of the woman are scaled. The masses of the pregnancy (fetus, placenta, amniotic fluid and the gain of the uterus and of the breasts) are added to `BW_total`, the weight of the pregnant woman, and take no drug except the fetus and the placenta.
 - The fits of Dallmann 2017 and Dallmann 2018 are of the fertilization age, two weeks after the last menstrual period, so every factor is 1 up to GA 2.
@@ -78,7 +78,9 @@ The same oral dose at four gestational ages: the maternal exposure falls (haemod
 from pathlib import Path
 
 import numpy as np
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Change, Simulation
+from sbmlsim.simulator import Simulator
 
 from pkpdsim.pbpk import (
     MM,
@@ -124,13 +126,15 @@ output = Path("models")
 output.mkdir()
 result = build(definition, output)
 
-r = load_roadrunner(result.flat_path)
+simulator = Simulator(n_workers=1)
+selections = ["time", "Carm_drg", "[Cfet_drg]", "[Car_drg]"]
+r = simulator.load(AbstractModel(source=result.flat_path, selections=selections))
+dose = Change(times=0.0, values={"PODOSE_drg": 10.0})  # mg
 for ga in (0.0, 13.0, 26.0, 40.0):
-    r.setValue("init(GA)", ga)
-    r.resetAll()
-    r.timeCourseSelections = ["time", "Carm_drg", "[Cfet_drg]", "[Car_drg]"]
-    r["PODOSE_drg"] = 10.0  # mg
-    s = r.simulate(0, 48 * 60, 2881)
+    study = Simulation(
+        end=48 * 60, times=range(2881), preinit_changes={"GA": ga}, changes=[dose]
+    )
+    s = simulator.simulate(r, study)
     carm = s["Carm_drg"] * 1000  # µM
     auc = float(np.trapezoid(carm, s["time"])) / 60  # µM*h
     ratio = float(np.trapezoid(s["[Cfet_drg]"], s["time"])) / float(

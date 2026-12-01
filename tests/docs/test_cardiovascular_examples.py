@@ -100,7 +100,7 @@ def test_pressure_calibration_matches_current_consistent_sbml(
     selections = ["CO", "CV_P_po", "CV_P_li"]
     for organ in pressure["organs"]:
         selections += [f"CV_R_{organ['id']}", f"Q{organ['id']}"]
-    result = Simulator(engine="core", n_workers=1).simulate(
+    result = Simulator(n_workers=1).simulate(
         AbstractModel(source=sbml["pressure"], selections=selections),
         Simulation(end=1e-9, times=[0.0]),
     )
@@ -165,7 +165,7 @@ def test_live_javascript_perturbations_match_ida(
         check=True,
     )
     browser_values = json.loads(result.stdout)
-    simulator = Simulator(engine="core", n_workers=1, **INTEGRATOR)
+    simulator = Simulator(n_workers=1, **INTEGRATOR)
     quantities = {
         "ppo": "CV_P_po",
         "pli": "CV_P_li",
@@ -261,7 +261,7 @@ def test_preview_samples_match_a_fresh_ida_integration(
     reference = np.array(table["values"])
     reference = reference[reference[:, 0] <= 1.2]
     columns = table["columns"]
-    result = Simulator(engine="core", n_workers=1, **INTEGRATOR).simulate(
+    result = Simulator(n_workers=1, **INTEGRATOR).simulate(
         AbstractModel(source=sbml["heart"], selections=columns),
         Simulation(
             end=float(reference[-1, 0]) / 60, times=(reference[:, 0] / 60).tolist()

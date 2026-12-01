@@ -40,7 +40,7 @@ individual; the interstitial fraction is the interstitial fraction of the
 tissue without blood (Schmitt 2008) times the tissue share `1 - f_vas`.
 
 A covariate or a factor of organ function is an initial value: changed before
-the simulation (a change of an experiment, `init(...)` in roadrunner), every
+the simulation (a change before the initialization, `preinit_changes`), every
 quantity which depends on it follows; changed during a simulation, nothing
 follows (unless the definition names it `dynamic`, see
 `pkpdsim.pbpk.builder`).

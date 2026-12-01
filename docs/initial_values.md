@@ -11,7 +11,7 @@ A model with a substance `x` in the venous blood, the liver and the urine, loade
 ```python
 from pathlib import Path
 
-from sbmlsim.model import load_model
+from sbmlsim.simulator import Simulator
 from sbmlutils.factory import Compartment, Model, Species, create_model
 
 from pkpdsim.initial_values import init_concentrations_changes
@@ -30,7 +30,7 @@ model = Model(
     ],
 )
 create_model(model, filepath=Path("distribution.xml"), validate=False)
-sbml_model = load_model("distribution.xml", engine="core")
+sbml_model = Simulator(n_workers=1).load("distribution.xml")
 
 changes = init_concentrations_changes(sbml_model, "x", 2.0)
 print(changes)
@@ -40,16 +40,17 @@ print(changes)
 {'[Cli_plasma_x]': 2.0, '[Cve_x]': 2.0}
 ```
 
-The species are read from the symbols of the model and not from a loaded simulator, so the changes of a model of the engine core are the ones of a model of roadrunner, of COPASI and of AMICI. The keys are the selections of sbmlsim, which every engine reads: `[sid]` the concentration of a species and `sid` its amount (`init_amounts_changes`). The changes are applied to the initial values of the model before the simulation starts: a `Simulation` of sbmlsim takes them as its `preinit_changes`, here they are set in roadrunner directly:
+The species are read from the symbols of the model and not from a simulation of it. The keys are the selections of sbmlsim: `[sid]` the concentration of a species and `sid` its amount (`init_amounts_changes`). The changes are applied to the initial values of the model before the simulation starts, a `Simulation` of sbmlsim takes them as its `preinit_changes`:
 
 ```python
-import roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Simulation
 
-r = roadrunner.RoadRunner("distribution.xml")
-for key, value in changes.items():
-    r.setValue(f"init({key})", value)
-r.reset()
-print(r.getValue("[Cve_x]"), r.getValue("[Cli_plasma_x]"), r.getValue("Aurine_x"))
+selections = ["time", "[Cve_x]", "[Cli_plasma_x]", "Aurine_x"]
+simulator = Simulator(n_workers=1)
+r = simulator.load(AbstractModel(source="distribution.xml", selections=selections))
+s = simulator.simulate(r, Simulation(end=1.0, times=[0.0], preinit_changes=changes))
+print(s["[Cve_x]"][0], s["[Cli_plasma_x]"][0], s["Aurine_x"][0])
 ```
 
 ```text

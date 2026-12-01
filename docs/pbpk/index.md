@@ -50,6 +50,6 @@ The models are simulated, fitted and assessed with sbmlsim; these pages are its 
 - [Models and their commands](../models.md) - how a model package describes itself once as a `PKPDModel`, and what the commands take from it.
 - [Commands](../commands.md) - the six commands which work with every model package, and their options.
 - [Study data](../data.md) - the studies curated in PK-DB and the subset of them a model keeps in its own folder.
-- [Timecourses in parts](../timecourse.md) - a model simulated directly with roadrunner in parts, one part after the other in one timecourse.
+- [Timecourses in parts](../timecourse.md) - a model simulated directly with the simulator of sbmlsim in parts, one part after the other in one timecourse.
 - [Release of a model repository](../release.md) - the complete release of the repository of a model with `pkpd_release`.
 - [Licenses](../licenses.md) - the license texts of the COMBINE archive of a model.

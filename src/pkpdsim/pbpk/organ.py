@@ -1490,8 +1490,8 @@ class StandardBuilder(OrganBuilder):
         if saturable is not None and plan is not None and s.sid in plan.solved:
             # the root which the top model solves with the baseline
             # (`stationary.solved_baseline`), read once instead of a second
-            # root of the arterial plasma: roadrunner inlines every initial
-            # assignment a start reads (the load time)
+            # root of the arterial plasma: a compiler which inlines every
+            # initial assignment a start reads would repeat it (the load time)
             return self._input(
                 ids.steady_plasma(self.organ, s.sid),
                 U.mM,

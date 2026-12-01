@@ -247,7 +247,8 @@ def reduced(steady: OrganSteady, ps_fu: str | None, kp: str | None) -> tuple[str
             "exchange and Kp)."
         )
     # the exchange and the clearance of the tissue in series, each read once
-    # (roadrunner inlines every initial assignment a start reads)
+    # (a compiler which inlines every initial assignment a start reads would
+    # repeat it)
     cleared = f"{ONE} / ({ONE} / ({kp} * ({cl_ti})) + {ONE} / ({ps_fu}))"
     passed = (
         "0" if r_ti == "0" else f"({r_ti}) / ({ONE} + {kp} * ({cl_ti}) / ({ps_fu}))"
@@ -873,8 +874,8 @@ class _Organ:
 
         `lambda = G + 1/(1/CLss + 1/R)`, `sigma = Rss/(1 + CLss/R)`: the
         forms of `G + R*CLss/(R + CLss)` and `R*Rss/(R + CLss)` which read
-        the clearance and the flow once (roadrunner inlines every initial assignment it reads,
-        the load time grows with the copies of the flows).
+        the clearance and the flow once (a compiler which inlines every initial
+        assignment it reads grows its load time with the copies of the flows).
         """
         if self.clearance == "0":
             return self.filtrate, self.rate
@@ -1141,12 +1142,9 @@ def check_built(plan: SteadyPlan, flat_path: Path) -> None:
     the model derives the rate which closes the balance (e.g. a supply) from
     the baseline (the formulas of `pkpdsim.pbpk.steady_state`).
 
-    The model is the one of the cache of the library (`loaded_model` of
-    `pkpdsim.pbpk.flat_model`), compiled once per process in a compatible
-    engine: the build
-    has just written the flat model, so the check compiles it and the
-    equilibration takes it from the cache instead of compiling it a second
-    time (a compile of a model of the library takes seconds).
+    The rates are the reaction rates of the model in the engine core at its
+    initial state, which the check sums by the stoichiometry of the venous
+    pool (`_core_venous_balances`).
 
     Args:
         plan: the plan of the definition.
@@ -1157,26 +1155,7 @@ def check_built(plan: SteadyPlan, flat_path: Path) -> None:
     """
     if not plan.pinned:
         return
-    # A factory without pinned substances imports no simulation engine.
-    from sbmlsim.model import RoadrunnerSBMLModel
-
-    from pkpdsim.pbpk.flat_model import loaded_model
-
-    model = loaded_model(flat_path)
-    if isinstance(model, RoadrunnerSBMLModel):
-        r = model.r_loaded
-        rates = list(r.getRatesOfChange())
-        state = {r.model.getStateVectorId(i): rates[i] for i in range(len(rates))}
-        amounts = {
-            sid: float(r.model[ids.pool_species(Pool.VENOUS, sid)])
-            for sid in plan.pinned
-        }
-        balances = {
-            sid: (amounts[sid], state.get(ids.pool_species(Pool.VENOUS, sid), 0.0))
-            for sid in plan.pinned
-        }
-    else:
-        balances = _core_venous_balances(flat_path, plan.pinned)
+    balances = _core_venous_balances(flat_path, plan.pinned)
     for sid in sorted(plan.pinned):
         amount, rate = balances[sid]
         relative = abs(rate) / amount if amount > 0 else abs(rate)
@@ -1204,6 +1183,8 @@ def _core_venous_balances(
     from sbmlsim.simulation import Simulation
     from sbmlsim.simulator import Simulator
 
+    from pkpdsim.timecourse import START_END
+
     doc = libsbml.readSBMLFromFile(str(flat_path))
     model = doc.getModel()
     venous = {sid: ids.pool_species(Pool.VENOUS, sid) for sid in substances}
@@ -1222,11 +1203,11 @@ def _core_venous_balances(
             if coefficient:
                 coefficients[sid][reaction.getId()] = coefficient
     reactions = {rid for terms in coefficients.values() for rid in terms}
-    result = Simulator(engine="core", n_workers=1).simulate(
+    result = Simulator(n_workers=1).simulate(
         AbstractModel(
             source=flat_path, selections=[*venous.values(), *sorted(reactions)]
         ),
-        Simulation(end=1e-9, times=[0.0]),
+        Simulation(end=START_END, times=[0.0]),
     )
     return {
         sid: (

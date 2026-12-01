@@ -13,7 +13,6 @@ with the PK battery the same checks.
 """
 
 import dataclasses
-import importlib.util
 import json
 import math
 import re
@@ -36,9 +35,6 @@ from pkpdsim.credibility import DOSE_STATES, EXTENSIONS, PK_BATTERY
 from pkpdsim.credibility.ratios import section_pairs
 from pkpdsim.data import StudyRecord, study_record_path, table_digests
 from pkpdsim.model import PKPDModel
-
-#: whether AMICI, the second engine of the PK battery, is installed
-AMICI = importlib.util.find_spec("amici") is not None
 
 DATA = Path(__file__).parent / "data" / "credibility"
 
@@ -309,11 +305,13 @@ def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
     assert (new.provenance.commit, new.provenance.dirty) == ("0123abc", None)
     assert new.verification is not None and new.verification.battery is not None
     battery = {r.check.id: r.status.value for r in new.verification.battery.results}
-    assert list(battery) == list(PK_BATTERY.order)
+    # sbmlsim up to 0.60 still runs the check `cross_simulator`, which the PK
+    # battery leaves out of every build: sbmlsim-compare compares the engines
+    assert battery.pop("cross_simulator", "not_applicable") == "not_applicable"
+    assert list(battery) == [c for c in PK_BATTERY.order if c != "cross_simulator"]
     # the toy has no substance with a molecular weight and does not start at
     # its steady state; the generic non-negativity runs on every model, and the
-    # dose states need neither a substance nor a simulation; the cross simulator
-    # of the PK battery is AMICI, which an environment of the extra `amici` has
+    # dose states need neither a substance nor a simulation
     assert battery == {
         "dose_states": "passed",
         "mass_balance": "not_applicable",
@@ -321,7 +319,6 @@ def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
         "zero_dose": "not_applicable",
         "steady_state": "not_applicable",
         "superposition": "not_applicable",
-        "cross_simulator": "passed" if AMICI else "not_applicable",
         "plausibility": "passed",
         "rebuild": "passed",
     }
@@ -469,12 +466,15 @@ def test_the_battery_of_the_drug_model_of_pkpdsim_0_19(tmp_path: Path) -> None:
     old = Battery.from_dict(
         json.loads((DATA / "battery-drug-0.19.json").read_text(encoding="utf-8"))
     )
-    new = run_battery(_model(tmp_path), rebuild=False, cross_simulator=False)
+    new = run_battery(_model(tmp_path), rebuild=False)
     added = {c.id for c in CHECKS_AFTER_0_19}
     assert added <= {r.check.id for r in new.results}
-    results = [r for r in new.results if r.check.id not in added]
-    assert [r.check.id for r in results] == [r.check.id for r in old.results]
-    for before, after in zip(old.results, results, strict=True):
+    # the check `cross_simulator` is retired: sbmlsim-compare compares the engines
+    retired = {"cross_simulator"}
+    results = [r for r in new.results if r.check.id not in added | retired]
+    before_results = [r for r in old.results if r.check.id not in retired]
+    assert [r.check.id for r in results] == [r.check.id for r in before_results]
+    for before, after in zip(before_results, results, strict=True):
         assert (after.status, after.cases) == (before.status, before.cases), after
         assert _same_noise(after.largest, before.largest), (
             after.check.id,

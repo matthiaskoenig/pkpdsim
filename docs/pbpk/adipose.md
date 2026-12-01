@@ -183,7 +183,9 @@ A drug which lowers the body weight by 20 % at its set point, infused to a stead
 ```python
 from pathlib import Path
 
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Simulation
+from sbmlsim.simulator import Simulator
 
 from pkpdsim.pbpk import (
     MM,
@@ -231,13 +233,17 @@ definition = PBPKDefinition(
 )
 paths = build(definition, Path("."))
 
-r = load_roadrunner(paths.flat_path)
-r.setValue("init(BW)", 105.0)
-r.setValue("init(Ri_drg)", 5.0e-3)
-r.timeCourseSelections = ["time", "BW", "Mad", "BMI", "CO", "GFR", "fimp_li_cyp3a4"]
-result = r.simulate(0.0, 52 * 7 * 24 * 60.0, 2000)
-names = result.colnames
-start, end = result[0], result[-1]
+names = ["time", "BW", "Mad", "BMI", "CO", "GFR", "fimp_li_cyp3a4"]
+simulator = Simulator(n_workers=1)
+r = simulator.load(AbstractModel(source=paths.flat_path, selections=names))
+weeks = 52 * 7 * 24 * 60.0
+year = Simulation(
+    end=weeks,
+    times=[weeks * k / 1999 for k in range(2000)],
+    preinit_changes={"BW": 105.0, "Ri_drg": 5.0e-3},
+)
+result = simulator.simulate(r, year)
+start, end = result.values[0], result.values[-1]
 
 
 def at(row: "list[float]", name: str) -> float:

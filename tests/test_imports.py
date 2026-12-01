@@ -69,3 +69,26 @@ def test_importing_pkpdsim_alone_imports_no_matplotlib_or_seaborn() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_no_module_of_the_package_imports_roadrunner() -> None:
+    """pkpdsim simulates with the engine core of sbmlsim alone, no module imports roadrunner."""
+    import ast
+    from pathlib import Path
+
+    import pkpdsim
+
+    found = []
+    for path in sorted(Path(pkpdsim.__file__).parent.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            for name in names:
+                if name.split(".")[0] == "roadrunner" or "model_roadrunner" in name:
+                    found.append(f"{path.name}:{node.lineno} {name}")
+    assert not found, found

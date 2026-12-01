@@ -151,7 +151,7 @@ EXAMPLES = (
 
 
 def _simulator() -> Simulator:
-    return Simulator(engine="core", n_workers=1, **INTEGRATOR)
+    return Simulator(n_workers=1, **INTEGRATOR)
 
 
 def pressure_reference(path: Path) -> dict[str, Any]:

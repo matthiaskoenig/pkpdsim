@@ -325,9 +325,9 @@ def _auc(
     in it and the unbound concentration of the inhibitor in the liver over
     the time.
     """
-    import roadrunner
+    from core_runner import CoreRunner
 
-    assert isinstance(r, roadrunner.RoadRunner)
+    assert isinstance(r, CoreRunner)
     c = f"[{ids.pool_species(Pool.VENOUS, sid)}]"
     iu = ids.flat(Organ.LIVER, ids.unbound(Part.ORGAN, "inh"))
     r[ids.iv_dose(sid)] = dose

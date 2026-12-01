@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 
 from pkpdsim.pbpk import (
     FirstOrder,
@@ -77,7 +77,7 @@ def _built(tmp_path: Path, liver: OrganComponent | None) -> Path:
 
 def _after(
     tmp_path: Path, *interventions: Intervention, **kwargs: object
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A model of the rat lobes with the changes of the interventions applied."""
     liver = LobedLiver(**kwargs)  # ty: ignore[invalid-argument-type]
     changes: dict[str, float] = {}
