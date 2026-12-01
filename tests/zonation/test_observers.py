@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import Parameter, Reaction, create_model
 
@@ -112,9 +112,7 @@ def _model_path(
     return path
 
 
-def _runner(
-    tmp_path: Path, settings: ZonationSettings, **kwargs: object
-) -> roadrunner.RoadRunner:
+def _runner(tmp_path: Path, settings: ZonationSettings, **kwargs: object) -> CoreRunner:
     """The roadrunner model with the transcellular paths open and tight tolerances."""
     path = _model_path(tmp_path, settings, **kwargs)  # ty: ignore[invalid-argument-type]
     changes = {}
@@ -130,7 +128,7 @@ def _runner(
     return r
 
 
-def _layer_tokens(r: roadrunner.RoadRunner) -> list[str]:
+def _layer_tokens(r: CoreRunner) -> list[str]:
     """The layers of the drug in the first zone, read from the species of the model."""
     return [
         sid.removeprefix("drg_").removesuffix("_z1")
@@ -139,9 +137,7 @@ def _layer_tokens(r: roadrunner.RoadRunner) -> list[str]:
     ]
 
 
-def _load(
-    r: roadrunner.RoadRunner, settings: ZonationSettings, c: float = 1.0
-) -> float:
+def _load(r: CoreRunner, settings: ZonationSettings, c: float = 1.0) -> float:
     """Put `c` mM into every layer of every zone and record it as the dose, return mmole.
 
     The dose is computed from the compartment volumes of the model and added
@@ -163,7 +159,7 @@ def _plasma(settings: ZonationSettings) -> str:
     return ids.VASCULAR if settings.geometry is Geometry.WELL_STIRRED else Layer.PLASMA
 
 
-def _zone_values(r: roadrunner.RoadRunner, settings: ZonationSettings) -> list[float]:
+def _zone_values(r: CoreRunner, settings: ZonationSettings) -> list[float]:
     """The concentration in the blood of every zone, periportal first."""
     return [
         r[f"[{ids.species('drg', _plasma(settings), ids.zone(k))}]"]
@@ -173,7 +169,7 @@ def _zone_values(r: roadrunner.RoadRunner, settings: ZonationSettings) -> list[f
 
 def _run(
     tmp_path: Path, n: int = 10, horizon: float = 5.0, **kwargs: object
-) -> tuple[roadrunner.RoadRunner, ZonationSettings]:
+) -> tuple[CoreRunner, ZonationSettings]:
     """A chain with an inflow of 1 mM and a drug which the cells consume."""
     settings = _settings(n, **kwargs)
     r = _runner(tmp_path, settings)
@@ -453,7 +449,7 @@ _CONFIGS = {
 
 def _balance_run(
     tmp_path: Path, name: str, **model: object
-) -> tuple[roadrunner.RoadRunner, float]:
+) -> tuple[CoreRunner, float]:
     """A loaded chain with an inflow, run for a while; the dose and the final state."""
     settings = _settings(5, **_CONFIGS[name])
     r = _runner(tmp_path, settings, **model)
@@ -633,7 +629,7 @@ def test_the_observers_of_a_composed_model_close_the_balance(tmp_path: Path) -> 
         document.getError(i).getMessage()[:400] for i in range(document.getNumErrors())
     ]
     assert problems == []  # errors and warnings both count
-    r = roadrunner.RoadRunner(str(flat))
+    r = CoreRunner(str(flat))
     r.integrator.absolute_tolerance = 1e-14
     r.integrator.relative_tolerance = 1e-10
     r["drg_plasma_in"] = 1.0

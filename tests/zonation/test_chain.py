@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual, individuals
 from sbmlutils.factory import Model, Parameter, Reaction, create_model
 from sbmlutils.metadata import SBO
@@ -95,7 +95,7 @@ def _builder(
 
 def _tracer_chain(
     n: int, flow: float, diffusion: float, tmp_path: Path, **kwargs: object
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A bolus of the tracer (an intravascular marker) in the plasma of the first zone."""
     model = _builder(n, flow, diffusion, **kwargs).build()
     path = tmp_path / "chain.xml"
@@ -107,7 +107,7 @@ def _tracer_chain(
     return r
 
 
-def _plasma_ids(r: roadrunner.RoadRunner) -> list[str]:
+def _plasma_ids(r: CoreRunner) -> list[str]:
     """The plasma tracer species in the order of the zones."""
     n = sum(
         1 for sid in r.model.getFloatingSpeciesIds() if sid.startswith("tr_plasma_")
@@ -115,14 +115,14 @@ def _plasma_ids(r: roadrunner.RoadRunner) -> list[str]:
     return [ids.species("tr", Layer.PLASMA, ids.zone(k)) for k in range(1, n + 1)]
 
 
-def _volume(r: roadrunner.RoadRunner) -> float:
+def _volume(r: CoreRunner) -> float:
     """The plasma volume (l) of all zones."""
     return sum(
         r[ids.volume(Layer.PLASMA, f"z{k}")] for k in range(1, len(_plasma_ids(r)) + 1)
     )
 
 
-def _total(r: roadrunner.RoadRunner) -> float:
+def _total(r: CoreRunner) -> float:
     """The amount (mmole) of the tracer in all layers and zones."""
     total = 0.0
     for sid in r.model.getFloatingSpeciesIds():
@@ -131,14 +131,14 @@ def _total(r: roadrunner.RoadRunner) -> float:
     return total
 
 
-def _outflow(r: roadrunner.RoadRunner, horizon: float) -> tuple[np.ndarray, np.ndarray]:
+def _outflow(r: CoreRunner, horizon: float) -> tuple[np.ndarray, np.ndarray]:
     """The time and the concentration at the pericentral end of the plasma."""
     last = _plasma_ids(r)[-1]
     out = r.simulate(0, horizon, 40001, selections=["time", f"[{last}]"])
     return out[:, 0], out[:, 1]
 
 
-def _moments(r: roadrunner.RoadRunner) -> tuple[float, float]:
+def _moments(r: CoreRunner) -> tuple[float, float]:
     """The mean and the normalized variance of the outflow of the bolus."""
     tau = _volume(r) / r["Q_plasma_li"]
     t, c = _outflow(r, 12.0 * tau)
@@ -148,12 +148,12 @@ def _moments(r: roadrunner.RoadRunner) -> tuple[float, float]:
     return float(mean), float(variance / mean**2)
 
 
-def _mrt(r: roadrunner.RoadRunner) -> float:
+def _mrt(r: CoreRunner) -> float:
     """The mean residence time (min) of the bolus."""
     return _moments(r)[0]
 
 
-def _outflow_variance(r: roadrunner.RoadRunner) -> float:
+def _outflow_variance(r: CoreRunner) -> float:
     """The normalized variance (variance over the squared mean) of the outflow."""
     return _moments(r)[1]
 
@@ -451,7 +451,7 @@ def test_the_builds_a_caller_cannot_avoid_do_not_warn(
 
 def _equivalence_chain(
     geo: Geometry, tmp_path: Path, porosity: float, p_endo: float
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A bolus in the carrier of the first zone of a chain of the given geometry.
 
     One kg of rat liver, ten zones, 1 l/min imposed, no erythrocytes and no
@@ -498,7 +498,7 @@ def _carrier(geo: Geometry) -> Layer | str:
     return ids.VASCULAR if geo is Geometry.WELL_STIRRED else Layer.PLASMA
 
 
-def _carrier_volume(r: roadrunner.RoadRunner, geo: Geometry) -> float:
+def _carrier_volume(r: CoreRunner, geo: Geometry) -> float:
     """The volume (l) of every compartment of the chain which holds the tracer."""
     layers = (
         [ids.VASCULAR]
@@ -510,7 +510,7 @@ def _carrier_volume(r: roadrunner.RoadRunner, geo: Geometry) -> float:
     )
 
 
-def _pericentral_curve(r: roadrunner.RoadRunner, geo: Geometry) -> np.ndarray:
+def _pericentral_curve(r: CoreRunner, geo: Geometry) -> np.ndarray:
     """The concentration at the pericentral end over twelve minutes."""
     last = ids.species("tr", _carrier(geo), ids.zone(10))
     out = r.simulate(0, 12.0, 2001, selections=["time", f"[{last}]"])
@@ -555,7 +555,7 @@ def test_the_sinusoid_with_an_open_barrier_is_the_well_stirred_chain(
     peak = float(np.max(reference))
     assert peak > 0.0
 
-    def deviation(r: roadrunner.RoadRunner) -> float:
+    def deviation(r: CoreRunner) -> float:
         """The largest difference from the well-stirred curve, over its peak."""
         curve = _pericentral_curve(r, Geometry.SINUSOID)
         return float(np.max(np.abs(curve - reference))) / peak

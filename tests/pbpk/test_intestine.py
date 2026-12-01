@@ -10,11 +10,11 @@ import dataclasses
 import math
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import libsbml
 import numpy as np
 import pytest
+from core_runner import CoreRunner
 
 from pkpdsim.pbpk import (
     CustomReaction,
@@ -54,9 +54,6 @@ from .conftest import (
     simple_drug,
     total_amount,
 )
-
-if TYPE_CHECKING:
-    import roadrunner
 
 S, M = "drg", "drg_m"
 DAY = 24 * 60.0
@@ -120,19 +117,17 @@ def _definition(sid: str, **overrides: object) -> PBPKDefinition:
     return definition(**fields)
 
 
-def _build(tmp_path: Path, d: PBPKDefinition) -> roadrunner.RoadRunner:
+def _build(tmp_path: Path, d: PBPKDefinition) -> CoreRunner:
     """Build a definition and load its flat model."""
     return load(build(d, tmp_path))
 
 
-def _flat_species(r: roadrunner.RoadRunner) -> set[str]:
+def _flat_species(r: CoreRunner) -> set[str]:
     """The species ids of the flat model."""
     return set(r.model.getFloatingSpeciesIds()) | set(r.model.getBoundarySpeciesIds())
 
 
-def _lumen_amount(
-    r: roadrunner.RoadRunner, sid: str, segments: tuple[str, ...]
-) -> float:
+def _lumen_amount(r: CoreRunner, sid: str, segments: tuple[str, ...]) -> float:
     """The dissolved and undissolved amount (mmole) of a substance in lumen segments."""
     species = _flat_species(r)
     total = 0.0
@@ -143,7 +138,7 @@ def _lumen_amount(
     return total
 
 
-def _fraction_absorbed(r: roadrunner.RoadRunner, dose_mg: float) -> float:
+def _fraction_absorbed(r: CoreRunner, dose_mg: float) -> float:
     """The fraction of an oral solution absorbed after a day: 1 - (lumen + feces)/dose."""
     r[ids.sol_dose(S)] = dose_mg
     r.simulate(0, DAY, 50)
@@ -384,14 +379,12 @@ def test_fed_slows_gastric_emptying(tmp_path: Path) -> None:
     assert left[1.0] > 1.5 * left[0.0]
 
 
-def _with_transit_factors(path: Path, factor: float) -> roadrunner.RoadRunner:
+def _with_transit_factors(path: Path, factor: float) -> CoreRunner:
     """Load a flat model with the CKD factors of the transit times set to a value.
 
     The factors are initial assignments of the impairment (1 in every stage
     of the data); the test replaces them by a constant.
     """
-    from sbmlsim.model.model_roadrunner import load_roadrunner
-
     doc = libsbml.readSBMLFromFile(str(path))
     model = doc.getModel()
     for pid in (GASTRIC_EMPTYING, SI_TRANSIT):
@@ -399,7 +392,7 @@ def _with_transit_factors(path: Path, factor: float) -> roadrunner.RoadRunner:
         model.getParameter(pid).setValue(factor)
     changed = path.with_name(f"{path.stem}_transit{factor:g}.xml")
     libsbml.writeSBMLToFile(doc, str(changed))
-    return load_roadrunner(changed)
+    return CoreRunner(changed)
 
 
 def test_longer_transit_factor_slows_transit(tmp_path: Path) -> None:
@@ -482,7 +475,7 @@ def test_dose_dependent_dissolution(tmp_path: Path) -> None:
     assert fraction[500.0] < fraction[1.0]
 
 
-def _tablet_flux(r: roadrunner.RoadRunner, fed: float = 0.0, **sets: float) -> float:
+def _tablet_flux(r: CoreRunner, fed: float = 0.0, **sets: float) -> float:
     """The dissolution flux (mmole/min) of a tablet of 10 mg at its start."""
     r.resetAll()
     r[ids.FED] = fed
@@ -854,7 +847,7 @@ def _sbml_ids(path: Path) -> set[str]:
     }
 
 
-def _absorbed(r: roadrunner.RoadRunner, dose_mg: float, end: float) -> float:
+def _absorbed(r: CoreRunner, dose_mg: float, end: float) -> float:
     """The amount (mmole) of an oral solution absorbed until `end`: dose - lumen - feces."""
     r[ids.sol_dose(S)] = dose_mg
     r.simulate(0, end, 20)

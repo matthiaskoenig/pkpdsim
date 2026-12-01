@@ -33,4 +33,4 @@ def workers(model: PKPDModel, options: argparse.Namespace, results_dir: Path) ->
 
 def add_simulator_argument(parser: argparse.ArgumentParser) -> None:
     """Add an option which clashes with `options.simulator` of the run."""
-    parser.add_argument("--simulator", default="roadrunner")
+    parser.add_argument("--simulator", default="core")

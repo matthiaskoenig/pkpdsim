@@ -103,7 +103,7 @@ From now on every commit is checked with ruff (lint and format) and ty, i.e., th
 
 ### libroadrunner on Linux
 
-The interpreters of uv keep `libpython`, which the extension of libroadrunner links against, outside the search path of the loader on Linux, see [Installation](installation.md#dependencies). Before running the tests:
+The interpreters of uv keep `libpython`, which the extension of libroadrunner links against (pkpdsim imports no roadrunner, sbmlsim up to 0.59 does), outside the search path of the loader on Linux, see [Installation](installation.md#dependencies). Before running the tests:
 
 ```bash
 export LD_LIBRARY_PATH="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
@@ -153,7 +153,7 @@ pytest tests/test_package.py::test_version   # a single test
 
 The tests run in parallel, `addopts = "-n auto"` in `pyproject.toml` gives pytest-xdist one worker per core; `-n 0` on the command line runs everything in one process, which the debugger needs.
 
-The PBPK tests compile their models at the optimization level `O0` of the JIT (`JIT_OPTIMIZATION` of `tests/pbpk/conftest.py`: the helpers `load`, `compiled` and `individual`, and an autouse fixture for what the experiments and the library load without a level), since a test compiles a model to simulate it for a moment: the compilation at `O2`, the default of sbmlsim, was most of the time of the suite (a model which starts at a solved steady state loads in 164 s at `O2` and in 13 s at `O0`), and `O0` gives the results of roadrunner's default JIT bitwise. A model object resolves the level itself, `DEFAULT_JIT_OPTIMIZATION` of pkpdsim, which is `O0` as well, so the fixture only reaches what the library loads beside a model. A test which needs several individuals of one model takes them from `individuals(path)`, one loaded model which is initialized for one individual after the other, instead of loading the model for each. The snippets of the documentation run at `O0` as well, unless `SBMLSIM_JIT_OPTIMIZATION` names a level.
+The tests simulate on the engine core of sbmlsim. A test which reads, sets and simulates a model in steps loads it as a `CoreRunner` (`tests/core_runner.py`, through the helpers `load`, `compiled` and `individual` of `tests/pbpk/conftest.py`): the model of sbmlsim with the state of a running model, every step a simulation of the `Simulator` of sbmlsim, the values set before the initialization (`init(<id>)`, the changes of an individual) its pre-initialization changes and the state after a simulation the start of the next one. A test which needs several individuals of one model takes them from `individuals(path)`, one loaded model which is initialized for one individual after the other, instead of loading the model for each.
 
 The load-time guard of the PBPK library, `tests/pbpk/test_builder.py::test_load_time` (the load of a simple model under 10 s CPU), measures CPU time, which inflates among the parallel workers: it skips itself inside a pytest-xdist worker and runs serially. tox runs it as the second command of `py3.14` and `py3.15`, after the suite, and continuous integration in a step of its own after the first share of every platform, so it is measured serially on linux, windows and macos; directly it is
 
@@ -264,7 +264,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 
     The path of a release without a tag and without the upload, a dry run, is started on `develop` from the Actions tab or with `gh workflow run ci-cd.yml -R matthiaskoenig/pkpdsim --ref develop -f dry_run=true`: it runs `tested on develop` and `build` for the newest commit of `develop` (the release notes of the version of the package) and publishes nothing.
 
-8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since libroadrunner is installed from the index of its builds and not from PyPI, see `docs/installation.md`:
+8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since sbmlsim up to 0.59 requires a build of libroadrunner from the index of its builds and not from PyPI, see `docs/installation.md`:
 
     ```bash
     uv venv --python 3.14

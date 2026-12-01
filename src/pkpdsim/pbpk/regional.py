@@ -28,8 +28,7 @@ derived on the fit are those of the model. The model must have the factors
 substance.
 """
 
-from collections.abc import Generator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -39,7 +38,8 @@ from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.variants.lumen_options import ABSORBING, COLON, LARGE
 
 if TYPE_CHECKING:
-    import roadrunner
+    from sbmlsim.model import SBMLModel
+    from sbmlsim.simulator import Simulator
 
 __all__ = [
     "derive_regional_absorption",
@@ -79,15 +79,13 @@ def _factor_id(substance: str, key: str) -> str:
     return ids.regional_absorption_factor(substance, key)
 
 
-def _check(r: roadrunner.RoadRunner, names: Sequence[str]) -> None:
+def _check(model: SBMLModel, names: Sequence[str]) -> None:
     """Refuse a model without an element the derivation sets or reads.
 
     Raises:
         ValueError: naming the missing ids.
     """
-    known = set(r.model.getGlobalParameterIds()) | set(r.model.getFloatingSpeciesIds())
-    known |= set(r.model.getCompartmentIds())
-    missing = sorted(set(names) - known)
+    missing = sorted(sid for sid in set(names) if not model.has_selection(sid))
     if missing:
         raise ValueError(
             f"The model has no {missing}: the derivation needs the oral solution "
@@ -96,37 +94,41 @@ def _check(r: roadrunner.RoadRunner, names: Sequence[str]) -> None:
         )
 
 
-@contextmanager
-def _condition(
-    r: roadrunner.RoadRunner, changes: Mapping[str, float] | None
-) -> Generator[None]:
-    """Simulate in the condition of the study, then take it back.
+def _start_values(
+    model: SBMLModel,
+    simulator: Simulator,
+    condition: Mapping[str, float],
+    sids: Sequence[str],
+) -> dict[str, float]:
+    """The values of ids at the start in the condition of the study."""
+    from sbmlsim.simulation import Simulation
 
-    The changes are initial values (`init(<id>)`), so a reset keeps them and
-    the initial assignments which read them follow (the volumes of a body
-    weight, `T_st_eff` of the fed state); at the end the initial values of
-    before are set again and every value is reset (`reset` of all values).
-    Setting an initial value compiles the model again (seconds per change and
-    call).
-    """
-    import roadrunner
+    result = _simulate(
+        model,
+        simulator,
+        Simulation(end=1e-9, times=[0.0], preinit_changes=dict(condition)),
+        sids,
+    )
+    return {sid: float(result[sid][0]) for sid in sids}
 
-    changes = dict(changes or {})
-    _check(r, list(changes))
-    before = {sid: r.getValue(f"init({sid})") for sid in changes}
+
+def _simulate(
+    model: SBMLModel, simulator: Simulator, simulation: object, sids: Sequence[str]
+) -> dict[str, np.ndarray]:
+    """Simulate the model with selections, its own selections kept."""
+    selections = model.selections
+    model.set_selections(["time", *sids])
     try:
-        for sid, value in changes.items():
-            r.setValue(f"init({sid})", float(value))
-        r.reset(roadrunner.SelectionRecord.ALL)
-        yield
+        result = simulator.simulate(model, simulation)  # ty: ignore[invalid-argument-type]
     finally:
-        for sid, value in before.items():
-            r.setValue(f"init({sid})", value)
-        r.reset(roadrunner.SelectionRecord.ALL)
+        model.set_selections(selections)
+    return {c: result.values[:, k] for k, c in enumerate(result.columns)}
 
 
 def _ratios(
-    r: roadrunner.RoadRunner,
+    model: SBMLModel,
+    simulator: Simulator,
+    condition: Mapping[str, float],
     substance: str,
     segments: Sequence[str],
     dose: float,
@@ -135,8 +137,8 @@ def _ratios(
     points: int,
     observable: str | None,
 ) -> dict[str, float]:
-    """The ratios of `release_auc_ratios` in the condition which `r` is in."""
-    import roadrunner
+    """The ratios of `release_auc_ratios` in the condition of the study."""
+    from sbmlsim.simulation import Change, Simulation
 
     observable = observable or ids.arm(substance)
     for seg in segments:
@@ -149,7 +151,7 @@ def _ratios(
         for seg in segments
     }
     _check(
-        r,
+        model,
         [
             ids.sol_dose(substance),
             ids.mr(substance),
@@ -157,33 +159,40 @@ def _ratios(
             *(_factor_id(substance, k) for k in (factors or {})),
         ],
     )
+    set_factors = {_factor_id(substance, k): x for k, x in (factors or {}).items()}
+    start = _start_values(
+        model,
+        simulator,
+        condition,
+        [ids.mr(substance), *(volume for _, volume in lumen.values())],
+    )
+    times = list(np.linspace(0.0, end, points))
 
-    def start() -> None:
-        r.reset(roadrunner.SelectionRecord.ALL)
-        for key, x in (factors or {}).items():
-            r[_factor_id(substance, key)] = x
+    def area(dosed: Mapping[str, float]) -> float:
+        simulation = Simulation(
+            end=end,
+            times=times,
+            preinit_changes=dict(condition),
+            changes=[Change(times=0.0, values={**set_factors, **dosed})],
+        )
+        s = _simulate(model, simulator, simulation, [observable])
+        return float(np.trapezoid(s[observable], s["time"]))
 
-    def area() -> float:
-        s = r.simulate(0, end, points, selections=["time", observable])
-        return float(np.trapezoid(s[:, 1], s[:, 0]))
-
-    start()
-    r[ids.sol_dose(substance)] = dose
-    oral = area()
+    oral = area({ids.sol_dose(substance): dose})
     ratios = {}
     for seg, (species, volume) in lumen.items():
-        start()
-        r[f"[{species}]"] = dose / r[ids.mr(substance)] / r[volume]
-        ratios[seg] = area() / oral
+        released = dose / start[ids.mr(substance)] / start[volume]
+        ratios[seg] = area({f"[{species}]": released}) / oral
     return ratios
 
 
 def release_auc_ratios(
-    r: roadrunner.RoadRunner,
+    model: SBMLModel,
     substance: str,
     segments: Sequence[str],
     dose: float,
     *,
+    simulator: Simulator | None = None,
     factors: Mapping[str, float] | None = None,
     changes: Mapping[str, float] | None = None,
     end: float = 14 * DAY,
@@ -192,21 +201,22 @@ def release_auc_ratios(
 ) -> dict[str, float]:
     """Get the AUC of a solution released in each segment relative to the oral solution.
 
-    Every simulation starts from the initial values of the model in the
-    condition of the study (`changes`, set as initial values) with the
-    factors set; the oral solution is the dose state `SOLDOSE_<s>`, a release
-    the dose dissolved in the lumen of the segment (`dose/Mr/Vlumen`). The
-    AUC is the trapezoid of `observable` over `points` equidistant times from
-    0 to `end`. Afterwards the condition is taken back and every value of `r`
-    is reset to its initial value (`reset` of all values): a value set on
-    `r` before the call is kept only if it was set as an initial value.
+    Every simulation starts from the initialization of the model in the
+    condition of the study (`changes`, the changes before the
+    initialization) with the factors set at the start; the oral solution is
+    the dose state `SOLDOSE_<s>`, a release the dose dissolved in the lumen
+    of the segment (`dose/Mr/Vlumen`). The AUC is the trapezoid of
+    `observable` over `points` equidistant times from 0 to `end`. The model
+    is not changed, its selections are kept.
 
     Args:
-        r: the model, a roadrunner of the flat model with the tolerances of
-            the derivation (e.g. absolute 1e-14, relative 1e-10).
+        model: the loaded flat model.
         substance: the substance id.
         segments: the release segments (`ile2`, `asc`).
         dose: the dose [mg].
+        simulator: the simulator with the tolerances of the derivation (e.g.
+            absolute 1e-14, relative 1e-10), one thread with the settings of
+            sbmlsim without one.
         factors: the factors of the profile by key (`regional_key`), those
             of the model if `None`.
         changes: the condition of the study, initial values by id (`FED`,
@@ -223,16 +233,32 @@ def release_auc_ratios(
         ValueError: for a segment which does not absorb, or a model without
             the oral solution, a lumen, a factor or a changed id.
     """
-    with _condition(r, changes):
-        return _ratios(r, substance, segments, dose, factors, end, points, observable)
+    from sbmlsim.simulator import Simulator
+
+    simulator = simulator or Simulator(n_workers=1)
+    condition = {sid: float(x) for sid, x in (changes or {}).items()}
+    _check(model, list(condition))
+    return _ratios(
+        model,
+        simulator,
+        condition,
+        substance,
+        segments,
+        dose,
+        factors,
+        end,
+        points,
+        observable,
+    )
 
 
 def derive_regional_absorption(
-    r: roadrunner.RoadRunner,
+    model: SBMLModel,
     substance: str,
     targets: Mapping[str, float],
     dose: float,
     *,
+    simulator: Simulator | None = None,
     changes: Mapping[str, float] | None = None,
     bounds: tuple[float, float] = (1e-4, 10.0),
     xtol: float = 1e-6,
@@ -248,15 +274,16 @@ def derive_regional_absorption(
     large intestine are refused), each the root of the ratio of its segment
     within `bounds` with the other factors fixed, in the order of `targets`
     and in turns, starting from the factors of the model, until no factor
-    moves by more than `xtol`. Afterwards `r` is reset as by
-    `release_auc_ratios`: the factors of the model, not the derived ones.
+    moves by more than `xtol`. The model is not changed, it keeps its own
+    factors.
 
     Args:
-        r: the model, see `release_auc_ratios`.
+        model: the model, see `release_auc_ratios`.
         substance: the substance id.
         targets: the reported AUC of the release relative to the oral
             solution by release segment (`{"ile2": 0.40, "asc": 0.16}`).
         dose: the dose of the study [mg].
+        simulator: see `release_auc_ratios`.
         changes: the condition of the study, see `release_auc_ratios`.
         bounds: the bracket of every factor.
         xtol: the tolerance of a factor.
@@ -274,7 +301,10 @@ def derive_regional_absorption(
             derivation needs.
         RuntimeError: if the factors do not converge in `max_turns` turns.
     """
+    from sbmlsim.simulator import Simulator
     from scipy.optimize import brentq
+
+    simulator = simulator or Simulator(n_workers=1)
 
     keys = {seg: regional_key(seg) for seg in targets}
     twice = sorted({k for k in keys.values() if list(keys.values()).count(k) > 1})
@@ -283,32 +313,43 @@ def derive_regional_absorption(
             f"The release segments {sorted(targets)} share the factors {twice}: "
             "one release segment per factor of the profile."
         )
-    _check(r, [_factor_id(substance, k) for k in keys.values()])
-    with _condition(r, changes):
-        factors = {k: float(r[_factor_id(substance, k)]) for k in keys.values()}
+    condition = {sid: float(x) for sid, x in (changes or {}).items()}
+    _check(model, [*condition, *(_factor_id(substance, k) for k in keys.values())])
+    ids_of = {k: _factor_id(substance, k) for k in keys.values()}
+    start = _start_values(model, simulator, condition, list(ids_of.values()))
+    factors = {k: start[sid] for k, sid in ids_of.items()}
 
-        def residual(x: float, seg: str) -> float:
-            trial = {**factors, keys[seg]: x}
-            ratio = _ratios(r, substance, [seg], dose, trial, end, points, observable)[
-                seg
-            ]
-            return ratio - targets[seg]
+    def residual(x: float, seg: str) -> float:
+        trial = {**factors, keys[seg]: x}
+        ratio = _ratios(
+            model,
+            simulator,
+            condition,
+            substance,
+            [seg],
+            dose,
+            trial,
+            end,
+            points,
+            observable,
+        )[seg]
+        return ratio - targets[seg]
 
-        for _ in range(max_turns):
-            moved = 0.0
-            for seg in targets:
-                low, high = residual(bounds[0], seg), residual(bounds[1], seg)
-                if low * high > 0:
-                    raise ValueError(
-                        f"No factor of '{keys[seg]}' within {bounds} gives the "
-                        f"ratio {targets[seg]} of '{seg}' (the ratios at the bounds "
-                        f"{low + targets[seg]:.4g} and {high + targets[seg]:.4g})."
-                    )
-                x = float(brentq(residual, *bounds, args=(seg,), xtol=xtol))
-                moved = max(moved, abs(x - factors[keys[seg]]))
-                factors[keys[seg]] = x
-            if moved <= xtol:
-                return factors
+    for _ in range(max_turns):
+        moved = 0.0
+        for seg in targets:
+            low, high = residual(bounds[0], seg), residual(bounds[1], seg)
+            if low * high > 0:
+                raise ValueError(
+                    f"No factor of '{keys[seg]}' within {bounds} gives the "
+                    f"ratio {targets[seg]} of '{seg}' (the ratios at the bounds "
+                    f"{low + targets[seg]:.4g} and {high + targets[seg]:.4g})."
+                )
+            x = float(brentq(residual, *bounds, args=(seg,), xtol=xtol))
+            moved = max(moved, abs(x - factors[keys[seg]]))
+            factors[keys[seg]] = x
+        if moved <= xtol:
+            return factors
     raise RuntimeError(
         f"The factors {factors} of '{substance}' did not converge in {max_turns} turns."
     )

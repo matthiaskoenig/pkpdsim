@@ -12,7 +12,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import PORT_SUFFIX, Model, Parameter, create_model
 
 from pkpdsim.pbpk.units import U
@@ -97,7 +97,7 @@ def test_the_volumes_follow_a_change_of_the_mass(tmp_path: Path) -> None:
     ).build()
     path = tmp_path / "m.xml"
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-    r = roadrunner.RoadRunner(str(path))
+    r = CoreRunner(str(path))
     r[f"init({ids.MASS})"] = 0.02
     r.reset()
     assert r[ids.volume(ids.VASCULAR, "z1")] == pytest.approx(0.2 * 0.02 / 4)
@@ -202,7 +202,7 @@ def test_the_zonal_factor_scales_the_rate_of_its_zone(tmp_path: Path) -> None:
         tmp_path,
         cell_model=toy_cell_model(processes=("UP",)),
     )
-    r = roadrunner.RoadRunner(str(flat))
+    r = CoreRunner(str(flat))
     for k in (1, 2, 3, 4):
         r[f"[{ids.species('drg', ids.VASCULAR, ids.zone(k))}]"] = 1.0
     for k, w in zip((1, 2, 3, 4), (1, 2, 3, 6), strict=True):
@@ -334,7 +334,7 @@ def test_a_shared_constant_is_one_parameter_of_the_liver(tmp_path: Path) -> None
     assert not [
         p.getId() for p in doc.getListOfParameters() if p.getId().endswith("__k_up")
     ]
-    r = roadrunner.RoadRunner(str(flat))
+    r = CoreRunner(str(flat))
     for k in (1, 2, 3, 4):
         r[f"[{ids.species('drg', ids.VASCULAR, ids.zone(k))}]"] = 1.0
     volume = {k: r[ids.volume(ids.VASCULAR, ids.zone(k))] for k in (1, 4)}

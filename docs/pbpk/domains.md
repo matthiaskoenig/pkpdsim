@@ -463,4 +463,4 @@ The table is a classification by hand, read off the meaning of each quantity (a 
 
 The check has two limits, and a green test is no proof of more. The sweep shows that no domain is too narrow for the values these models actually reach; it cannot show that an upper bound is too wide when no value ever approaches it. And it reads sample points and not an envelope, so a brief excursion between two points is not seen; a monotone quantity like the fraction absorbed of pkpdsim#207 is caught either way. The sweep covers the individuals these 20 shapes build, so a domain can still be wrong for a covariate combination no shape instantiates.
 
-The domain is also not enforced while a model runs: roadrunner ignores SBML constraints, and nothing in the stack stops a simulation whose concentration goes negative. The domain says what the model accepts, it does not police a simulation.
+The domain is also not enforced while a model runs: the engine core of sbmlsim ignores SBML constraints, and nothing in the stack stops a simulation whose concentration goes negative. The domain says what the model accepts, it does not police a simulation.

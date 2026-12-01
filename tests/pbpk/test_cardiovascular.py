@@ -8,7 +8,6 @@ from typing import Literal
 import libsbml
 import numpy as np
 import pytest
-from sbmlsim.engine import Engine
 from sbmlsim.simulation import Change
 from sbmlsim.simulation.sampling.references import parameters_of, references
 from sbmlsim.units import Quantity
@@ -240,8 +239,8 @@ def test_invalid_resistances_are_refused(value: float) -> None:
 def test_individual_values_and_healthy_gfr_use_the_dae_engine(
     pressure: BuildResult, baseline: BuildResult
 ) -> None:
-    assert loaded_model(pressure.flat_path).engine is Engine.CORE
-    assert loaded_model(baseline.flat_path).engine is Engine.ROADRUNNER
+    assert loaded_model(pressure.flat_path).engine == "core"
+    assert loaded_model(baseline.flat_path).engine == "core"
     changes = {"BW": 100.0, "HEIGHT": 180.0, "CV_fR_ki": 2.0}
     expected = simulate(
         pressure.flat_path, ["GFR_base", "Qki"], preinit_changes=changes

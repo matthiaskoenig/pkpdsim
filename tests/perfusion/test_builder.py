@@ -34,7 +34,7 @@ from pkpdsim.templates import terms_of_use
 from .conftest import liver_definition, load_circuit
 
 if TYPE_CHECKING:
-    import roadrunner
+    from core_runner import CoreRunner
 
 TRACER = "tr"
 
@@ -445,9 +445,7 @@ def test_zones_add_up_to_the_organ(tmp_path: Path, n: int) -> None:
     many = load_circuit(build(liver_definition(n, sid="many"), tmp_path))
     zones = [ids.zone_id(k) for k in range(1, n + 1)]
 
-    def total(
-        r: roadrunner.RoadRunner, make: Callable[[str], str], zs: list[str]
-    ) -> float:
+    def total(r: CoreRunner, make: Callable[[str], str], zs: list[str]) -> float:
         return sum(r[make(z)] for z in zs)
 
     for volume in (ids.cells, ids.vascular):

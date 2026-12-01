@@ -6,7 +6,7 @@ from typing import Any
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import Model, Parameter, create_model
 
 from pkpdsim.pbpk import MODEL_UNITS, U, cite, ids, load, physiology, sources
@@ -49,7 +49,7 @@ def paths(tmp_path_factory: pytest.TempPathFactory) -> dict[Sex, Path]:
     return paths
 
 
-def _rr(paths: dict[Sex, Path], sex: Sex, **changes: float) -> roadrunner.RoadRunner:
+def _rr(paths: dict[Sex, Path], sex: Sex, **changes: float) -> CoreRunner:
     """The physiology of a sex, with covariates changed as an experiment does."""
     return individual(paths[sex], **changes)
 
@@ -62,7 +62,7 @@ def _janmahasatian(bw: float, height: float, sex: Sex) -> float:
     return 9270 * bw / (8780 + 244 * bmi)
 
 
-def _assert_balance(r: roadrunner.RoadRunner, sex: Sex) -> None:
+def _assert_balance(r: CoreRunner, sex: Sex) -> None:
     """Tissue masses and blood are the body weight, organ blood and pools the blood.
 
     The tissue mass of an organ is its volume without its blood times its density
@@ -81,7 +81,7 @@ def _assert_balance(r: roadrunner.RoadRunner, sex: Sex) -> None:
     assert sum(organ_blood.values()) + pools == pytest.approx(vblood, rel=1e-9)
 
 
-def _assert_flows(r: roadrunner.RoadRunner) -> None:
+def _assert_flows(r: CoreRunner) -> None:
     """The organs in parallel receive the cardiac output, the lung in series."""
     co = r[ids.CO]
     total = sum(r[ids.organ_flow(o)] for o in Organ if o is not Organ.LUNG)

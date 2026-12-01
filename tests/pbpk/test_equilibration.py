@@ -30,7 +30,6 @@ from sbmlsim.simulation import (
     SteadyState,
 )
 from sbmlsim.simulator import Simulator
-from sbmlsim.simulator.executor import SteadyStateError
 from sbmlsim.simulator.simulator import ScanError
 from sbmlutils.factory import Model, Parameter, Port, PortType, RateRule, Sbase
 from sbmlutils.metadata import SBO
@@ -66,7 +65,7 @@ from pkpdsim.pbpk.equilibration import (
     equilibrated_simulation,
 )
 from pkpdsim.pbpk.experiment import PBPKSimulationExperiment
-from pkpdsim.pbpk.flat_model import flat_model, loaded_model, preload
+from pkpdsim.pbpk.flat_model import flat_model, preload
 from pkpdsim.sbml.domains import NONNEGATIVE
 
 from .conftest import definition, endogenous_reference_definition
@@ -478,7 +477,7 @@ def test_a_growing_state_without_a_reset_is_refused(
 
 
 def test_a_model_without_a_steady_state_fails(builds: dict[str, BuildResult]) -> None:
-    """An oscillation reaches no steady state: sbmlsim's SteadyStateError."""
+    """An oscillation reaches no steady state: the scan error of sbmlsim names it."""
 
     def simulations(
         experiment: PBPKSimulationExperiment,
@@ -486,14 +485,8 @@ def test_a_model_without_a_steady_state_fails(builds: dict[str, BuildResult]) ->
         dosed = Simulation(end=60, preinit_changes={"IVDOSE_drg": Q(10, "mg")})
         return {"oscillating": experiment.equilibrated(dosed, max_time=1e4)}
 
-    with pytest.raises(ScanError, match="did not reach a steady state") as raised:
+    with pytest.raises(ScanError, match="did not reach a steady state"):
         _run(_model(builds["oscillator"]), simulations, selections=("time",))
-    causes = []
-    error: BaseException | None = raised.value
-    while error is not None:
-        causes.append(type(error))
-        error = error.__cause__
-    assert SteadyStateError in causes
 
 
 def test_a_delta_starts_after_the_equilibration(builds: dict[str, BuildResult]) -> None:
@@ -928,10 +921,12 @@ def test_a_reset_of_a_concentration_species_is_set_as_its_concentration(
 def test_a_build_is_parsed_and_compiled_once_for_both_checks(
     builds: dict[str, BuildResult], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The equilibration and the validity of the kidney outflow share one model.
+    """The equilibration and the validity of the kidney outflow share one parse.
 
     A copy of the build, new to the caches: its growing states and the
-    flows of its kidney are read from one parse and one compilation.
+    flows of its kidney are read from one parse, and the model is loaded in
+    the engine core once for each (the equilibration with its selections),
+    which share the compile of the engine core.
     """
     import shutil
 
@@ -943,25 +938,26 @@ def test_a_build_is_parsed_and_compiled_once_for_both_checks(
     shutil.copyfile(builds["sink"].flat_path, path)
     loaded: list[Path] = []
     parsed: list[str] = []
-    compile_model = flat_module.RoadrunnerSBMLModel
+    load = flat_module._load
     read = flat_module.libsbml.readSBMLFromFile
 
-    def counted_compile(**kwargs: object) -> object:
-        loaded.append(Path(str(kwargs["source"])))
-        return compile_model(**kwargs)  # ty: ignore[invalid-argument-type]
+    def counted_load(source: object) -> object:
+        given = getattr(source, "source", None)
+        loaded.append(Path(str(getattr(given, "path", source))))
+        return load(source)  # ty: ignore[invalid-argument-type]
 
     def counted_read(name: str) -> object:
         parsed.append(name)
         return read(name)
 
-    monkeypatch.setattr(flat_module, "RoadrunnerSBMLModel", counted_compile)
+    monkeypatch.setattr(flat_module, "_load", counted_load)
     monkeypatch.setattr(flat_module.libsbml, "readSBMLFromFile", counted_read)
     growing = growing_states(path, CONDITION, SteadyState())
     outflows = kidney_outflow(path, {ids.F_RENAL_FUNCTION: 0.5})
     drug_free_zeros(path)
     assert growing == ("HOMEO__V",)
     assert len(outflows) == 2
-    assert loaded == [path]
+    assert loaded == [path, path]
     assert parsed == [str(path)]
     selections = flat_module.flat_model(path).selections
     assert {"HOMEO__V", ids.GFR, ids.HCT} <= set(selections)
@@ -1116,23 +1112,21 @@ def test_a_class_without_a_model_object_preloads_nothing(
 def test_a_preloaded_model_is_taken_from_the_cache(
     builds: dict[str, BuildResult],
 ) -> None:
-    """A worker forked after the preload compiles nothing."""
+    """A worker forked after the preload parses nothing."""
     path = builds["homeostasis"].flat_path
     preload(path)
-    before = flat_model_module._loaded.cache_info()
+    before = flat_model_module._read.cache_info()
 
-    loaded_model(path)
-    after = flat_model_module._loaded.cache_info()
+    flat_model(path)
+    after = flat_model_module._read.cache_info()
     assert (after.hits, after.misses) == (before.hits + 1, before.misses)
 
 
-def test_a_model_with_algebraic_rules_is_parsed_only(
+def test_a_preloaded_model_is_parsed_only(
     builds: dict[str, BuildResult], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The core engine starts threads, the forkserver must not run any."""
+    """The engine core starts threads when it loads a model, the forkserver must not run any."""
     path = builds["homeostasis"].flat_path
-    parsed = dataclasses.replace(flat_model(path), algebraic=True)
-    monkeypatch.setattr(flat_model_module, "flat_model", lambda _: parsed)
-    monkeypatch.setattr(flat_model_module, "loaded_model", pytest.fail)
+    monkeypatch.setattr(flat_model_module, "_load", pytest.fail)
 
     preload(path)

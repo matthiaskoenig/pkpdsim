@@ -173,7 +173,7 @@ def _simulate(
     path: Path, selections: tuple[str, ...], changes: dict[str, float]
 ) -> dict[str, list[float]]:
     """The course of the five days after an intervention applied at the start."""
-    result = Simulator(engine="core", n_workers=1, **INTEGRATOR).simulate(
+    result = Simulator(n_workers=1, **INTEGRATOR).simulate(
         AbstractModel(source=path, selections=list(selections)),
         Simulation(
             end=END,

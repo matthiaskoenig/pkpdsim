@@ -45,8 +45,8 @@ The axial profile is the species of the zones themselves, `<s>_<layer>_z<k>`;
 """
 
 from collections.abc import Mapping, Sequence
+from typing import Protocol
 
-import roadrunner
 from sbmlutils.factory import Model, Parameter, RateRule
 from sbmlutils.metadata import SBO
 
@@ -140,7 +140,7 @@ def profile_ids(substance: str, layer: Layer | str, n_zones: int) -> list[str]:
     in mM, which a caller reads in this order. The order is **periportal first**:
     index 0 is zone `z1` and the last is the pericentral `z<n>`, the order of
     `third_weights` and of `zone_positions` (0 periportal, 1 pericentral). The
-    species are read as `[<id>]` in roadrunner. The choice of the species over
+    species are read as `[<id>]` in sbmlsim. The choice of the species over
     a parameter or an assignment per zone is that no copy of a state has to
     be kept equal to it.
 
@@ -412,9 +412,19 @@ def add_observers(model: Model, objects: SbmlObjects) -> None:
     model.assignments.extend(objects.assignments)
 
 
-def sync_dose(
-    runner: roadrunner.RoadRunner, substances: Sequence[Solute | str]
-) -> None:
+class ModelValues(Protocol):
+    """The values of a model with a state, read and set by their selections."""
+
+    def __getitem__(self, selection: str, /) -> float:
+        """Get the value of a selection."""
+        ...
+
+    def __setitem__(self, selection: str, value: float, /) -> None:
+        """Set the value of a selection."""
+        ...
+
+
+def sync_dose(runner: ModelValues, substances: Sequence[Solute | str]) -> None:
     """Bring the dose ledger in line with the amounts present at the start.
 
     Sets `cum_dose_<s>` to `amount_<s>`, the amount of the substance in the organ,
@@ -425,7 +435,7 @@ def sync_dose(
     model's uptake into them is declared as consumption.
 
     Args:
-        runner: the loaded roadrunner model with the observers.
+        runner: the values of the loaded model with the observers.
         substances: the substances (or their ids).
 
     Raises:

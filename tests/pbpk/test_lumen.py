@@ -59,7 +59,7 @@ from .conftest import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import roadrunner
+    from core_runner import CoreRunner
 
 S, M = "drg", "drg_m"
 DAY = 24 * 60.0
@@ -119,7 +119,7 @@ def _law(path: Path, rid: str) -> str:
 # --- the conversion in the lumen --------------------------------------------
 
 
-def _converted(r: roadrunner.RoadRunner, route: str, dose_mg: float) -> float:
+def _converted(r: CoreRunner, route: str, dose_mg: float) -> float:
     """The fraction of an oral dose of the drug converted, with no absorption.
 
     Neither substance is absorbed (`ka = 0`), so after a week both are in
@@ -334,7 +334,7 @@ def test_an_invalid_conversion_is_refused(
 # --- the regional absorption ------------------------------------------------
 
 
-def _absorption_rate(r: roadrunner.RoadRunner, sid: str, seg: str) -> float:
+def _absorption_rate(r: CoreRunner, sid: str, seg: str) -> float:
     """`ka/60*f_area*V*C` of a segment without factors."""
     return (
         r[ids.absorption(sid)]
@@ -588,7 +588,7 @@ def test_the_single_lumen_refuses_the_options_of_the_segments(
         SingleLumen(**fields)  # ty: ignore[invalid-argument-type]
 
 
-def _absorbed_from(r: roadrunner.RoadRunner, amount: float) -> float:
+def _absorbed_from(r: CoreRunner, amount: float) -> float:
     """The absorbed part of an amount (mmole) in the lumen after two weeks."""
     r.simulate(0, 14 * DAY, 100)
     left = r[ids.feces(S)] + sum(

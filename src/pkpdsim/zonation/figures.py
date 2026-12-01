@@ -4,7 +4,7 @@ The functions draw a simulation result of any zonated model, whatever built it,
 and know nothing but the id scheme of the engine (`pkpdsim.zonation.ids`,
 `pkpdsim.zonation.observers`). The result is a `pandas.DataFrame` with a `time`
 column and a column per selection named by its plain id (`glc_cell_z2`);
-`result_frame` converts a roadrunner result. The number of zones and the layers
+`result_frame` converts a simulation result. The number of zones and the layers
 which carry a substance are read from the ids present in the result.
 
 `zone_profiles` draws a grid of conditions as well: a `ZoneColumn` per
@@ -329,17 +329,24 @@ class ColorScale:
 
 
 def result_frame(result: object) -> pd.DataFrame:
-    """Convert a roadrunner result into the frame the figures draw.
+    """Convert a simulation result into the frame the figures draw.
 
     Args:
-        result: the result of `RoadRunner.simulate` with explicit selections
-            (a `NamedArray`, which carries `colnames`); `time` must be selected.
+        result: the result of `sbmlsim.simulator.Simulator.simulate` (a
+            `TimecourseResult`, its `columns` and `values`), or an array
+            which carries the names of its columns as `colnames`; `time`
+            must be selected.
 
     Returns:
         The frame with a column per selection, `[glc]` named `glc`.
     """
-    names = [str(c).removeprefix("[").removesuffix("]") for c in result.colnames]  # ty: ignore[unresolved-attribute]
-    return pd.DataFrame(np.asarray(result), columns=names)
+    columns = getattr(result, "columns", None)
+    if columns is not None and hasattr(result, "values"):
+        selections, values = list(columns), np.asarray(result.values)
+    else:
+        selections, values = list(result.colnames), np.asarray(result)  # ty: ignore[unresolved-attribute]
+    names = [str(c).removeprefix("[").removesuffix("]") for c in selections]
+    return pd.DataFrame(values, columns=names)
 
 
 def data_axes(figure: Chart) -> list[ChartPlot]:

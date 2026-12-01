@@ -41,7 +41,7 @@ from pkpdsim.pbpk import (
 from .conftest import definition, load
 
 if TYPE_CHECKING:
-    import roadrunner
+    from core_runner import CoreRunner
 
 S, M, OTHER = "drg", "drg_m", "oth"
 """The drug, its gut metabolite and a substance without chemistry of the gut."""
@@ -139,9 +139,7 @@ def _processes(segments: Sequence[str | None]) -> list[str]:
     return [_gu(ids.segment_process("DRGGU", seg)) for seg in segments]
 
 
-def _qgut(
-    r: roadrunner.RoadRunner, clperm: float, segments: Sequence[str | None]
-) -> float:
+def _qgut(r: CoreRunner, clperm: float, segments: Sequence[str | None]) -> float:
     """The hybrid flow of the Qgut model from the model's physiology.
 
     `Qgut = Qvilli*CLperm/(Qvilli + CLperm)` (Yang 2007) of the mucosal blood
@@ -160,7 +158,7 @@ def _qgut(
 
 
 def _availability(
-    r: roadrunner.RoadRunner, segments: Sequence[str | None], c: float = 1e-3
+    r: CoreRunner, segments: Sequence[str | None], c: float = 1e-3
 ) -> float:
     """The gut availability of the absorbed drug, from the fluxes of the mucosa.
 
@@ -178,7 +176,7 @@ def _availability(
 
 
 def _systemic_blood_clearance(
-    r: roadrunner.RoadRunner, segments: Sequence[str | None], dose: float = 1.0
+    r: CoreRunner, segments: Sequence[str | None], dose: float = 1.0
 ) -> float:
     """The clearance of the gut on the arterial blood of an iv dose (l/hr).
 

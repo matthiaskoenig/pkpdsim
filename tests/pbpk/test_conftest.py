@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import Creator
 
 from pkpdsim.pbpk import builder
@@ -32,7 +32,7 @@ _SBML = """<?xml version="1.0" encoding="UTF-8"?>
 
 def test_total_amount() -> None:
     """A concentration is multiplied with the volume, an amount is taken as is."""
-    r = roadrunner.RoadRunner(_SBML)
+    r = CoreRunner(_SBML)
     assert total_amount(r, "drg") == pytest.approx(3 * 2 + 5)
 
 

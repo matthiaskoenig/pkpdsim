@@ -17,7 +17,7 @@ from pkpdsim.perfusion import core, ids
 from .conftest import CELLS, VASCULAR, ZONE, load_zone, zone_model, zone_objects
 
 if TYPE_CHECKING:
-    import roadrunner
+    from core_runner import CoreRunner
 
 CELL = ids.cell_site(ZONE)
 DEAD = ids.dead_site(ZONE)
@@ -333,14 +333,13 @@ def test_acidosis_drives_necrosis(tmp_path: Path) -> None:
 CARBON = {"glc": 6, "glyc": 6, "pyr": 3, "lac": 3, "co2": 1, "hco3": 1}
 
 
-def _totals(
-    r: roadrunner.RoadRunner, cells: float, vascular: float
-) -> dict[str, float]:
+def _totals(r: CoreRunner, cells: float, vascular: float) -> dict[str, float]:
     def c(q: str, site: str) -> float:
         sid = ids.species(q, site)
         try:
             return r[f"[{sid}]"]
-        except RuntimeError:
+        except ValueError:
+            # no such species
             return 0.0
 
     def amount(q: str) -> float:

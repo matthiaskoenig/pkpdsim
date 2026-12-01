@@ -8,7 +8,6 @@ one property and expects its check to fail.
 """
 
 import dataclasses
-import importlib.util
 import math
 from pathlib import Path
 
@@ -103,12 +102,17 @@ def _model(
 
 def _battery(model: PKPDModel) -> Battery:
     """Run the battery without the rebuild, the drug models have no factory."""
-    return run_battery(model, rebuild=False, cross_simulator=False)
+    return run_battery(model, rebuild=False)
+
+
+def _checks(battery: Battery) -> list[str]:
+    """The checks of a battery without `cross_simulator`, which sbmlsim before 0.60 runs."""
+    return [r.check.id for r in battery.results if r.check.id != "cross_simulator"]
 
 
 def test_a_sound_model_passes(tmp_path: Path) -> None:
     battery = _battery(_model(tmp_path))
-    assert [r.check.id for r in battery.results] == list(PK_BATTERY.order)
+    assert _checks(battery) == [c for c in PK_BATTERY.order if c != "cross_simulator"]
     status = {r.check.id: r.status for r in battery.results}
     for check in (
         "dose_states",
@@ -120,7 +124,6 @@ def test_a_sound_model_passes(tmp_path: Path) -> None:
         "plausibility",
     ):
         assert status[check] is BatteryStatus.PASSED, battery.result(check)
-    assert status["cross_simulator"] is BatteryStatus.NOT_APPLICABLE
     assert status["rebuild"] is BatteryStatus.NOT_APPLICABLE
     mass = battery.result("mass_balance")
     # the run without a dose and one per dose
@@ -229,7 +232,7 @@ def test_an_endogenous_substance_at_its_steady_state(
 
 
 def test_a_model_without_a_substance(tmp_path: Path) -> None:
-    battery = run_battery(TOY, rebuild=False, cross_simulator=False)
+    battery = run_battery(TOY, rebuild=False)
     for check in ("mass_balance", "zero_dose", "superposition"):
         result = battery.result(check)
         assert result.status is BatteryStatus.NOT_APPLICABLE
@@ -241,7 +244,6 @@ def test_a_model_without_a_substance(tmp_path: Path) -> None:
     # the other generic checks of sbmlsim run on every model
     assert battery.result("non_negativity").status is BatteryStatus.PASSED
     assert battery.result("plausibility").status is BatteryStatus.PASSED
-    assert battery.result("cross_simulator").statement == "Not run."
     # the dose states of a build are read without a substance
     assert battery.result("dose_states").status is BatteryStatus.PASSED
     assert _fates(battery) == []
@@ -254,7 +256,7 @@ def test_a_compartment_without_a_volume_is_implausible(tmp_path: Path) -> None:
 
 
 def test_the_rebuild(tmp_path: Path) -> None:
-    passed = run_battery(CREDIBILITY_MODEL, cross_simulator=False).result("rebuild")
+    passed = run_battery(CREDIBILITY_MODEL).result("rebuild")
     assert passed.status is BatteryStatus.PASSED
     assert passed.cases == 1
     copy = tmp_path / "models" / CREDIBILITY_MODEL.model_path.name
@@ -270,13 +272,13 @@ def test_the_rebuild(tmp_path: Path) -> None:
         base_path=CREDIBILITY_MODEL.root,
         variants={"male": copy},
     )
-    failed = run_battery(model, cross_simulator=False).result("rebuild")
+    failed = run_battery(model).result("rebuild")
     assert failed.status is BatteryStatus.FAILED
     assert failed.problems == ("'models/toy.xml' differs from its rebuild",)
 
 
 def test_a_factory_which_fails(tmp_path: Path) -> None:
-    result = run_battery(_model(tmp_path), cross_simulator=False).result("rebuild")
+    result = run_battery(_model(tmp_path)).result("rebuild")
     assert result.status is BatteryStatus.FAILED
     assert result.problems[0].startswith("the factory failed: ")
 
@@ -641,7 +643,7 @@ def test_the_outputs_of_the_battery(tmp_path: Path) -> None:
 def _pk_battery(project: Project) -> Battery:
     """Run the PK battery of a model, the hook of `check_battery` of sbmlsim."""
     assert isinstance(project, PKPDModel)
-    return run_battery(project, rebuild=False, cross_simulator=False)
+    return run_battery(project, rebuild=False)
 
 
 def test_check_battery(tmp_path: Path) -> None:
@@ -671,25 +673,16 @@ def test_the_known_failures_of_the_battery_are_checked(tmp_path: Path) -> None:
         CheckSettings(battery={"zero_dose": " "})
 
 
-def test_without_amici_the_second_simulator_is_not_applicable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(core, "_installed", lambda engine: False)
+def test_the_battery_compares_no_second_simulator(tmp_path: Path) -> None:
+    """sbmlsim-compare compares the engines, the battery leaves the check out."""
     battery = run_battery(_model(tmp_path), rebuild=False)
-    result = battery.result("cross_simulator")
-    assert result.status is BatteryStatus.NOT_APPLICABLE
-    assert "AMICI is not installed" in result.statement
-
-
-@pytest.mark.skipif(
-    importlib.util.find_spec("amici") is None, reason="AMICI is not installed"
-)
-def test_the_second_simulator(tmp_path: Path) -> None:
-    result = run_battery(_model(tmp_path), rebuild=False).result("cross_simulator")
-    assert result.status is BatteryStatus.PASSED, result
-    # without a dose and one per dose
-    assert result.cases == 4
-    assert result.largest < 1e-4
+    if "cross_simulator" in {r.check.id for r in battery.results}:
+        # sbmlsim before 0.60 still runs the check, which the hook leaves out
+        result = battery.result("cross_simulator")
+        assert result.status is BatteryStatus.NOT_APPLICABLE
+        assert "sbmlsim-compare" in result.statement
+    retired = any(c.id == "cross_simulator" for c in core.BATTERY_CHECKS)
+    assert ("cross_simulator" in PK_BATTERY.order) is retired
 
 
 def test_a_fate_round_trip() -> None:
@@ -705,12 +698,11 @@ def test_a_fate_round_trip() -> None:
 
 
 def test_the_battery_hook_of_a_model() -> None:
-    """Every model has the PK battery: two days, a model at its steady state, AMICI."""
+    """Every model has the PK battery: two days and a model at its steady state."""
     assert CREDIBILITY_MODEL.battery_hook() is PK_BATTERY
     settings = core.battery_settings_of(TOY, PK_BATTERY)
     assert (settings.horizon, settings.steps) == (HORIZON, STEPS) == (2880.0, 288)
     assert settings.steady_state
-    assert settings.engines == ("amici",)
     assert core.battery_settings_of(CREDIBILITY_MODEL, PK_BATTERY).steady_state
     # without a battery the table of the fates has no rows
     (fates,) = PK_BATTERY.report_tables({}).values()
@@ -732,9 +724,8 @@ def test_the_battery_hook_of_a_model() -> None:
             "use_error" if check is DOSE_STATES else "numerical_code_verification"
         )
         assert check.factor == expected
-    assert sorted(PK_BATTERY.order) == sorted(
-        [*(c.id for c in core.BATTERY_CHECKS), *(c.id for c in PK_CHECKS)]
-    )
+    generic = [c.id for c in core.BATTERY_CHECKS]
+    assert sorted(PK_BATTERY.order) == sorted([*generic, *(c.id for c in PK_CHECKS)])
 
 
 def test_the_cases_of_the_doses(tmp_path: Path) -> None:
@@ -746,12 +737,6 @@ def test_the_cases_of_the_doses(tmp_path: Path) -> None:
         "IVDOSE_d small twice at 0",
         "IVDOSE_d small at 720 min",
         "IVDOSE_d small at 0 and 720 min",
-    ]
-    # the second simulator repeats the doses, not the superposition
-    assert [n for n, c in cases.items() if c.cross_simulator] == [
-        "IVDOSE_d",
-        "Ri_d",
-        "PODOSE_d",
     ]
     assert cases["IVDOSE_d"].added == {"IVDOSE_d"}
     # an infusion over an hour, stopped

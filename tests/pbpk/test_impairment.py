@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlutils.factory import Model, create_model
 
 from pkpdsim import impairment as presets
@@ -105,7 +105,7 @@ def model(tmp_path_factory: pytest.TempPathFactory) -> BuildResult:
     return build(_impaired_definition(), tmp_path_factory.mktemp("impairment"))
 
 
-def _flows(r: roadrunner.RoadRunner) -> dict[Organ, float]:
+def _flows(r: CoreRunner) -> dict[Organ, float]:
     return {o: r[ids.organ_flow(o)] for o in PARALLEL}
 
 
@@ -169,7 +169,7 @@ def test_child_pugh_interpolates(model: BuildResult) -> None:
             )
 
 
-def _assert_flows_sum(r: roadrunner.RoadRunner) -> None:
+def _assert_flows_sum(r: CoreRunner) -> None:
     """The flows in parallel sum to the cardiac output, which perfuses the lung."""
     assert sum(_flows(r).values()) == pytest.approx(r[ids.CO], rel=1e-12)
     assert r[ids.organ_flow(Organ.LUNG)] == pytest.approx(r[ids.CO], rel=1e-12)
@@ -522,7 +522,7 @@ def test_a_definition_without_a_profile_builds_as_before(
             assert ids.impairment_factor(f"{protein}_ckd") not in text
 
 
-def _stage_function(r: roadrunner.RoadRunner, egfr: float) -> float:
+def _stage_function(r: CoreRunner, egfr: float) -> float:
     """The renal function which gives a GFR per 1.73 m2 (ml/min) of the model."""
     return egfr / (r[ids.EGFR] * 1000.0)
 

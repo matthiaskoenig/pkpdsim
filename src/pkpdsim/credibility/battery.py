@@ -2,10 +2,10 @@
 
 The battery of sbmlsim (`sbmlsim.credibility.battery`) checks every variant of
 a project, a build of a model per sex (`pkpdsim.model.PKPDModel.variants`):
-non-negativity, steady state, a second simulator, plausibility and the
-rebuild through the factory. The PK battery `PK_BATTERY` (`PKBattery`, the
+non-negativity, steady state, plausibility and the rebuild through the
+factory. The PK battery `PK_BATTERY` (`PKBattery`, the
 battery hook of every `PKPDModel`) adds what every PBPK model must fulfil, on
-the simulations of every build with roadrunner without a dose and with a dose
+the simulations of the battery of every build without a dose and with a dose
 of every route of every substance:
 
 - `dose_states`: every state in mg which a reaction reads is a dose state
@@ -27,11 +27,13 @@ of every route of every substance:
   dose.
 
 The hook gives the settings of the battery (`HORIZON` two days on a grid of
-`STEPS`, the tolerances, a model starting at its steady state, AMICI as the
-second simulator), the SBML with a parameter per flow of a reaction which
-integrates it, the cases of the doses (`DOSE` of every dose state and infusion
-rate, an infusion over `INFUSION`, repeated by the second simulator, and the
-small doses of the superposition) and the order of the checks in the report.
+`STEPS`, the tolerances, a model starting at its steady state), the SBML with
+a parameter per flow of a reaction which integrates it, the cases of the doses
+(`DOSE` of every dose state and infusion rate, an infusion over `INFUSION`,
+and the small doses of the superposition) and the order of the checks in the
+report. The comparison of the engine core with other simulators is no check
+of the battery: sbmlsim-compare compares the engines (`cross_simulator`, which
+sbmlsim before 0.60 still runs, is not applicable to a build).
 
 The battery reads the conventions of the models of pkdb_models from the flat
 SBML (`FlatBuild`): a substance has its molecular weight `Mr_<s>`, its doses
@@ -67,6 +69,7 @@ from typing import TYPE_CHECKING, Any, Final, Self, override
 import numpy as np
 import pandas as pd
 from sbmlsim.credibility.battery import (
+    BATTERY_CHECKS,
     BatteryCase,
     BatteryCollector,
     BatteryContribution,
@@ -349,7 +352,7 @@ class FlatBuild:
             condition, no assignment rule).
         tracked: the substance of every species which belongs to one.
         amounts: the species whose id is their amount (`hasOnlySubstanceUnits`),
-            AMICI gives them as amounts and the others as concentrations.
+            the others are concentrations.
         doses: the substance of every dose state and infusion rate, which a
             dose is given to.
         dose_states: the substance of every state of the dose (mg): the dose
@@ -610,16 +613,22 @@ def _merge(
     return merged
 
 
-def _case(
-    name: str, changes: Mapping[float, Mapping[str, float]], *, repeated: bool
-) -> BatteryCase:
+def _case(name: str, changes: Mapping[float, Mapping[str, float]]) -> BatteryCase:
     """Get a case of the battery, a dose state increased by its change."""
     added = frozenset(
         sid for values in changes.values() for sid in values if _is_bolus(sid)
     )
-    return BatteryCase(
-        name=name, changes=changes, added=added, cross_simulator=repeated
-    )
+    return BatteryCase(name=name, changes=changes, added=added)
+
+
+#: whether sbmlsim still has the check `cross_simulator` (before 0.60)
+_RETIRED_CHECK: Final = any(c.id == "cross_simulator" for c in BATTERY_CHECKS)
+
+#: why the check `cross_simulator` of sbmlsim before 0.60 is not applicable
+_COMPARED: Final = (
+    "the engine core is compared with other simulators by sbmlsim-compare, not "
+    "by the battery"
+)
 
 
 #: the small doses of the superposition, by the name of their case after the dose
@@ -647,7 +656,7 @@ def dose_cases(build: FlatBuild) -> list[BatteryCase]:
     """
     cases: list[BatteryCase] = []
     for dose in build.doses:
-        cases.append(_case(dose, _dose_changes(dose, DOSE, 0.0), repeated=True))
+        cases.append(_case(dose, _dose_changes(dose, DOSE, 0.0)))
         first = _dose_changes(dose, SMALL_DOSE, 0.0)
         second = _dose_changes(dose, SMALL_DOSE, SECOND_DOSE)
         small = (
@@ -657,7 +666,7 @@ def dose_cases(build: FlatBuild) -> list[BatteryCase]:
             _merge(first, second),
         )
         cases += [
-            _case(f"{dose} small {at}", changes, repeated=False)
+            _case(f"{dose} small {at}", changes)
             for at, changes in zip(_SMALL, small, strict=True)
         ]
     return cases
@@ -1010,14 +1019,15 @@ class PKBattery(BatteryHook):
         "zero_dose",
         "steady_state",
         "superposition",
-        "cross_simulator",
+        # the retired check of sbmlsim before 0.60, not applicable to a build
+        *(("cross_simulator",) if _RETIRED_CHECK else ()),
         "plausibility",
         "rebuild",
     )
 
     @override
     def settings(self) -> BatterySettings:
-        """Get two days on a grid of 10 min, a model at its steady state and AMICI."""
+        """Get two days on a grid of 10 min and a model at its steady state."""
         return BatterySettings(
             horizon=HORIZON,
             steps=STEPS,
@@ -1025,7 +1035,6 @@ class PKBattery(BatteryHook):
             absolute_tolerance=ABSOLUTE_TOLERANCE,
             steady_limit=STEADY_LIMIT,
             steady_state=True,
-            engines=("amici",),
         )
 
     @override
@@ -1050,12 +1059,17 @@ class PKBattery(BatteryHook):
 
     @override
     def not_applicable(self, check: str, data: object) -> str | None:
-        """Leave a build without a substance out of the steady state.
+        """Leave a build without a substance out of the steady state, every build out of the second simulator.
 
         The steady state holds for the physiology of a PBPK model by
         construction, a build without a substance with a molecular weight is
-        no such model; the other generic checks apply to every build.
+        no such model. The comparison with a second simulator
+        (`cross_simulator`, which sbmlsim before 0.60 still runs) is not
+        applicable: sbmlsim-compare compares the engines. The other generic
+        checks apply to every build.
         """
+        if check == "cross_simulator":
+            return _COMPARED
         if (
             check == "steady_state"
             and isinstance(data, FlatBuild)

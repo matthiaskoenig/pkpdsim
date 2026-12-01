@@ -111,7 +111,6 @@ VERSIONS = (
     "sbmlutils",
     "pymetadata",
     "pkpdutils",
-    "libroadrunner",
     "numpy",
     "scipy",
 )

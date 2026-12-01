@@ -2,7 +2,7 @@
 
 The physiology changes over the day and the night: the GFR is highest in the afternoon, a meal leaves the stomach more slowly in the evening, the clearance of midazolam (CYP3A4) is highest in the evening. A model with circadian rhythms (`PBPKDefinition(circadian=Circadian())`, `pkpdsim.pbpk.circadian`, #131) knows the clock time, so a dose in the morning and a dose in the evening (chronopharmacokinetics) are simulated with the same model.
 
-- `CLOCK` is the clock time (hours) at the start of a simulation, time 0: an initial value, 8:00 by default (`Circadian(clock=8.0)`), which an experiment sets before the simulation (`PBPKSimulationExperiment.clock_changes(20.0)`, a `preinit_changes` of the simulation, or `init(CLOCK)` in roadrunner); `TOD` is the clock time during the simulation, 0 to 24 hours.
+- `CLOCK` is the clock time (hours) at the start of a simulation, time 0: an initial value, 8:00 by default (`Circadian(clock=8.0)`), which an experiment sets before the simulation (`PBPKSimulationExperiment.clock_changes(20.0)`, a `preinit_changes` of the simulation); `TOD` is the clock time during the simulation, 0 to 24 hours.
 - Every rhythm is a cosinor relative to its mean over 24 hours, the factor `fcirc_<key> = 1 + A_circ_<key>*cos(2*pi*(CLOCK + time - phi_circ_<key>)/24 h)` with the relative amplitude `A_circ_<key>` and the acrophase `phi_circ_<key>` (the clock time of the maximum), constants of the model which a fit or an experiment may change. The factor is an assignment rule of the time and multiplies its quantity as the factors of the impairment do: `fimp_GFR` (the GFR), the transit time of the stomach in the fed state `T_st_fed` (an input of the intestine), `fimp_albumin` (the albumin of the binding, an optional rhythm) and `fimp_<o>_<protein>` (the activity of a protein which a process of the model uses).
 - Every quantity which reads a factor follows it during the simulation: it is an assignment rule, as a quantity downstream of a parameter of `PBPKDefinition.dynamic`. A model without `circadian` has none of these elements; `Circadian(rhythms=("GFR", "albumin"))` chooses the rhythms by key, `Circadian()` takes the default ones.
 
@@ -29,7 +29,9 @@ A dose in the morning and in the evening, with a meal: the evening dose leaves t
 from pathlib import Path
 
 import numpy as np
-from sbmlsim.model.model_roadrunner import load_roadrunner
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Change, Simulation
+from sbmlsim.simulator import Simulator
 
 from pkpdsim.pbpk import (
     MM,
@@ -73,14 +75,18 @@ output = Path("models")
 output.mkdir()
 result = build(definition, output)
 
-r = load_roadrunner(result.flat_path)
+simulator = Simulator(n_workers=1)
+selections = ["time", "TOD", "Carm_drg", "fcirc_GFR"]
+r = simulator.load(AbstractModel(source=result.flat_path, selections=selections))
+dose = Change(times=0.0, values={"PODOSE_drg": 10.0})  # mg, with a meal
 for clock in (8.0, 20.0):
-    r.setValue("init(CLOCK)", clock)
-    r.setValue("init(FED)", 1.0)
-    r.resetAll()
-    r.timeCourseSelections = ["time", "TOD", "Carm_drg", "fcirc_GFR"]
-    r["PODOSE_drg"] = 10.0  # mg, with a meal
-    s = r.simulate(0, 24 * 60, 1441)
+    day = Simulation(
+        end=24 * 60,
+        times=range(1441),
+        preinit_changes={"CLOCK": clock, "FED": 1.0},
+        changes=[dose],
+    )
+    s = simulator.simulate(r, day)
     c = s["Carm_drg"] * 1000  # µM
     i = int(np.argmax(c))
     auc = float(np.trapezoid(c, s["time"])) / 60  # µM*h

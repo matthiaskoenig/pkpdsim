@@ -25,7 +25,6 @@ def simulate(
     Selecting columns explicitly avoids unrelated pharmacokinetic outputs.
     """
     return Simulator(
-        engine="core",
         n_workers=1,
         absolute_tolerance=1e-10,
         relative_tolerance=1e-8,

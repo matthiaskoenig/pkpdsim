@@ -5,7 +5,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 
 from pkpdsim_toy import MODEL_PATH
 from pkpdsim_toy.factory import create_toy_models
@@ -25,6 +25,6 @@ def test_the_model_of_the_tests_exists() -> None:
 
 
 def test_a_decays_with_the_rate_k() -> None:
-    r = roadrunner.RoadRunner(str(MODEL_PATH))
+    r = CoreRunner(str(MODEL_PATH))
     result = r.simulate(0, 5, 6, ["time", "[A]"])
     assert result[-1, 1] == pytest.approx(math.exp(-0.2 * 5), rel=1e-5)

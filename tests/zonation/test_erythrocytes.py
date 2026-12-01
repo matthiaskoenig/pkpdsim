@@ -16,7 +16,7 @@ set the profile and the axial diffusion is switched off.
 from pathlib import Path
 
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import create_model
 
@@ -99,7 +99,7 @@ def _runner(
     *,
     observed: bool = False,
     **kwargs: object,
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """A loaded chain of the tracer, the axial diffusion switched off."""
     builder = _builder(ery, **kwargs)
     model = builder.build()
@@ -114,9 +114,7 @@ def _runner(
     return r
 
 
-def _steady(
-    tmp_path: Path, ery: Erythrocytes | None, **kwargs: object
-) -> roadrunner.RoadRunner:
+def _steady(tmp_path: Path, ery: Erythrocytes | None, **kwargs: object) -> CoreRunner:
     """The steady state of a chain whose inflowing plasma holds 1 mM."""
     r = _runner(tmp_path, ery, **kwargs)  # ty: ignore[invalid-argument-type]
     r[ids.species("tr", Layer.PLASMA, ids.INFLOW)] = 1.0
@@ -124,12 +122,12 @@ def _steady(
     return r
 
 
-def _profile(r: roadrunner.RoadRunner, layer: Layer | str) -> list[float]:
+def _profile(r: CoreRunner, layer: Layer | str) -> list[float]:
     """The concentrations of a layer over the zones."""
     return [r[f"[{ids.species('tr', layer, ids.zone(k))}]"] for k in range(1, N + 1)]
 
 
-def _flows(r: roadrunner.RoadRunner, layer: Layer | None) -> list[float]:
+def _flows(r: CoreRunner, layer: Layer | None) -> list[float]:
     """The flow (l/min) of a layer across every face, the blood flow for `None`.
 
     The chain evaluates its flows at the faces of its zones, so the first
@@ -266,6 +264,7 @@ def test_the_two_conduits_carry_the_blood_flux_of_the_pbpk_library(
     """
     r = _steady(tmp_path, EQUILIBRIUM)
     bp = blood_to_plasma(_tracer(EQUILIBRIUM), HCT)
+    assert bp is not None
     assert bp == pytest.approx(1.0 - HCT + HCT * 5.0, rel=1e-12)
     # across the periportal face of the chain, where the blood enters at the
     # haematocrit of the settings; from there on the plasma carries the leak

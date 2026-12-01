@@ -20,7 +20,7 @@ from pkpdsim.pbpk import (
 from .conftest import definition, load
 
 if TYPE_CHECKING:
-    import roadrunner
+    from core_runner import CoreRunner
 
 S = "drg"
 DOSE = 10.0
@@ -28,7 +28,7 @@ END, POINTS = 2 * 24 * 60.0, 2881
 """Two days at one point per minute: the AUC of the simple drug, fast enough for a test."""
 
 
-def _model(tmp_path: Path, routes: list[Route] | None = None) -> roadrunner.RoadRunner:
+def _model(tmp_path: Path, routes: list[Route] | None = None) -> CoreRunner:
     """The simple drug with an oral solution and a profile of the lower ileum and the colon."""
     d = definition(
         routes=routes or [Route.oral_solution(S)],
@@ -41,6 +41,21 @@ def _model(tmp_path: Path, routes: list[Route] | None = None) -> roadrunner.Road
         ),
     )
     return load(build(d, tmp_path))
+
+
+def _ratios(r: CoreRunner, *args: object, **kwargs: object) -> dict[str, float]:
+    """`release_auc_ratios` of the model of an instance, with its simulator."""
+    return release_auc_ratios(r.sbml_model, *args, simulator=r.simulator, **kwargs)  # ty: ignore[invalid-argument-type]
+
+
+def _derive(r: CoreRunner, *args: object, **kwargs: object) -> dict[str, float]:
+    """`derive_regional_absorption` of the model of an instance, with its simulator."""
+    return derive_regional_absorption(
+        r.sbml_model,
+        *args,  # ty: ignore[invalid-argument-type]
+        simulator=r.simulator,
+        **kwargs,  # ty: ignore[invalid-argument-type]
+    )
 
 
 def test_the_key_of_a_release_segment() -> None:
@@ -62,17 +77,13 @@ def test_the_derived_factors_give_the_ratios(tmp_path: Path) -> None:
     """
     r = _model(tmp_path)
     known = {"ile2": 0.3, "colon": 0.1}
-    ratios = release_auc_ratios(
-        r, S, ["ile2", "asc"], DOSE, factors=known, end=END, points=POINTS
-    )
+    ratios = _ratios(r, S, ["ile2", "asc"], DOSE, factors=known, end=END, points=POINTS)
     assert 0 < ratios["asc"] < ratios["ile2"] < 1
-    model = release_auc_ratios(r, S, ["ile2", "asc"], DOSE, end=END, points=POINTS)
+    model = _ratios(r, S, ["ile2", "asc"], DOSE, end=END, points=POINTS)
     assert model["ile2"] > ratios["ile2"]
-    derived = derive_regional_absorption(
-        r, S, ratios, DOSE, xtol=1e-8, end=END, points=POINTS
-    )
+    derived = _derive(r, S, ratios, DOSE, xtol=1e-8, end=END, points=POINTS)
     assert derived == pytest.approx(known, rel=1e-5)
-    again = release_auc_ratios(
+    again = _ratios(
         r, S, ["ile2", "asc"], DOSE, factors=derived, end=END, points=POINTS
     )
     assert again == pytest.approx(ratios, rel=1e-6)
@@ -85,16 +96,12 @@ def test_what_the_derivation_cannot_do_is_refused(tmp_path: Path) -> None:
     """Two releases of one factor, an unreachable ratio, a model without an oral solution."""
     r = _model(tmp_path)
     with pytest.raises(ValueError, match=r"share the factors \['colon'\]"):
-        derive_regional_absorption(
-            r, S, {"asc": 0.2, "des": 0.1}, DOSE, end=END, points=POINTS
-        )
+        _derive(r, S, {"asc": 0.2, "des": 0.1}, DOSE, end=END, points=POINTS)
     with pytest.raises(ValueError, match=r"No factor of 'colon' within"):
-        derive_regional_absorption(
-            r, S, {"asc": 0.999}, DOSE, bounds=(1e-4, 1.0), end=END, points=POINTS
-        )
+        _derive(r, S, {"asc": 0.999}, DOSE, bounds=(1e-4, 1.0), end=END, points=POINTS)
     tablet = _model(tmp_path / "tablet", routes=[Route.oral(S)])
     with pytest.raises(ValueError, match=r"has no \['SOLDOSE_drg'\]"):
-        release_auc_ratios(tablet, S, ["ile2"], DOSE, end=END, points=POINTS)
+        _ratios(tablet, S, ["ile2"], DOSE, end=END, points=POINTS)
 
 
 def test_the_condition_of_the_study_is_taken_back(tmp_path: Path) -> None:
@@ -106,8 +113,8 @@ def test_the_condition_of_the_study_is_taken_back(tmp_path: Path) -> None:
     fasted ratio comes again.
     """
     r = _model(tmp_path)
-    fasted = release_auc_ratios(r, S, ["ile2"], DOSE, end=END, points=POINTS)
-    fed = release_auc_ratios(
+    fasted = _ratios(r, S, ["ile2"], DOSE, end=END, points=POINTS)
+    fed = _ratios(
         r,
         S,
         ["ile2"],
@@ -122,7 +129,7 @@ def test_the_condition_of_the_study_is_taken_back(tmp_path: Path) -> None:
     assert r["T_st_eff"] == pytest.approx(22.79)
     assert r["SOLDOSE_drg"] == 0.0
     assert r["f_ka_ile2_drg"] == 0.5
-    again = release_auc_ratios(r, S, ["ile2"], DOSE, end=END, points=POINTS)
+    again = _ratios(r, S, ["ile2"], DOSE, end=END, points=POINTS)
     assert again == pytest.approx(fasted, rel=1e-12)
     with pytest.raises(ValueError, match=r"has no \['X_nowhere'\]"):
-        release_auc_ratios(r, S, ["ile2"], DOSE, changes={"X_nowhere": 1.0})
+        _ratios(r, S, ["ile2"], DOSE, changes={"X_nowhere": 1.0})

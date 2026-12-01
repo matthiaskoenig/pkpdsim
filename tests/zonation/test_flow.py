@@ -18,7 +18,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from pbpk.conftest import individual
 from sbmlutils.factory import Parameter, create_model
 
@@ -77,13 +77,13 @@ def _settings(flow: ImposedFlow | PressureFlow, **kwargs: object) -> ZonationSet
     )
 
 
-def _build(settings: ZonationSettings, directory: Path) -> roadrunner.RoadRunner:
+def _build(settings: ZonationSettings, directory: Path) -> CoreRunner:
     """The roadrunner model of the settings, loaded as written."""
     directory.mkdir(parents=True, exist_ok=True)
     model = ZonationBuilder(settings, [TRACER], None).build()
     path = directory / "flow.xml"
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-    return roadrunner.RoadRunner(str(path))
+    return CoreRunner(str(path))
 
 
 def _simulated(
@@ -92,7 +92,7 @@ def _simulated(
     geo: SinusoidGeometry | None = None,
     haematocrit: float | None = None,
     **changes: float,
-) -> roadrunner.RoadRunner:
+) -> CoreRunner:
     """The initialized roadrunner model of a chain with the given flow.
 
     A `haematocrit` of 0 is the lumen of plasma alone, which the tubes of the
@@ -110,10 +110,10 @@ def _simulated(
     # roadrunner evaluates the initial assignments of the file as written; the
     # values of the file are what `individual` keeps for an unchanged parameter,
     # so the formulas are only tested by loading the file itself
-    return roadrunner.RoadRunner(str(path))
+    return CoreRunner(str(path))
 
 
-def _q_sin(r: roadrunner.RoadRunner) -> list[float]:
+def _q_sin(r: CoreRunner) -> list[float]:
     """The flow (m**3/s) of one sinusoid across every face of the chain."""
     return [r[ids.sinusoid_flow(site)] for site in _FACES]
 
@@ -287,7 +287,7 @@ def test_the_values_of_the_file_are_the_values_of_its_formulas(tmp_path: Path) -
     model = ZonationBuilder(settings, [TRACER], None).build()
     path = tmp_path / "flow.xml"
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-    formulas = roadrunner.RoadRunner(str(path))
+    formulas = CoreRunner(str(path))
     values = individual(path)
     for site in _FACES:
         for sid in (ids.sinusoid_flow(site), ids.zone_flow(None, site)):
@@ -458,7 +458,7 @@ def test_a_formula_flow_is_refused() -> None:
         ZonationBuilder(ZonationSettings(flow=flow), [TRACER], None).build()
 
 
-def _inflow(r: roadrunner.RoadRunner) -> float:
+def _inflow(r: CoreRunner) -> float:
     """The periportal inflow (l/min) of a pressure flow from the values of its model.
 
     The flow of the leaky tube at `x = 0` from `W_sin`, `lambda_sin`, the
@@ -498,7 +498,7 @@ def test_both_flow_modes_agree_at_their_defaults(
         model = ZonationBuilder(settings, [TRACER], None).build()
         path = tmp_path / f"{name}.xml"
         create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-        outputs[name] = roadrunner.RoadRunner(str(path))
+        outputs[name] = CoreRunner(str(path))
     expected = reference_flow(species).value * factor
     assert outputs["imposed"][ids.FLOW] == _eq(expected, 1e-12)
     assert _inflow(outputs["pressure"]) == _eq(expected, 1e-9)
@@ -697,14 +697,12 @@ def test_the_mean_flow_over_the_zones_against_the_reference_flow(
     assert r[ids.FLOW] / reference_flow(settings.species).value == _eq(ratio, 1e-4)
 
 
-def _loaded(settings: ZonationSettings, tmp_path: Path) -> roadrunner.RoadRunner:
+def _loaded(settings: ZonationSettings, tmp_path: Path) -> CoreRunner:
     """The roadrunner model of the settings, as written."""
     return _build(settings, tmp_path)
 
 
-def _changed_after_initialization(
-    r: roadrunner.RoadRunner, **changes: float
-) -> roadrunner.RoadRunner:
+def _changed_after_initialization(r: CoreRunner, **changes: float) -> CoreRunner:
     """Change parameters of the initialized model and simulate one step, as a run does."""
     for sid, value in changes.items():
         r[sid] = value
@@ -712,7 +710,7 @@ def _changed_after_initialization(
     return r
 
 
-def _flow_chain(r: roadrunner.RoadRunner, zones: Sequence[str]) -> dict[str, float]:
+def _flow_chain(r: CoreRunner, zones: Sequence[str]) -> dict[str, float]:
     """Every flow which derives from the flow of the liver, by id."""
     out = {ids.layer_flow("plasma"): 0.0, ids.layer_flow("rbc"): 0.0}
     for zone in zones:

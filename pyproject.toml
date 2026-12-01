@@ -54,19 +54,11 @@ dependencies = [
     # (`OntologyTerm.url`, a bioregistry.io url for PBPKO); 0.9.2 writes over
     # an existing archive without a warning
     "pymetadata>=0.9.2",
-    # the simulator, the initial values are selections of a roadrunner model.
-    # sbmlsim simulates with a build of the branch `develop` of libroadrunner,
-    # which is not on PyPI, so every install names the index of its wheels, see
-    # `[tool.uv.sources]` and the installation page. The build carries the cache
-    # of the initial value resolvers (sys-bio/roadrunner#1435), which 2.11.0
-    # lacks, so a build with the physiology over age (`PBPKDefinition.age`)
-    # compiles in seconds instead of minutes and the tests which build one run
-    # on every platform. The floor is the one of sbmlsim 0.36.0, which compares
-    # the installed libroadrunner with its own requirement at `import sbmlsim`
-    # and raises an `ImportError` for an older build, so a lower floor here
-    # would let an install resolve to a libroadrunner sbmlsim refuses
-    # (`dev714` carries the fixes of the rounding of the event times of
-    # roadrunner #1430 and #1460, matthiaskoenig/sbmlsim#598)
+    # no import of pkpdsim, which simulates with the engine core of sbmlsim
+    # alone: sbmlsim up to 0.59 requires a build of the branch `develop` of
+    # libroadrunner, which is not on PyPI, so the requirement and its index
+    # (`[tool.uv.sources]`) stay until a release of sbmlsim without roadrunner
+    # is the floor below; uv applies a source to a direct dependency only
     "libroadrunner>=2.12.0.dev714",
     # the simulation experiments, their figures and reports, and the fits
     # (0.17 and 0.18 took over the generic modules of pkpdsim, the consolidation;
@@ -195,11 +187,6 @@ dependencies = [
 pdf = [
     "cairosvg>=2.8.2",
 ]
-# the second simulator of the battery of the credibility, the engine AMICI of
-# sbmlsim (`sbmlsim.credibility.battery`), built from source
-amici = [
-    "sbmlsim[amici]",
-]
 dev = [
     "bump-my-version>=1.5.1",
     "ruff>=0.17.3",
@@ -259,8 +246,9 @@ markers = [
 
 [tool.uv.sources]
 # the development environment, its lock, the continuous integration and tox run
-# on the builds of the branch `develop` of libroadrunner, which sbmlsim requires
-# (`libroadrunner>=2.12.0.dev714`) and which are not on PyPI: a package index of
+# on the builds of the branch `develop` of libroadrunner, which sbmlsim up to
+# 0.59 requires (`libroadrunner>=2.12.0.dev714`) and which are not on PyPI, no
+# import of pkpdsim: a package index of
 # their wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`).
 # A single table and not a list of sources, which tox-uv cannot read. The source
 # is not part of the built package, which carries the requirement above, so an

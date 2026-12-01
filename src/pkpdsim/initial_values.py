@@ -11,11 +11,9 @@ models, `C<tissue>_<substance>` for a concentration and `A<tissue>_<substance>`
 for an amount (`Cve_len`, `Cli_plasma_len`, `Aurine_len`), see
 `get_species_keys`.
 
-The model is an `sbmlsim.model.SBMLModel` of any engine: the species are read
-from its symbols (`ModelSymbols.species`, every species of the model it was
-read from, a boundary species included) and not from a loaded simulator, so
-the changes of a model of the engine core are the ones of a model of
-roadrunner.
+The model is an `sbmlsim.model.SBMLModel`: the species are read from its
+symbols (`ModelSymbols.species`, every species of the model it was read from,
+a boundary species included), not from a simulation of it.
 """
 
 import logging

@@ -101,7 +101,7 @@ def test_slider_worker_matches_a_fresh_python_ida_solution(
     count = int(np.ceil((end - start) * 60 / 0.0002)) + 1
     times = np.unique(np.concatenate((np.linspace(start, end, count), [start, end])))
     columns = GENERATOR["COLUMNS"]
-    native = Simulator(engine="core", n_workers=1, **GENERATOR["INTEGRATOR"]).simulate(
+    native = Simulator(n_workers=1, **GENERATOR["INTEGRATOR"]).simulate(
         AbstractModel(
             source=(
                 ASSETS

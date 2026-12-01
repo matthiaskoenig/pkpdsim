@@ -1,13 +1,10 @@
 import argparse
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from sbmlsim.fit.cli import FitDefinition
 from sbmlsim.fit.records import adopt_fit
-from sbmlsim.project import SimulatorSettings
 from sbmlsim.report.render import escape_typst
 
 from pkpdsim.cli import (
@@ -536,75 +533,3 @@ def test_an_unknown_start_is_refused(
             MODEL, ["--runs", "1", "--start", "DECAY_nofit", "-o", str(tmp_path)]
         )
     assert "neither a json file nor a fit" in capsys.readouterr().err
-
-
-def _level(definition: object) -> str:
-    """Get the level of the problem of a fit definition."""
-    assert isinstance(definition, FitDefinition)
-    return str(definition.problem(opid="level").jit_optimization)
-
-
-class _Stop(Exception):
-    """Stops a fit once its problem is known."""
-
-
-def test_the_fits_compile_at_the_level_of_the_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_model: AsModel
-) -> None:
-    """The problem of a fit has `jit_optimization` of the model, not the environment.
-
-    The problem carries its level into the workers of a pool
-    (`tests/test_fit.py::test_a_worker_loads_the_models_at_the_level_of_the_model`).
-    A model which names no level is created with the level of pkpdsim, unless
-    the variable of sbmlsim is set in the process which creates it: then the
-    model names none and sbmlsim resolves the variable when it loads it.
-    """
-    import sbmlsim.fit.cli
-
-    variable = "SBMLSIM_JIT_OPTIMIZATION"
-    monkeypatch.setenv(variable, "O3")
-    seen: list[str] = []
-
-    def recording_run_fit(definition: object, **kwargs: object) -> dict:
-        seen.append(_level(definition))
-        assert os.environ[variable] == "O3"
-        raise _Stop
-
-    monkeypatch.setattr(sbmlsim.fit.cli, "run_fit", recording_run_fit)
-    simulator = SimulatorSettings(
-        absolute_tolerance=1e-10, relative_tolerance=1e-10, jit_optimization="O0"
-    )
-    model = as_model(MODEL.replace(simulator=simulator))
-    with pytest.raises(_Stop):
-        fit_command(model, ["--runs", "1", "--output_dir", str(tmp_path / "a")])
-    assert seen == ["O0"]
-    # a model created with the variable set names no level, so the level of the
-    # environment is the one of its fits
-    plain = as_model(MODEL.replace(simulator=SimulatorSettings()))
-    assert plain.simulator.jit_optimization is None
-    with pytest.raises(_Stop):
-        fit_command(plain, ["--runs", "1", "--output_dir", str(tmp_path / "b")])
-    assert seen == ["O0", "O3"]
-
-
-def test_the_reports_compile_at_the_level_of_the_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`run_report` and `run_identifiability` build the problem at the level too."""
-    import pkpdsim.cli
-
-    seen: list[str] = []
-
-    def recording(definitions: dict, **kwargs: object) -> Path:
-        seen.extend(_level(d) for d in definitions.values())
-        return tmp_path
-
-    monkeypatch.setattr(pkpdsim.cli, "report_cli", recording)
-    monkeypatch.setattr(pkpdsim.cli, "identifiability_cli", recording)
-    simulator = SimulatorSettings(
-        absolute_tolerance=1e-10, relative_tolerance=1e-10, jit_optimization="O1"
-    )
-    model = MODEL.replace(simulator=simulator)
-    report_command(model, ["parameters.json"])
-    identifiability_command(model, ["parameters.json"])
-    assert seen == ["O1", "O1"]

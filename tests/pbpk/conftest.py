@@ -3,14 +3,9 @@
 `simple_drug` and `definition` are plain functions (not fixtures), so a test
 varies them with arguments: `definition(routes=[Route.iv("drg")])`.
 
-The tests compile their models at `JIT_OPTIMIZATION` (`O0`): a test compiles
-a model to simulate it for a moment, and the compilation at the default level
-of sbmlsim (`O2`) is most of its time, up to minutes for a model whose starts
-read a solved steady state (164 s against 13 s at `O0` for the saturable
-secretion of `test_stationary.py`). `O0` gives the results of roadrunner's
-default JIT bitwise, the other levels differ from them in the last bits.
-`tests/pbpk/test_builder.py::test_load_time` measures the compilation at the
-level of production.
+A test loads a model as a `CoreRunner` (`tests/core_runner.py`): the model on
+the engine core of sbmlsim with the state of a running model, which the test
+reads, sets and simulates in steps.
 """
 
 import difflib
@@ -20,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from core_runner import CoreRunner
 from sbmlutils.factory import (
     AssignmentRule,
     Model,
@@ -65,8 +61,6 @@ from pkpdsim.sbml.domains import NONNEGATIVE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    import roadrunner
 
 
 def simple_drug() -> Substance:
@@ -178,115 +172,62 @@ def cardiac_pd(
     )
 
 
-#: the optimization level of the JIT the tests compile their models at
-JIT_OPTIMIZATION = "O0"
+def compiled(path: Path) -> CoreRunner:
+    """Load a model as it is, on the engine core."""
+    return CoreRunner(path)
 
 
-@pytest.fixture(autouse=True)
-def jit_optimization(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Compile what sbmlsim loads without a level at `JIT_OPTIMIZATION`.
-
-    The experiments, runners and functions of the library which load a model
-    without a level take the default of sbmlsim; it is set for the test, not
-    the environment variable of sbmlsim, which a pool started during the test
-    (its forkserver) would keep for the tests after it.
-    """
-    from sbmlsim.model import model_roadrunner
-
-    monkeypatch.setattr(
-        model_roadrunner,
-        "DEFAULT_JIT_OPTIMIZATION",
-        model_roadrunner.JitOptimization(JIT_OPTIMIZATION),
-    )
-
-
-def compiled(path: Path, optimization: str = JIT_OPTIMIZATION) -> roadrunner.RoadRunner:
-    """Load a model into roadrunner as it is, compiled at `optimization`.
-
-    `load_roadrunner` of sbmlsim: LLJIT, always compiled. roadrunner's own
-    default JIT (MCJIT) compiles slower than `O0`, which gives its results
-    bitwise.
-    """
-    from sbmlsim.model.model_roadrunner import load_roadrunner
-
-    return load_roadrunner(path, optimization)
-
-
-def load(
-    result: BuildResult, optimization: str = JIT_OPTIMIZATION
-) -> roadrunner.RoadRunner:
-    """Load the flat model of a build as sbmlsim does, with tight integrator tolerances.
-
-    `load_roadrunner` of sbmlsim is the production path: LLJIT, always
-    compiled, here at `optimization`.
-    """
-    r = compiled(result.flat_path, optimization)
+def load(result: BuildResult) -> CoreRunner:
+    """Load the flat model of a build with tight integrator tolerances."""
+    r = compiled(result.flat_path)
     r.integrator.absolute_tolerance = 1e-12
     r.integrator.relative_tolerance = 1e-10
     return r
 
 
-def individual(path: Path, **changes: float) -> roadrunner.RoadRunner:
+def individual(path: Path, **changes: float) -> CoreRunner:
     """Load a model with changes before its initialization, as an experiment does.
 
-    The changes are the pre-initialization assignments of sbmlsim
-    (`RoadrunnerSBMLModel.initialize`), which evaluates the initial
-    assignments which read a changed parameter again.
+    The changes are the pre-initialization changes of sbmlsim, after which
+    the initial assignments which read a changed parameter are evaluated.
 
     Args:
         path: the SBML file.
         **changes: the values of parameters by id, e.g. `BW=100.0`.
 
     Returns:
-        The roadrunner instance of the initialized model.
+        The instance of the initialized model.
     """
     return individuals(path)(**changes)
 
 
-def individuals(path: Path) -> Callable[..., roadrunner.RoadRunner]:
+def individuals(path: Path) -> Callable[..., CoreRunner]:
     """Load a model once and initialize it for one individual after the other.
 
     The returned function is `individual` of the one loaded model: every call
     initializes it with its changes before the initialization, as sbmlsim
-    initializes the loaded model of a scan for each of its points
-    (`RoadrunnerSBMLModel.initialize` sets back the values of the earlier
-    initialization), and returns the same instance; a test reads or
-    simulates an individual before it initializes the next.
+    initializes the loaded model of a scan for each of its points, and
+    returns the same instance; a test reads or simulates an individual
+    before it initializes the next.
 
     Args:
         path: the SBML file.
 
     Returns:
         The function of the changes, the values of parameters by id, which
-        returns the roadrunner instance of the initialized model.
+        returns the instance of the initialized model.
     """
-    from sbmlsim.model.model_roadrunner import RoadrunnerSBMLModel
-    from sbmlsim.model.symbols import TargetKind
-    from sbmlsim.simulator.plan import Assignment
+    r = CoreRunner(path)
 
-    model = RoadrunnerSBMLModel(source=path, jit_optimization=JIT_OPTIMIZATION)
-    assert not model.symbols.events, "a model with events is loaded per individual"
-    first = True
-
-    def initialized(**changes: float) -> roadrunner.RoadRunner:
-        nonlocal first
-        if not first:
-            # a test may have simulated the instance: reset it as after a
-            # simulation (the built models have no events, which a reset
-            # without a simulation would queue again)
-            model.simulated()
-        first = False
-        model.initialize(
-            [Assignment(k, TargetKind.PARAMETER, value=v) for k, v in changes.items()]
-        )
-        return model.r_loaded
+    def initialized(**changes: float) -> CoreRunner:
+        return r.initialize(**changes)
 
     return initialized
 
 
 def initialized(
-    model: Path | Callable[..., roadrunner.RoadRunner], **changes: float
-) -> roadrunner.RoadRunner:
+    model: Path | Callable[..., CoreRunner], **changes: float
+) -> CoreRunner:
     """Get an individual of a model file (`individual`) or of `individuals` of one.
 
     Args:
@@ -294,12 +235,12 @@ def initialized(
         **changes: the values of parameters by id, e.g. `BW=100.0`.
 
     Returns:
-        The roadrunner instance of the initialized model.
+        The instance of the initialized model.
     """
     return individual(model, **changes) if isinstance(model, Path) else model(**changes)
 
 
-def total_amount(r: roadrunner.RoadRunner, sid: str) -> float:
+def total_amount(r: CoreRunner, sid: str) -> float:
     """Get the total amount (mmole) of a substance: all species and the sinks.
 
     The amount of a species is decided from the SBML: a species with
@@ -337,7 +278,7 @@ def total_amount(r: roadrunner.RoadRunner, sid: str) -> float:
     return total
 
 
-def dose_amount(r: roadrunner.RoadRunner, sid: str) -> float:
+def dose_amount(r: CoreRunner, sid: str) -> float:
     """Get the amount (mmole) of a substance in its dose states, not yet applied."""
     doses = (
         ids.iv_dose(sid),

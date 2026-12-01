@@ -20,12 +20,10 @@ from typing import cast
 import libsbml
 import numpy as np
 import pytest
-import roadrunner
+from core_runner import CoreRunner
 from sbmlsim import Q
 from sbmlsim.distrib import UNCERTAINTY_DIMENSION
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_core import CoreSBMLModel
-from sbmlsim.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim.model import AbstractModel, SBMLModel
 from sbmlsim.result.scan import start_values
 from sbmlsim.simulation import Change as TimedChange
 from sbmlsim.simulation import Dimension, Scan, Simulation, SteadyState
@@ -165,9 +163,9 @@ def _study(
 
 
 @cache
-def _model(path: Path) -> RoadrunnerSBMLModel:
+def _model(path: Path) -> SBMLModel:
     """The loaded model of the experiments, once."""
-    return RoadrunnerSBMLModel(source=path)
+    return Simulator(n_workers=1).load(path)
 
 
 def _renal(f: float) -> dict[str, Change]:
@@ -272,7 +270,7 @@ def test_individual_values_fire_initial_events_without_integrating(
         pytest.fail("initial values must not integrate the model")
 
     monkeypatch.setattr(Simulator, "run", fail)
-    monkeypatch.setattr(roadrunner.RoadRunner, "simulate", fail)
+    monkeypatch.setattr(CoreRunner, "simulate", fail)
     assert individual_values(path, changes).number(ids.GFR_BASE) == expected
     assert individual_values(path, {}).number(ids.GFR_BASE) == 3.0
 
@@ -455,7 +453,7 @@ def test_doses_and_draws_make_no_individual(
 def test_the_check_loads_its_model_once_and_compiles_none(
     built: BuildResult, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Many individuals of several experiments: one load in the engine core, no compile of roadrunner.
+    """Many individuals of several experiments: one load of the reference model, none of the equilibration.
 
     The start values of an individual are evaluated by the engine core on the
     model of `reference_model`, loaded once per model file; the check never
@@ -467,15 +465,16 @@ def test_the_check_loads_its_model_once_and_compiles_none(
     high = base.renal_function_limits()[1]
     loads: list[Path] = []
 
-    class CountedModel(CoreSBMLModel):
-        def __init__(self, source: Path) -> None:
-            loads.append(Path(source))
-            super().__init__(source=source)
+    load = flat_model_module._load
+
+    def counted(source: Path) -> SBMLModel:
+        loads.append(Path(source))
+        return load(source)
 
     def no_compile(model_path: Path, mtime_ns: int) -> None:
         raise AssertionError(f"the check compiled the model '{model_path}'")
 
-    monkeypatch.setattr(flat_model_module, "CoreSBMLModel", CountedModel)
+    monkeypatch.setattr(flat_model_module, "_load", counted)
     monkeypatch.setattr(flat_model_module, "_loaded", no_compile)
     flat_model_module._reference.cache_clear()
     kidney_validity._individual_values.cache_clear()
@@ -506,8 +505,10 @@ def test_the_reference_model_shares_the_compile_of_the_runner(
     built: BuildResult,
 ) -> None:
     """The model of the runner in the engine core and the reference model are one compile."""
-    runner = CoreSBMLModel(source=built.flat_path)
-    assert reference_model(built.flat_path).loaded is runner.loaded
+    runner = Simulator(n_workers=1).load(built.flat_path)
+    # the compiled model of the engine core, kept per SBML in a process
+    reference = reference_model(built.flat_path)
+    assert reference.loaded is runner.loaded  # ty: ignore[unresolved-attribute]
 
 
 @pytest.fixture(scope="module")
@@ -526,8 +527,8 @@ def test_a_model_without_filtration_is_not_simulated(
 ) -> None:
     """Without a filtered substance there is no outflow to check."""
     monkeypatch.setattr(
-        RoadrunnerSBMLModel,
-        "initialize",
+        flat_model_module,
+        "_load",
         lambda *args: pytest.fail("a model without filtration must not be initialized"),
     )
     assert kidney_outflow(unfiltered.flat_path, _renal(100.0)) == ()
@@ -543,8 +544,8 @@ def test_a_model_without_a_kidney_is_not_simulated(
     path = tmp_path / "plain.xml"
     libsbml.writeSBMLToFile(model, str(path))
     monkeypatch.setattr(
-        RoadrunnerSBMLModel,
-        "initialize",
+        flat_model_module,
+        "_load",
         lambda *args: pytest.fail(
             "a model without kidney flows must not be initialized"
         ),
