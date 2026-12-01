@@ -134,8 +134,9 @@ dependencies = [
     # sbmlsim-web 0.7.7 in the web app; 0.59.4 ships sbmlsim-web 0.7.8, whose
     # figure of a model is a preview on a phone which enlarges on a tap; 0.59.5
     # takes the unit a readout of a figure is drawn in (`panels_from_figure(unit=)`)
-    # and ships sbmlsim-web 0.7.9
-    "sbmlsim>=0.59.5",
+    # and ships sbmlsim-web 0.7.9; 0.59.7 ships sbmlsim-web 0.7.11, whose plots
+    # keep a minimum height and whose cards of a row share the tallest figure
+    "sbmlsim>=0.59.7",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
