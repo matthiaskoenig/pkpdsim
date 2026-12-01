@@ -42,7 +42,6 @@ def test_the_default_settings_are_those_of_the_models() -> None:
         loss_function=LossFunctionType.LINEAR,
         weighting_curves=(WeightingCurvesType.MAPPING, WeightingCurvesType.POINTS),
         weighting_points=WeightingPointsType.ERROR_WEIGHTING,
-        variable_step_size=True,
         relative_tolerance=1e-6,
         absolute_tolerance=tolerance,
     )

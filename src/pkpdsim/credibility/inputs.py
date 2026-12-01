@@ -970,13 +970,12 @@ def section_record(section: Mapping[str, Any] | None) -> InputsRecord | None:
     """Get the equivalency of the inputs of the section `inputs` of the record of a context.
 
     Args:
-        section: the section, `{"inputs": {...}}`, also of a record of pkpdsim
-            0.19; `None` without.
+        section: the section, `{"inputs": {...}}`; `None` without.
 
     Returns:
         The record, `None` without.
     """
-    data = None if section is None else section.get("inputs")
+    data = None if section is None else section["inputs"]
     if data is None:
         return None
     return InputsRecord(
@@ -991,15 +990,14 @@ def section_checks(section: Mapping[str, Any] | None) -> list[InputCheck]:
     """Get the checks of the section `inputs` of the record of an assessment.
 
     Args:
-        section: the section, `{"inputs": [...]}`, also of a record of pkpdsim
-            0.19; `None` without.
+        section: the section, `{"inputs": [...]}`; `None` without.
 
     Returns:
         The checks, empty without.
     """
     if section is None:
         return []
-    return [InputCheck(**check) for check in section.get("inputs", ())]
+    return [InputCheck(**check) for check in section["inputs"]]
 
 
 class InputsExtension(EvidenceExtension):

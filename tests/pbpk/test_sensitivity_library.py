@@ -12,6 +12,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
+from sbmlsim.domains import Domain, domains
 from sbmlsim.sensitivity.parameters import ParameterType, SensitivityParameter
 from sbmlsim.sensitivity.runner import SensitivityGroup
 from sbmlsim.simulation import Simulation
@@ -19,7 +20,6 @@ from sbmlsim.simulation import Simulation
 from pkpdsim.pbpk import ModelParameter, Organ, U, Variants
 from pkpdsim.pbpk.builder import build
 from pkpdsim.pbpk.variants.intestine import SegmentedIntestine
-from pkpdsim.sbml.domains import Domain, domains
 from pkpdsim.sensitivity import (
     SEVERITY_IDS,
     NonzeroLocalAnalysis,

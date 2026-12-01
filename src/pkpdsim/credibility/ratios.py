@@ -520,15 +520,14 @@ def section_pairs(section: Mapping[str, Any] | None) -> list[RatioRecord]:
     """Get the ratio pairs of the section `ratios` of the record of a context.
 
     Args:
-        section: the section, `{"ratios": [...]}`, also of a record of pkpdsim
-            0.19; `None` without.
+        section: the section, `{"ratios": [...]}`; `None` without.
 
     Returns:
         The pairs, `NaN` for a missing number.
     """
     if section is None:
         return []
-    return [_from_dict(r) for r in section.get("ratios", ())]
+    return [_from_dict(r) for r in section["ratios"]]
 
 
 def _count(n: int, singular: str, plural: str | None = None) -> str:

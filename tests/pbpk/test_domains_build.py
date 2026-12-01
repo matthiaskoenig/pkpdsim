@@ -27,6 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from sbmlsim.domains import Domain, Values, domains
 from sbmlutils.factory import Parameter
 from sbmlutils.factory import Species as SpeciesSBML
 
@@ -75,16 +76,7 @@ from pkpdsim.pbpk.interventions import scenarios
 from pkpdsim.pbpk.pregnancy import TERM
 from pkpdsim.pbpk.remodelling import FlowDriven
 from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
-from pkpdsim.sbml.domains import (
-    BOOLEAN,
-    FRACTION,
-    NONNEGATIVE,
-    REAL,
-    Domain,
-    Values,
-    domains,
-    integers,
-)
+from pkpdsim.sbml.domains import BOOLEAN, FRACTION, NONNEGATIVE, REAL, integers
 from pkpdsim.zonation.settings import Geometry
 
 from .conftest import (

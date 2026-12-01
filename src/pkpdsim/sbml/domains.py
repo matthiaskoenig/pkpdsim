@@ -16,9 +16,9 @@ the contract is the one of sbmlsim (`sbmlsim.domains`), which every tool that
 samples, scans, fits or checks a model reads it with: `sampling.local` of
 sbmlsim clamps the step of a parameter to the domain of its target, and a design
 must not import pkpdsim. `Domain`, `Values`, `domain_of` and `domains` are that
-reader, re-exported here next to the writer, so one contract has one
-implementation of its reader (#245). The named domains of the library and
-`integers` are the vocabulary of the writer and stay here.
+reader and are imported from `sbmlsim.domains`, not from here, so one contract
+has one implementation of its reader (#245). The named domains of the library
+and `integers` are the vocabulary of the writer and live here.
 
 A domain is not the uncertainty of a source (`pkpdsim.pbpk.data.sbml_uncertainty`,
 a confidence interval around a literature value) and not the distribution of a
@@ -36,28 +36,15 @@ the layer below them (see `pkpdsim.sbml`).
 import math
 
 import libsbml
-from sbmlsim.domains import (
-    DOMAIN,
-    VALUE_SET_URL,
-    Domain,
-    Values,
-    domain_of,
-    domains,
-)
+from sbmlsim.domains import DOMAIN, VALUE_SET_URL, Domain, Values
 from sbmlutils.factory import Uncertainty, UncertParameter, UncertSpan
 
 __all__ = [
     "BOOLEAN",
-    "DOMAIN",
     "FRACTION",
     "NONNEGATIVE",
     "REAL",
-    "VALUE_SET_URL",
-    "Domain",
-    "Values",
-    "domain_of",
     "domain_uncertainty",
-    "domains",
     "integers",
 ]
 

@@ -259,6 +259,73 @@ def test_the_flow_per_g_needs_the_weight_of_the_organ(liver: Path) -> None:
     assert setup_figure(definition, liver, knobs=own).derived == {}
 
 
+def test_the_reservoir_knob_of_a_kidney_sets_the_volume_at_the_start(
+    tmp_path: Path,
+) -> None:
+    """The reservoir of a kidney loses the urine: the knob sets its first volume.
+
+    `V_res` of a kidney is a state whose rate rule takes the water of the urine
+    from it, so the knob sets its initial value, from which the urine drains as
+    it does from the volume of the model; the perfusate keeps its concentrations.
+    """
+    path = build(kidney_definition(), tmp_path)
+    model = libsbml.readSBMLFromFile(str(path)).getModel()
+    rule = model.getRuleByVariable(ids.volume(ids.RESERVOIR))
+    assert rule is not None and rule.isRate()
+    (knob,) = setup_knobs(kidney_definition(), path)["reservoir"]
+    assert (knob.target, knob.unit) == (ids.volume(ids.RESERVOIR), "ml")
+    assert knob.default == pytest.approx(
+        model.getCompartment(ids.volume(ids.RESERVOIR)).getSize() * 1000.0, rel=1e-12
+    )
+    glc = f"[{ids.species('glc', ids.RESERVOIR)}]"
+    panel = Panel(
+        id="reservoir",
+        title="Reservoir",
+        knobs=(knob,),
+        curves=(
+            PanelCurve(id=ids.volume(ids.RESERVOIR), label="reservoir", unit="ml"),
+            PanelCurve(id=glc, label="glucose"),
+        ),
+        simulation=PanelSimulation(end=120.0, points=2),
+    )
+    project = Project(
+        name="kidney",
+        root=path.parent,
+        variants={"kidney": path},
+        panels={"reservoir": panel},
+    )
+    runner = PanelRunner(ModelRegistry.of_projects({"kidney": project}))
+    model_run = runner.run("kidney", panel, {}, {})
+    volume = np.asarray(model_run.curves[ids.volume(ids.RESERVOIR)][0])
+    assert volume[0] == pytest.approx(knob.default, rel=1e-12)
+    assert volume[-1] < volume[0]
+    assert knob.min is not None
+    for start in (knob.min, 2.0 * knob.default):
+        result = runner.run("kidney", panel, {knob.id: start}, {})
+        assert result.failed == ()
+        curve = np.asarray(result.curves[ids.volume(ids.RESERVOIR)][0])
+        # the urine of the model drains from the volume of the knob
+        assert curve[0] == pytest.approx(start, rel=1e-12)
+        assert curve - curve[0] == pytest.approx(volume - volume[0], abs=1e-9)
+        assert result.curves[glc][0][0] == pytest.approx(
+            model_run.curves[glc][0][0], rel=1e-12
+        )
+
+
+def test_a_setup_knob_refuses_a_target_an_initial_assignment_computes(
+    tmp_path: Path,
+) -> None:
+    """A volume of an initial assignment has no initial value a knob could set."""
+    path = build(kidney_definition(), tmp_path)
+    doc = libsbml.readSBMLFromFile(str(path))
+    assignment = doc.getModel().createInitialAssignment()
+    assignment.setSymbol(ids.volume(ids.RESERVOIR))
+    assignment.setMath(libsbml.parseL3Formula("1 litre"))
+    libsbml.writeSBMLToFile(doc, str(path))
+    with pytest.raises(ValueError, match=r"V_res.* is computed"):
+        setup_knobs(kidney_definition(), path)
+
+
 def test_a_setup_knob_refuses_a_model_without_its_target(tmp_path: Path) -> None:
     path = build(generic_definition(), tmp_path)
     with pytest.raises(ValueError, match="M_li"):

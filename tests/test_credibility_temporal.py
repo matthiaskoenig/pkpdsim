@@ -191,13 +191,10 @@ def test_the_scorecard() -> None:
         if r.what == "temporal_met"
     ]
     assert [r.context for r in regressions] == ["dose"]
-    # a baseline without the temporal columns compares
+    # a baseline without the temporal columns is refused
     old = before.drop(columns=["temporal_points", "temporal_met"])
-    assert not [
-        r
-        for r in compare(old, after, extensions=EXTENSIONS)
-        if r.what == "temporal_met"
-    ]
+    with pytest.raises(ValueError, match="temporal_met"):
+        compare(old, after, extensions=EXTENSIONS)
     # the columns of the extension follow the columns of sbmlsim
     columns = list(after.columns)
     assert columns.index("temporal_points") > columns.index("vpc_agreement")

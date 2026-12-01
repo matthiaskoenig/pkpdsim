@@ -103,7 +103,7 @@ def test_a_failing_experiment_is_reported_after_the_run(tmp_path: Path) -> None:
         )
     failures = "\n".join(info.value.failures)
     assert "ToyCannotInitialize" in failures
-    assert "figures_mpl()" in failures
+    assert "charts()" in failures
     assert "'ToyDecay'" not in failures
     # the report is written and the experiment between the failures ran
     assert list(tmp_path.glob("*.html"))

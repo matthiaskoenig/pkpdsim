@@ -17,10 +17,9 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from sbmlsim.domains import Domain
 from sbmlutils.factory import Uncertainty
 from sbmlutils.factory.units import UnitDefinition, UnitType
-
-from pkpdsim.sbml.domains import Domain
 
 __all__ = [
     "CHOICE",

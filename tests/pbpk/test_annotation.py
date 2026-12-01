@@ -21,6 +21,7 @@ import libsbml
 import pytest
 from pymetadata.core.annotation import ProviderType, RDFAnnotation
 from pymetadata.ontologies.pbpko import PBPKO
+from sbmlsim.domains import DOMAIN, Domain, Values
 from sbmlutils.factory import Parameter, Reaction, Species, UncertParameter, UncertSpan
 from sbmlutils.factory import Uncertainty as SbmlUncertainty
 from sbmlutils.metadata import BQB, SBO
@@ -69,12 +70,9 @@ from pkpdsim.pbpk.builder import BuildResult, build
 from pkpdsim.pbpk.distribution import constant
 from pkpdsim.sbml.domains import (
     BOOLEAN,
-    DOMAIN,
     FRACTION,
     NONNEGATIVE,
     REAL,
-    Domain,
-    Values,
     domain_uncertainty,
 )
 from pkpdsim.sbml.parameters import value_parameter

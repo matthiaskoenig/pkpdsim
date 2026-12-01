@@ -5,6 +5,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
+from sbmlsim.domains import DOMAIN
 from sbmlutils.factory import Uncertainty, UncertParameter
 
 from pkpdsim.pbpk import (
@@ -36,7 +37,7 @@ from pkpdsim.pbpk import (
     ids,
 )
 from pkpdsim.pbpk.placement import formula_ids
-from pkpdsim.sbml.domains import DOMAIN, FRACTION, NONNEGATIVE
+from pkpdsim.sbml.domains import FRACTION, NONNEGATIVE
 from pkpdsim.sbml.values import as_value
 
 from .conftest import (

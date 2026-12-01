@@ -318,13 +318,12 @@ def section_record(section: Mapping[str, Any] | None) -> TemporalRecord | None:
     """Get the temporal record of the section `temporal` of the record of a context.
 
     Args:
-        section: the section, `{"temporal": {...}}`, also of a record of
-            pkpdsim 0.19; `None` without.
+        section: the section, `{"temporal": {...}}`; `None` without.
 
     Returns:
         The record, `NaN` for a missing value of a rule; `None` without.
     """
-    data = None if section is None else section.get("temporal")
+    data = None if section is None else section["temporal"]
     if data is None:
         return None
     return TemporalRecord(
@@ -438,16 +437,26 @@ class TemporalExtension(EvidenceExtension):
     def regressions(
         self, baseline: Mapping[str, object], current: Mapping[str, object]
     ) -> list[ScorecardChange]:
-        """Report the rules met on the new studies before which no longer are."""
-        # a baseline of pkpdsim 0.18 or earlier has no temporal column
-        if scorecard_true(baseline.get("temporal_met")) and not scorecard_true(
-            current.get("temporal_met")
+        """Report the rules met on the new studies before which no longer are.
+
+        Raises:
+            ValueError: for a scorecard without the column `temporal_met` (one of
+                pkpdsim 0.18 or earlier), which is written again.
+        """
+        for name, card in (("baseline", baseline), ("current", current)):
+            if "temporal_met" not in card:
+                raise ValueError(
+                    f"The {name} scorecard lacks the column `temporal_met` of the "
+                    "temporal validation: write it again from the records."
+                )
+        if scorecard_true(baseline["temporal_met"]) and not scorecard_true(
+            current["temporal_met"]
         ):
             return [
                 ScorecardChange(
                     what="temporal_met",
                     baseline="True",
-                    current=str(current.get("temporal_met")),
+                    current=str(current["temporal_met"]),
                 )
             ]
         return []
