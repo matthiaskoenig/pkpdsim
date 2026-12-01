@@ -116,6 +116,20 @@ def test_the_composed_model_of_a_liver_with_cells_is_valid(tmp_path: Path) -> No
     assert _problems(tmp_path / "perfusion_liver.xml") == []
 
 
+def test_zone_targets_are_entities_of_the_model(tmp_path: Path) -> None:
+    """The targets of a readout per zone name species of the flat model."""
+    flat = _ids(_model(build(liver_definition(3), tmp_path)))
+    perfusate = ids.zone_targets("glc", 3)
+    cells = ids.zone_targets("atp", 3, cell=True)
+    assert len(perfusate) == len(cells) == 3
+    assert set(perfusate) <= flat
+    assert set(cells) <= flat
+    assert perfusate == tuple(ids.species("glc", ids.zone_id(k)) for k in (1, 2, 3))
+    assert cells == tuple(
+        ids.species("atp", ids.cell_site(ids.zone_id(k))) for k in (1, 2, 3)
+    )
+
+
 def test_the_flat_ids_of_the_cells_are_the_ids_of_the_perfusion(
     tmp_path: Path,
 ) -> None:

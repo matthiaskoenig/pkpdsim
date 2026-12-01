@@ -18,6 +18,8 @@ from pkpdsim.zonation.geometry import Layer, geometry
 from pkpdsim.zonation.profiles import lobular_area, zone_areas
 from pkpdsim.zonation.render import lobule_bands, lobule_isoline, tube_mesh
 
+from .drawn import element_rings, fills, in_ring, polygon_at, polygons_element
+
 N = 10
 HEXAGON_AREA = 3.0 * np.sqrt(3.0) / 2.0
 APOTHEM = np.cos(np.pi / 6.0)
@@ -39,40 +41,15 @@ def _plot(chart: Chart) -> dict[str, Any]:
     return plot
 
 
-def _bands(chart: Chart) -> list[dict[str, Any]]:
-    """The polygons of the bands of the hexagon, one per zone."""
-    return [e for e in _plot(chart)["elements"] if e["kind"] == "polygon"]
-
-
-def _zone(band: dict[str, Any]) -> int:
-    """The zone of a band, from its id `<plot id>-z<k>`."""
-    return int(str(band["id"]).rsplit("-", 1)[1].removeprefix("z"))
-
-
-def _rings(band: dict[str, Any]) -> list[np.ndarray]:
-    """The wedges of a band as arrays of points."""
-    return [np.asarray(ring, dtype=float) for ring in band["paths"]]
-
-
-def _inside(ring: np.ndarray, point: tuple[float, float]) -> bool:
-    """Whether a point lies inside a ring, by the crossings of a ray to the right."""
-    x, y = point
-    xs, ys = ring[:, 0], ring[:, 1]
-    xn, yn = np.roll(xs, -1), np.roll(ys, -1)
-    crossing = (ys > y) != (yn > y)
-    at = xs + (y - ys) * (xn - xs) / np.where(yn == ys, 1.0, yn - ys)
-    return bool(np.count_nonzero(crossing & (x < at)) % 2)
+def _bands(chart: Chart) -> list[list[np.ndarray]]:
+    """The wedges of the band of every zone of the hexagon, periportal first."""
+    return element_rings(polygons_element(_plot(chart)))
 
 
 def _colour_at(chart: Chart, point: tuple[float, float]) -> str:
-    """The colour of the band which holds a point (data coordinates)."""
-    colours = {
-        band["style"]["color"]
-        for band in _bands(chart)
-        if any(_inside(ring, point) for ring in _rings(band))
-    }
-    assert len(colours) == 1, f"{point} lies in {len(colours)} colours"
-    return colours.pop()
+    """The colour of the band which holds a point (data coordinates), as drawn."""
+    element = polygons_element(_plot(chart))
+    return fills(chart, element["id"])[polygon_at(element, point)]
 
 
 def _rim_point() -> tuple[float, float]:
@@ -81,9 +58,9 @@ def _rim_point() -> tuple[float, float]:
 
 
 def _zone_colour(chart: Chart, k: int) -> str:
-    """The colour of the band of zone `k`."""
-    (colour,) = {b["style"]["color"] for b in _bands(chart) if _zone(b) == k}
-    return colour
+    """The colour of the band of zone `k`, as drawn."""
+    element = polygons_element(_plot(chart))
+    return fills(chart, element["id"])[element["polygon_ids"][k - 1]]
 
 
 def _colorbar(chart: Chart) -> dict[str, Any]:
@@ -93,18 +70,15 @@ def _colorbar(chart: Chart) -> dict[str, Any]:
     return plot["colorbar"]
 
 
-def _area(band: dict[str, Any]) -> float:
+def _area(band: list[np.ndarray]) -> float:
     """The area of a band by the shoelace formula over its wedges."""
-    return sum(_shoelace(ring) for ring in _rings(band))
+    return sum(_shoelace(ring) for ring in band)
 
 
 def _areas_per_zone(chart: Chart) -> list[float]:
     """The share of the area of the hexagon of every zone."""
-    total = dict.fromkeys(range(1, N + 1), 0.0)
-    for band in _bands(chart):
-        total[_zone(band)] += _area(band)
-    s = sum(total.values())
-    return [a / s for a in total.values()]
+    areas = [_area(band) for band in _bands(chart)]
+    return [a / sum(areas) for a in areas]
 
 
 def test_the_hexagon_maps_zone_one_to_the_rim_and_zone_n_to_the_centre() -> None:
@@ -181,9 +155,7 @@ def test_every_point_of_the_hexagon_lies_in_exactly_one_patch() -> None:
         if abs(y) * 0.5 + abs(x) * np.sqrt(3.0) / 2.0 >= np.sqrt(3.0) / 2.0 - 1e-9:
             continue
         held = [
-            band
-            for band in _bands(fig)
-            if any(_inside(ring, (x, y)) for ring in _rings(band))
+            band for band in _bands(fig) if any(in_ring(ring, (x, y)) for ring in band)
         ]
         assert len(held) == 1
         checked += 1
@@ -192,7 +164,7 @@ def test_every_point_of_the_hexagon_lies_in_exactly_one_patch() -> None:
 
 def test_the_hexagon_is_the_unit_hexagon_with_its_corners_on_the_axis() -> None:
     fig = lobule_map(_result(), "drg", time=60, zones=N)
-    v = np.vstack([ring for band in _bands(fig) for ring in _rings(band)])
+    v = np.vstack([ring for band in _bands(fig) for ring in band])
     assert v[:, 0].max() == pytest.approx(1.0)
     assert np.hypot(v[:, 0], v[:, 1]).max() == pytest.approx(1.0)
     total = sum(_area(band) for band in _bands(fig))
@@ -225,12 +197,15 @@ def test_the_map_is_a_vector_chart(tmp_path: Path) -> None:
     fig.save(tmp_path / "lobule.svg")
     text = (tmp_path / "lobule.svg").read_text(encoding="utf-8")
     assert "<image" not in text
-    assert text.count("sbmlsim-polygon") >= N
+    assert text.count("sbmlsim-polygons") == 1
+    assert text.count("data-polygon=") == N
 
 
 def test_one_zone_is_one_colour() -> None:
     fig = lobule_map(_result(n=1), "drg", time=60, zones=1)
-    assert {b["style"]["color"] for b in _bands(fig)} == {_zone_colour(fig, 1)}
+    element = polygons_element(_plot(fig))
+    assert element["polygon_ids"] == ["z1"]
+    assert set(fills(fig, element["id"]).values()) == {_zone_colour(fig, 1)}
     # one value is no degenerate scale: the bar runs from zero to the value
     scale = _colorbar(fig)["scale"]
     assert (scale["low"], scale["high"]) == (0.0, 1.0)
