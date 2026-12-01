@@ -50,6 +50,7 @@ from xml.etree import ElementTree
 import libsbml
 import numpy as np
 from pkpdutils import NCAOptions
+from sbmlsim.domains import Domain, domains
 from sbmlsim.sensitivity.parameters import (
     ParameterType,
     SensitivityParameter,
@@ -59,8 +60,6 @@ from sbmlsim.sensitivity.parameters import (
 )
 from sbmlsim.sensitivity.runner import LocalAnalysis
 from sbmlsim.simulation import PK, Formula, Observable
-
-from pkpdsim.sbml.domains import Domain, domains
 
 logger = logging.getLogger(__name__)
 
@@ -268,7 +267,7 @@ def library_parameters(
     A relative span does not know what a value means: 0.94 of a fraction
     absorbed `+- 0.15` reaches 1.081, more than a dose. With `clip` the bounds
     of every parameter are intersected with the domain the model states for it
-    (`pkpdsim.sbml.domains.domains`), and every bound which moves is logged as
+    (`sbmlsim.domains.domains`), and every bound which moves is logged as
     a warning. A parameter which states no domain keeps its bounds, which one
     summary warning counts. A model which states no domain for any quantity
     was built before the domain contract: it gets the plain relative span for

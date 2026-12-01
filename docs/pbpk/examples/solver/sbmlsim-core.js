@@ -1,4 +1,4 @@
-// sbmlsim-core 0.55.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.58.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1287,9 +1287,9 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.55.0";
+  var CORE_VERSION = "0.58.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
-  var BUNDLE_CONTRACT = "panelbundle/1";
+  var BUNDLE_CONTRACT = "panelbundle/2";
   var PANEL_CONTRACT = "panel/1";
   var MAX_RUN_BYTES = 64 * 1024 * 1024;
   var MAX_ID = 128;
@@ -1507,6 +1507,12 @@ var sbmlsimCore = (() => {
     }
     const grid = mapping("grid");
     for (const [id, n] of Object.entries(grid)) {
+      if (Array.isArray(n)) {
+        if (n.length < 1 || !n.every((value) => typeof value === "number" && Number.isFinite(value))) {
+          throw new HttpError(422, `The values of the grid over the knob '${id}' are no list of finite numbers of at least one.`);
+        }
+        continue;
+      }
       if (!Number.isInteger(n) || n < 1) throw new HttpError(422, `The points of the grid over the knob '${id}' are no whole number of at least 1.`);
     }
     const variant = body.variant ?? "";
@@ -1525,13 +1531,24 @@ var sbmlsimCore = (() => {
       if (n > limits.knobs) throw new HttpError(422, `The field '${name}' names ${n} knobs, over the limit of ${limits.knobs}.`);
     }
     let points = 1;
-    for (const [id, n] of Object.entries(grid)) {
+    for (const [id, given] of Object.entries(grid)) {
+      const n = Array.isArray(given) ? given.length : given;
       if (n > limits.grid) throw new HttpError(422, `The grid of ${n} points over the knob '${id}' is over the limit of ${limits.grid} points of a request.`);
       points *= n;
     }
     if (points > limits.grid) {
       throw new HttpError(422, `The grid of ${points} points is over the limit of ${limits.grid} points of a request.`);
     }
+  }
+  function noValueOf(knob, value) {
+    if (knob.kind === "choice") {
+      const choices = knob.choices.map((choice) => choice.value);
+      return choices.includes(value) ? "" : `none of the choices [${choices.join(", ")}]`;
+    }
+    if (knob.min != null && knob.max != null && !(knob.min <= value && value <= knob.max)) {
+      return `outside the bounds [${knob.min}, ${knob.max}]`;
+    }
+    return "";
   }
   function checkKnobs(panelId, knobs, values, grid) {
     const ids = knobs.map((knob) => knob.id);
@@ -1541,18 +1558,22 @@ var sbmlsimCore = (() => {
     }
     const byId = new Map(knobs.map((knob) => [knob.id, knob]));
     for (const [id, value] of Object.entries(values)) {
-      const knob = byId.get(id);
-      let taken = "";
-      if (knob.kind === "choice") {
-        const choices = knob.choices.map((choice) => choice.value);
-        if (!choices.includes(value)) taken = `none of the choices [${choices.join(", ")}]`;
-      } else if (knob.min != null && knob.max != null && !(knob.min <= value && value <= knob.max)) {
-        taken = `outside the bounds [${knob.min}, ${knob.max}]`;
-      }
+      const taken = noValueOf(byId.get(id), value);
       if (taken) throw new HttpError(422, `The value ${value} of the knob '${id}' of the panel '${panelId}' is ${taken}.`);
     }
     for (const [id, n] of Object.entries(grid)) {
       const knob = byId.get(id);
+      if (Array.isArray(n)) {
+        for (const value of n) {
+          const taken = noValueOf(knob, value);
+          if (taken) throw new HttpError(422, `The value ${value} of the grid over the knob '${id}' of the panel '${panelId}' is ${taken}.`);
+        }
+        const twice = [...new Set(n.filter((value, index) => n.indexOf(value) !== index))].sort((a, b) => a - b);
+        if (twice.length > 0) {
+          throw new HttpError(422, `The grid over the knob '${id}' of the panel '${panelId}' gives the values [${twice.join(", ")}] twice; a grid runs a value once.`);
+        }
+        continue;
+      }
       if (knob.kind === "choice" && n !== knob.choices.length) {
         throw new HttpError(
           422,
@@ -1704,25 +1725,61 @@ var sbmlsimCore = (() => {
   }
   var MAP_CONTRACT = "mappanel/1";
   var LIVE_CONTRACT = "livefigure/1";
-  var ONE_STATE = "A map panel and a live figure run one state of their knobs, without a grid and without draws.";
+  var ONE_STATE = "A live figure runs one state of its knobs, without a grid and without draws.";
+  var MAP_NO_DRAWS = "A map panel runs no draws of an uncertainty.";
   function gridTimes(start, end, points) {
     const step = (end - start) / points;
     const times = Array.from({ length: points + 1 }, (_, k) => k * step + start);
     times[points] = end;
     return times;
   }
+  function hasChanges(run) {
+    return (run.changes ?? []).length > 0 || (run.forms ?? []).length > 0;
+  }
+  function changeTimes(run) {
+    const start = run.start ?? 0;
+    const times = /* @__PURE__ */ new Set();
+    for (const [time] of run.changes ?? []) if (time > start) times.add(time);
+    for (const form of run.forms ?? []) if (form.time > start) times.add(form.time);
+    return times;
+  }
   function exactOutput(run) {
-    return (run.changes ?? []).length > 0 || (run.output ?? "grid") !== "grid";
+    return hasChanges(run) || (run.output ?? "grid") !== "grid";
   }
   function outputOf(run) {
     const output = run.output ?? "grid";
     if (output === "steps") return "integrator_steps";
     if (output === "times") return { times: [...run.times ?? []] };
-    if ((run.changes ?? []).length === 0) return { uniform: { steps: run.points } };
-    const start = run.start ?? 0;
-    const times = new Set(gridTimes(start, run.end, run.points));
-    for (const [time] of run.changes) if (time > start) times.add(time);
+    if (!hasChanges(run)) return { uniform: { steps: run.points } };
+    const times = new Set(gridTimes(run.start ?? 0, run.end, run.points));
+    for (const time of changeTimes(run)) times.add(time);
     return { times: [...times].sort((a, b) => a - b) };
+  }
+  function formConstant(value, state) {
+    if (typeof value === "number") return value;
+    const [operator, a, b] = value;
+    switch (operator) {
+      case "knob": {
+        const number2 = state[a];
+        if (typeof number2 !== "number") throw new Error(`a form reads the knob ${a}, which has no value`);
+        return number2;
+      }
+      case "neg":
+        return -formConstant(a, state);
+      case "+":
+        return formConstant(a, state) + formConstant(b, state);
+      case "-":
+        return formConstant(a, state) - formConstant(b, state);
+      case "*":
+        return formConstant(a, state) * formConstant(b, state);
+      case "/":
+        return formConstant(a, state) / formConstant(b, state);
+      default:
+        throw new Error(`a form has the operator ${operator}`);
+    }
+  }
+  function formApplies(form, state) {
+    return Object.entries(form.at ?? {}).every(([knob, value]) => state[knob] === value);
   }
   function changesOf(run, state) {
     const byTime = /* @__PURE__ */ new Map();
@@ -1731,11 +1788,102 @@ var sbmlsimCore = (() => {
       return byTime.get(time);
     };
     for (const [time, target, value] of run.changes ?? []) at(time).values.push([target, value]);
+    for (const form of run.forms ?? []) {
+      if (!formApplies(form, state)) continue;
+      const change = at(form.time);
+      change.forms ??= [];
+      change.forms.push({
+        target: form.target,
+        constant: formConstant(form.constant, state),
+        terms: form.terms.map(([selection, factor]) => [selection, formConstant(factor, state)])
+      });
+    }
     for (const change of doseChanges(run, state)) at(change.time).increments.push(...change.increments);
     return [...byTime.values()].sort((a, b) => a.time - b.time);
   }
-  function knobValue(spec, value) {
-    const offset = spec.offset ?? 0;
+  var TREE_FUNCTIONS = {
+    exp: Math.exp,
+    log: Math.log,
+    log10: Math.log10,
+    log2: Math.log2,
+    sqrt: Math.sqrt,
+    abs: Math.abs,
+    sign: (x) => Number.isNaN(x) ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0,
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    sinh: Math.sinh,
+    cosh: Math.cosh,
+    tanh: Math.tanh,
+    arcsin: Math.asin,
+    arccos: Math.acos,
+    arctan: Math.atan,
+    arcsinh: Math.asinh,
+    arccosh: Math.acosh,
+    arctanh: Math.atanh,
+    minimum: (a, b) => Number.isNaN(a) || Number.isNaN(b) ? NaN : Math.min(a, b),
+    maximum: (a, b) => Number.isNaN(a) || Number.isNaN(b) ? NaN : Math.max(a, b)
+  };
+  function numpyPower(a, b) {
+    if (a === 1 || b === 0) return 1;
+    if (a === -1 && (b === Infinity || b === -Infinity)) return 1;
+    return a ** b;
+  }
+  function treeValue(tree, curves, state, row) {
+    if (typeof tree === "number") return tree;
+    const [operator, a, b, c] = tree;
+    switch (operator) {
+      case "sel": {
+        const curve = curves[a];
+        if (curve === void 0) throw new Error(`a formula reads the selection ${a}, which its run has not`);
+        const value = curve[row];
+        return value === null ? NaN : value;
+      }
+      case "knob":
+        return formConstant(tree, state);
+      case "neg":
+        return -treeValue(a, curves, state, row);
+      case "fn": {
+        const fn = TREE_FUNCTIONS[a];
+        if (fn === void 0) throw new Error(`a formula calls the function ${a}`);
+        return c === void 0 ? fn(treeValue(b, curves, state, row)) : fn(treeValue(b, curves, state, row), treeValue(c, curves, state, row));
+      }
+      case "+":
+        return treeValue(a, curves, state, row) + treeValue(b, curves, state, row);
+      case "-":
+        return treeValue(a, curves, state, row) - treeValue(b, curves, state, row);
+      case "*":
+        return treeValue(a, curves, state, row) * treeValue(b, curves, state, row);
+      case "/":
+        return treeValue(a, curves, state, row) / treeValue(b, curves, state, row);
+      case "^":
+        return numpyPower(treeValue(a, curves, state, row), treeValue(b, curves, state, row));
+      default:
+        throw new Error(`a formula has the operator ${operator}`);
+    }
+  }
+  function bindingValues(recipe, curves, state, rows) {
+    const out = new Array(rows);
+    for (let row = 0; row < rows; row += 1) {
+      let value = treeValue(recipe.tree, curves, state, row);
+      if (recipe.factor !== 1) value *= recipe.factor;
+      out[row] = Number.isFinite(value) ? value : null;
+    }
+    return out;
+  }
+  function curveValue(spec, value) {
+    const scaled = value * spec.factor;
+    const conversion = spec.conversion;
+    if (conversion === void 0 || conversion === null) return scaled;
+    const product2 = scaled * conversion.factor;
+    return conversion.offset === 0 ? product2 : product2 + conversion.offset;
+  }
+  function knobValue(spec, value, id = "") {
+    const offset = spec.offset;
+    if (typeof offset !== "number") {
+      const knob = id === "" ? "the knob" : `the knob ${id}`;
+      throw new Error(`${knob} has no offset, a bundle of sbmlsim before 0.60.1: export the bundle again`);
+    }
     return offset === 0 ? value * spec.factor : value * spec.factor + offset;
   }
   function preinitOf(run, knobs, state, id) {
@@ -1743,7 +1891,7 @@ var sbmlsimCore = (() => {
     for (const knob of knobs) {
       const spec = run.knobs?.[knob.id];
       if (!spec) throw new Error(`the run of ${id} has no knob ${knob.id}`);
-      if (spec.target !== null && spec.target !== void 0) preinit.set(spec.target, knobValue(spec, state[knob.id]));
+      if (spec.target !== null && spec.target !== void 0) preinit.set(spec.target, knobValue(spec, state[knob.id], knob.id));
       if (spec.parameter !== null && spec.parameter !== void 0) preinit.set(spec.parameter, state[knob.id]);
     }
     return [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -1771,7 +1919,30 @@ var sbmlsimCore = (() => {
     };
   }
   function rowsOfRun(run, result) {
-    return exactOutput(run) ? Array.from({ length: result.nRows }, (_, r) => r) : outputRows(result);
+    if (!exactOutput(run)) return outputRows(result);
+    const every = Array.from({ length: result.nRows }, (_, r2) => r2);
+    const output = outputOf(run);
+    const conditional = (run.forms ?? []).some((form) => Object.keys(form.at ?? {}).length > 0);
+    if (!conditional || output === "integrator_steps") return every;
+    const width = result.columns.length;
+    const time = (r2) => result.values[r2 * width];
+    const doubled = changeTimes(run);
+    const rows = [];
+    let r = 0;
+    for (const t of output.times) {
+      if (doubled.has(t) && !(r + 1 < result.nRows && time(r + 1) === t)) {
+        rows.push(r, r);
+        r += 1;
+      } else if (doubled.has(t)) {
+        rows.push(r, r + 1);
+        r += 2;
+      } else {
+        rows.push(r);
+        r += 1;
+      }
+    }
+    if (r !== result.nRows) throw new Error(`a run outputs ${result.nRows} rows, its times ${r}`);
+    return rows;
   }
   function outputRows(result) {
     if (result.columns[0] !== "time") throw new Error(`a result has the first column ${result.columns[0]}, not time`);
@@ -1927,7 +2098,7 @@ var sbmlsimCore = (() => {
         id: knob.id,
         label: knob.label,
         unit: run.knobs?.[knob.id]?.unit ?? null,
-        values: knobValues(knob, grid[knob.id])
+        values: Array.isArray(grid[knob.id]) ? [...grid[knob.id]] : knobValues(knob, grid[knob.id])
       }));
       const fixed = {};
       for (const knob of knobs) if (!(knob.id in grid)) fixed[knob.id] = values[knob.id] ?? knob.default;
@@ -1981,7 +2152,7 @@ var sbmlsimCore = (() => {
             if (column < 0) throw new Error(`the model ${run.model} does not select ${spec.selection}`);
             const row = new Array(rows.length);
             rows.forEach((r, i) => {
-              const value = result.values[r * width + column] * spec.factor;
+              const value = curveValue(spec, result.values[r * width + column]);
               row[i] = Number.isFinite(value) ? value : null;
             });
             out[curve.id].push(row);
@@ -2128,7 +2299,7 @@ var sbmlsimCore = (() => {
         const column = result.columns.indexOf(spec.selection);
         if (column < 0) throw new Error(`the model ${run.model} does not select ${spec.selection}`);
         curves[curve] = rows.map((r) => {
-          const value = result.values[r * width + column] * spec.factor;
+          const value = curveValue(spec, result.values[r * width + column]);
           return Number.isFinite(value) ? value : null;
         });
       }
@@ -2142,16 +2313,38 @@ var sbmlsimCore = (() => {
     };
     const simulateMap = async (bundleData, pool, model, id, text2, signal) => {
       const started = globalThis.performance?.now() ?? Date.now();
-      const { variant } = readBody(text2);
+      const { values, grid, variant, draws } = readBody(text2);
       const answer = partOf(bundleData, model, "map", id, variant);
-      const { values } = readState(text2, answer.declaration, id);
+      if (draws > 0) throw new HttpError(422, MAP_NO_DRAWS);
+      checkLimits(values, grid, { ...DEFAULT_LIMITS, ...answer.declaration?.limits });
       const knobs = answer.declaration.axes ?? [];
-      checkKnobs(id, knobs, values, {});
+      checkKnobs(id, knobs, values, grid);
       const run = answer.run;
-      const result = await runState(bundleData, pool, id, run, knobs, values, signal);
+      const axes = knobs.filter((knob) => knob.id in grid).map((knob) => ({
+        id: knob.id,
+        label: knob.label,
+        unit: run.knobs?.[knob.id]?.unit ?? null,
+        values: Array.isArray(grid[knob.id]) ? [...grid[knob.id]] : knobValues(knob, grid[knob.id])
+      }));
+      const fixed = {};
+      for (const knob of knobs) if (!(knob.id in grid)) fixed[knob.id] = values[knob.id] ?? knob.default;
+      const states = product(axes).map((point) => {
+        const state = { ...fixed };
+        axes.forEach((axis, i) => {
+          state[axis.id] = point[i];
+        });
+        return state;
+      });
+      const results = await Promise.all(states.map((state) => runState(bundleData, pool, id, run, knobs, state, signal)));
       const ids = Object.keys(run.curves ?? {});
-      const { x, curves } = curvesOfRun(id, run, result, ids);
-      const resolved = stateOf(knobs, values);
+      const runsOf = results.map((result) => curvesOfRun(id, run, result, ids));
+      const failed = results.flatMap((result, index) => result === null ? [index] : []);
+      const resolved = stateOf(
+        knobs.filter((knob) => !(knob.id in grid)),
+        fixed
+      );
+      const resolvedGrid = {};
+      for (const knob of knobs) if (knob.id in grid) resolvedGrid[knob.id] = grid[knob.id];
       const specHash = await sha256Hex(
         canonicalJson({
           contract: MAP_CONTRACT,
@@ -2161,6 +2354,8 @@ var sbmlsimCore = (() => {
           declaration: answer.declaration,
           model_sha256: run.model_sha256,
           values: resolved,
+          // a run of one state hashes as it did before a map took a grid
+          ...axes.length > 0 ? { grid: resolvedGrid } : {},
           engine: ENGINE,
           settings: hashedSettings(bundleData, run.model)
         })
@@ -2168,12 +2363,12 @@ var sbmlsimCore = (() => {
       return {
         contract: PANEL_CONTRACT,
         spec_hash: specHash,
-        x,
-        dims: [],
-        curves: Object.fromEntries(Object.entries(curves).map(([curve, row]) => [curve, [row]])),
+        x: runsOf[0]?.x ?? [],
+        dims: axes,
+        curves: Object.fromEntries(ids.map((curve) => [curve, runsOf.map((one) => one.curves[curve])])),
         units: run.units,
         provenance: provenanceOf(bundleData, model, id, run, started),
-        status: { ok: result !== null, points: 1, failed: result === null ? [0] : [] }
+        status: { ok: failed.length === 0, points: states.length, failed }
       };
     };
     const simulateFigure = async (bundleData, pool, model, id, text2, signal) => {
@@ -2192,20 +2387,26 @@ var sbmlsimCore = (() => {
       const read = {};
       keys.forEach((key, k) => {
         const run = answer.runs[key];
-        const ids = [...new Set(bindings.filter((one) => one.simulation === key).map((one) => one.y))];
-        read[key] = curvesOfRun(`${id}[${key}]`, run, results[k], ids);
+        read[key] = curvesOfRun(`${id}[${key}]`, run, results[k], Object.keys(run.curves ?? {}));
       });
+      const state = stateOf(knobs, values);
       const elements = {};
       for (const binding of bindings) {
         const run = answer.runs[binding.simulation];
         if (!run) throw new Error(`the live figure ${id} has no run ${binding.simulation}`);
-        elements[binding.element] = {
+        const recipe = answer.bindings?.[binding.element];
+        if (!recipe) throw new Error(`the live figure ${id} has no formulas of the element ${binding.element}`);
+        const { x, curves } = read[binding.simulation];
+        const rows = x.length;
+        const element = {
           simulation: binding.simulation,
-          x: read[binding.simulation].x,
-          y: read[binding.simulation].curves[binding.y],
-          x_unit: run.units?.x ?? null,
-          unit: run.units?.[binding.y] ?? null
+          x: recipe.x === null ? x : bindingValues(recipe.x, curves, state, rows),
+          y: bindingValues(recipe.y, curves, state, rows),
+          x_unit: recipe.x === null ? run.units?.x ?? null : recipe.x.unit ?? null,
+          unit: recipe.y.unit ?? null
         };
+        if (recipe.yerr !== null && recipe.yerr !== void 0) element.yerr = bindingValues(recipe.yerr, curves, state, rows);
+        elements[binding.element] = element;
       }
       const failed = keys.filter((_, k) => results[k] === null);
       const resolved = stateOf(knobs, values);

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import libsbml
 import numpy as np
 import pytest
+from sbmlsim.domains import DOMAIN
 from sbmlutils.factory import Uncertainty, UncertParameter
 
 from pkpdsim.pbpk import (
@@ -42,7 +43,7 @@ from pkpdsim.pbpk.chemistry import Direction, Membrane, Transport
 from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING
 from pkpdsim.pbpk.variants.segments import DATA, SEGMENTS
-from pkpdsim.sbml.domains import DOMAIN, FRACTION
+from pkpdsim.sbml.domains import FRACTION
 
 from .conftest import (
     assert_reference_sbml,

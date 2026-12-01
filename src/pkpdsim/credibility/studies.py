@@ -240,15 +240,14 @@ def section_studies(section: Mapping[str, Any] | None) -> list[StudyData]:
     """Get the study data of the section `studies` of the record of an assessment.
 
     Args:
-        section: the section, `{"studies": [...]}`, also of a record of
-            pkpdsim 0.19; `None` without.
+        section: the section, `{"studies": [...]}`; `None` without.
 
     Returns:
         The study data, empty without.
     """
     if section is None:
         return []
-    return [StudyData(**study) for study in section.get("studies", ())]
+    return [StudyData(**study) for study in section["studies"]]
 
 
 class StudiesExtension(EvidenceExtension):

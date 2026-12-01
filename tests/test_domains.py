@@ -13,6 +13,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
+from sbmlsim.domains import DOMAIN, Domain, Values, domain_of, domains
 from sbmlutils.factory import (
     Compartment,
     Model,
@@ -27,15 +28,10 @@ from sbmlutils.io.antimony import sbml_to_antimony
 
 from pkpdsim.sbml.domains import (
     BOOLEAN,
-    DOMAIN,
     FRACTION,
     NONNEGATIVE,
     REAL,
-    Domain,
-    Values,
-    domain_of,
     domain_uncertainty,
-    domains,
     integers,
 )
 
@@ -58,6 +54,14 @@ def test_named_domains() -> None:
     assert (BOOLEAN.lower, BOOLEAN.upper, BOOLEAN.values) == (0, 1, Values.BOOLEAN)
     assert integers(0, 3) == Domain(0, 3, Values.INTEGER)
     assert str(FRACTION) == "[0, 1]" and str(integers(0, 3)) == "[0, 3] integer"
+
+
+def test_the_reader_is_imported_from_sbmlsim() -> None:
+    """The module is the writer: the reader of sbmlsim is not exported from it."""
+    import pkpdsim.sbml.domains as module
+
+    reader = {"DOMAIN", "VALUE_SET_URL", "Domain", "Values", "domain_of", "domains"}
+    assert not reader & set(module.__all__)
 
 
 def test_round_trip_of_a_bounded_domain(tmp_path: Path) -> None:

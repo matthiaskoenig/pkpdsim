@@ -10,6 +10,7 @@ sets (`observer`, `RULE`): read-only, so a model with observers has the same
 states as a model without them.
 """
 
+from sbmlsim.domains import Domain
 from sbmlutils.factory import (
     AssignmentRule,
     InitialAssignment,
@@ -20,7 +21,7 @@ from sbmlutils.metadata import SBO
 
 from pkpdsim.database.tables import cite
 from pkpdsim.sbml.annotation import initial_assignment
-from pkpdsim.sbml.domains import Domain, domain_uncertainty
+from pkpdsim.sbml.domains import domain_uncertainty
 from pkpdsim.sbml.values import Formula, Q, Value, as_value
 
 __all__ = [

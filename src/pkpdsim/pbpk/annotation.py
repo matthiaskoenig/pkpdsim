@@ -54,6 +54,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from pymetadata.ontologies.pbpko import PBPKO
+from sbmlsim.domains import DOMAIN, Domain
 from sbmlutils.factory import (
     Compartment,
     Reaction,
@@ -69,11 +70,9 @@ from pkpdsim.pbpk.substance import Mode, Substance
 from pkpdsim.sbml.annotation import TAXA
 from pkpdsim.sbml.domains import (
     BOOLEAN,
-    DOMAIN,
     FRACTION,
     NONNEGATIVE,
     REAL,
-    Domain,
     domain_uncertainty,
 )
 from pkpdsim.species import Species as BuildSpecies

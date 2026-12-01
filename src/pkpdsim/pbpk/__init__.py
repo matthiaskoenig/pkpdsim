@@ -13,6 +13,8 @@ exported lazily: they import sbmlsim, which a factory does not need, so
 import importlib
 from typing import TYPE_CHECKING
 
+from sbmlsim.domains import Domain
+
 from pkpdsim.pbpk.adipose import (
     Adipose,
     VisceralComposition,
@@ -105,7 +107,7 @@ from pkpdsim.pbpk.virtual import (
     VirtualPopulation,
     virtual_population,
 )
-from pkpdsim.sbml.domains import BOOLEAN, FRACTION, NONNEGATIVE, REAL, Domain, integers
+from pkpdsim.sbml.domains import BOOLEAN, FRACTION, NONNEGATIVE, REAL, integers
 from pkpdsim.sbml.units import MODEL_UNITS, U
 from pkpdsim.sbml.values import Formula, ModelParameter, Q, Value, as_value, fitted
 from pkpdsim.species import Species

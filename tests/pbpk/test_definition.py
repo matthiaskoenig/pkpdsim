@@ -7,6 +7,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
+from sbmlsim.domains import domain_of, domains
 from sbmlutils.factory import Parameter, Uncertainty, UncertParameter
 
 from pkpdsim.pbpk import (
@@ -47,7 +48,7 @@ from pkpdsim.pbpk import (
     sources,
 )
 from pkpdsim.pbpk.builder import organ_component
-from pkpdsim.sbml.domains import FRACTION, NONNEGATIVE, domain_of, domains
+from pkpdsim.sbml.domains import FRACTION, NONNEGATIVE
 
 from .conftest import (
     assert_reference_sbml,

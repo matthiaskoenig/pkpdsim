@@ -42,11 +42,10 @@ def default_fit_settings(
 
     Normalized residuals with a linear loss; the curves are weighted by the
     weights of their mappings and by their number of points, the points by their
-    errors (a mapping without errors is weighted with a CV of 0.5); the
-    integrator takes variable steps; a data point at the time of a change after
-    the start is compared with the state before the change (`data_at_change`),
-    sbmlsim's default, written out so that a change of the default does not
-    change the fits.
+    errors (a mapping without errors is weighted with a CV of 0.5); a data
+    point at the time of a change after the start is compared with the state
+    before the change (`data_at_change`), sbmlsim's default, written out so that
+    a change of the default does not change the fits.
 
     Args:
         absolute_tolerance: the absolute tolerance of the integrator, one value or
@@ -64,7 +63,6 @@ def default_fit_settings(
             WeightingCurvesType.POINTS,  # number of points
         ),
         weighting_points=WeightingPointsType.ERROR_WEIGHTING,
-        variable_step_size=True,
         data_at_change=DataAtChangeType.BEFORE,
         relative_tolerance=relative_tolerance,
         absolute_tolerance=absolute_tolerance,

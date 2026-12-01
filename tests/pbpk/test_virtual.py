@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sbmlsim.domains import domains
 
 from pkpdsim.pbpk import (
     Organ,
@@ -16,7 +17,6 @@ from pkpdsim.pbpk import (
 )
 from pkpdsim.pbpk.populations import population
 from pkpdsim.pbpk.virtual import SEVERITIES
-from pkpdsim.sbml.domains import domains
 
 from .conftest import definition, individuals
 

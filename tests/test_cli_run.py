@@ -428,7 +428,7 @@ def test_a_failure_exits_with_1_after_every_action(
     out = capsys.readouterr().out
     assert "ToyCannotInitialize" in out
     assert "ToyRefusedUnit" in out
-    assert "figures_mpl()" in out
+    assert "charts()" in out
 
 
 def test_a_run_without_failures_exits_normally(tmp_path: Path) -> None:

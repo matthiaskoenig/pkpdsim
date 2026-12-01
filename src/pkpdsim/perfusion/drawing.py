@@ -701,7 +701,13 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
 def _constants(
     model_sbml: Path, targets: Sequence[str]
 ) -> tuple[dict[str, float], UnitsInformation]:
-    """Get the values and the units of constants of a model which a knob sets.
+    """Get the values and the units of the quantities of a model which a knob sets.
+
+    A knob sets the initial value of its target: a constant, or a state whose
+    rate a rate rule gives (the reservoir of a kidney, which loses the water
+    of the urine), which then changes from the value of the knob. A target
+    which an assignment rule or an initial assignment computes has no initial
+    value of its own, so no knob sets it.
 
     Only the units of the targets are read, with the unit ids of the model
     they declare, not the units of every entity of the model
@@ -717,9 +723,9 @@ def _constants(
         the targets with the unit ids of the model.
 
     Raises:
-        ValueError: for a target which is no constant parameter or compartment
-            of the model, which a rule or an initial assignment computes, or
-            which declares no unit.
+        ValueError: for a target which is no parameter or compartment of the
+            model, which an assignment rule or an initial assignment computes,
+            or which declares no unit.
     """
     model = libsbml.readSBMLFromFile(str(model_sbml)).getModel()
     if model is None:
@@ -737,10 +743,9 @@ def _constants(
                 f"The model '{model_sbml.name}' has no parameter or compartment "
                 f"'{target}', a target of a knob of the drawing of its circuit."
             )
-        if (
-            not element.getConstant()
-            or model.getInitialAssignmentBySymbol(target) is not None
-            or model.getRuleByVariable(target) is not None
+        rule = model.getRuleByVariable(target)
+        if model.getInitialAssignmentBySymbol(target) is not None or (
+            rule is not None and not rule.isRate()
         ):
             raise ValueError(
                 f"'{target}' of the model '{model_sbml.name}' is computed, so a "
@@ -765,7 +770,7 @@ def _constants(
 
 
 def _settable(definition: PerfusionDefinition) -> tuple[str, ...]:
-    """Get the constants of the model which the knobs set, directly or derived."""
+    """Get the quantities of the model which the knobs set, directly or derived."""
     return (
         ids.Q_PUMP,
         ids.TEMPERATURE,
@@ -780,8 +785,10 @@ def setup_knobs(
 ) -> dict[str, tuple[Knob, ...]]:
     """Get the knobs of the regions of the drawing of a circuit.
 
-    Every knob sets a constant of the flat model of the definition, which no
-    rule computes, and starts at its value in the model, in the unit of an
+    Every knob sets the initial value of a quantity of the flat model of the
+    definition which neither an assignment rule nor an initial assignment
+    computes (a constant, or the state of a rate rule) and starts at its value
+    in the model, in the unit of an
     experimenter which the service of sbmlsim converts into the unit of the
     model, by a factor, and the temperature as a reading on the Celsius scale:
 
@@ -800,7 +807,9 @@ def setup_knobs(
       not to the 310.15 kelvin of an absolute temperature, see
       `pkpdsim.perfusion.experiment.temperature_quantities`;
     - `reservoir`: `perfusate_volume`, the volume of the reservoir `V_res` in
-      ml, from a tenth to twice the reservoir of the definition;
+      ml, from a tenth to twice the reservoir of the definition; the volume at
+      the start for a kidney, whose rate rule takes the water of the urine
+      from the reservoir;
     - `oxygenator`: `inflow_po2`, the pO2 the oxygenator sets in the inflow,
       `pO2_target`, in kPa, from 0 (no oxygenation) to 95 kPa (carbogen of
       95 % oxygen at the pressure of the air); the oxygen carrier of the
@@ -821,8 +830,8 @@ def setup_knobs(
         The knobs by the region, in the order above.
 
     Raises:
-        ValueError: for a constant the knobs set which is no constant
-            parameter or compartment of the model, which a rule or an
+        ValueError: for a quantity the knobs set which is no parameter or
+            compartment of the model, or which an assignment rule or an
             initial assignment computes.
     """
     return _knobs(definition, *_constants(model_sbml, _settable(definition)))
@@ -914,8 +923,9 @@ def setup_figure(
     Raises:
         ValueError: for a knob of a region the drawing does not have, for
             knobs with the flow per g but without the weight of the organ,
-            from which the pump flow is computed, and for a constant the knobs
-            set which is no constant parameter or compartment of the model.
+            from which the pump flow is computed, and for a quantity the knobs
+            set which is no parameter or compartment of the model or which is
+            computed.
     """
     values, units = _constants(model_sbml, _settable(definition))
     return assemble_setup(
