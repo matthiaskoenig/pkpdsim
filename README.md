@@ -100,7 +100,7 @@ The [tutorial](https://matthiaskoenig.github.io/pkpdsim/pbpk/tutorial/) builds s
 
 If you use `pkpdsim` please cite the archived software on [Zenodo](https://doi.org/10.5281/zenodo.23297325):
 
-> König, M. (2026). *pkpdsim: building blocks of physiologically based pharmacokinetic and pharmacodynamic models in SBML* (Version 0.49.5) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24704723
+> König, M. (2026). *pkpdsim: building blocks of physiologically based pharmacokinetic and pharmacodynamic models in SBML* (Version 0.49.6) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24706502
 
 ```bibtex
 @software{konig_pkpdsim,
@@ -108,10 +108,10 @@ If you use `pkpdsim` please cite the archived software on [Zenodo](https://doi.o
   title     = {pkpdsim: building blocks of physiologically based pharmacokinetic and pharmacodynamic models in SBML},
   year      = {2026},
   month     = nov,
-  version   = {0.49.5},
+  version   = {0.49.6},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.24704723},
-  url       = {https://doi.org/10.5281/zenodo.24704723},
+  doi       = {10.5281/zenodo.24706502},
+  url       = {https://doi.org/10.5281/zenodo.24706502},
 }
 ```
 
