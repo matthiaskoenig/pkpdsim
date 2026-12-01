@@ -101,15 +101,9 @@ uv run pre-commit run --all-files  # check the current state of the repository
 
 From now on every commit is checked with ruff (lint and format) and ty, i.e., the same checks that run in continuous integration. On a commit only the changed files are looked at, `--all-files` checks the whole repository and is what a newly added hook should be tried with.
 
-### libroadrunner on Linux
+### Interpreters
 
-The interpreters of uv keep `libpython`, which the extension of libroadrunner links against (pkpdsim imports no roadrunner, sbmlsim up to 0.60 does), outside the search path of the loader on Linux, see [Installation](installation.md#dependencies). Before running the tests:
-
-```bash
-export LD_LIBRARY_PATH="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
-```
-
-The workflows do the same in `.github/actions/setup`. tox needs none of this: its environments use the interpreters of uv only (`uv_python_preference = only-managed` in `tox.ini`, since the wheel of libroadrunner for python 3.15 needs an interpreter built with the experimental JIT, see [Installation](installation.md#dependencies)), and the inline plugin `toxfile.py` puts the `lib` directory of the interpreter of each environment first on `LD_LIBRARY_PATH`. `uv python upgrade` moves the installed interpreters to their latest patch release, `tox run-parallel -r` recreates the environments on them.
+tox takes the interpreters of uv only (`uv_python_preference = only-managed` in `tox.ini`, as continuous integration does with `UV_PYTHON_PREFERENCE`), so a run is on the same interpreters everywhere. `uv python upgrade` moves the installed interpreters to their latest patch release, `tox run-parallel -r` recreates the environments on them.
 
 ## Testing
 
@@ -264,11 +258,10 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 
     The path of a release without a tag and without the upload, a dry run, is started on `develop` from the Actions tab or with `gh workflow run ci-cd.yml -R matthiaskoenig/pkpdsim --ref develop -f dry_run=true`: it runs `tested on develop` and `build` for the newest commit of `develop` (the release notes of the version of the package) and publishes nothing.
 
-8. test the installation from pypi in a fresh environment. `pkpdsim` alone does not resolve, since sbmlsim up to 0.60 requires a build of libroadrunner from the index of its builds and not from PyPI, see `docs/installation.md`:
+8. test the installation from pypi in a fresh environment:
 
     ```bash
     uv venv --python 3.14
-    uv pip install --no-deps --index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/ "libroadrunner>=2.12.0.dev714"
     uv pip install "pkpdsim==x.y.z"
     ```
 

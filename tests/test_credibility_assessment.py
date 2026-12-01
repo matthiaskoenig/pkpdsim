@@ -305,10 +305,7 @@ def test_the_assessment_gives_the_verdicts_of_pkpdsim_0_19(
     assert (new.provenance.commit, new.provenance.dirty) == ("0123abc", None)
     assert new.verification is not None and new.verification.battery is not None
     battery = {r.check.id: r.status.value for r in new.verification.battery.results}
-    # sbmlsim up to 0.60 still runs the check `cross_simulator`, which the PK
-    # battery leaves out of every build: sbmlsim-compare compares the engines
-    assert battery.pop("cross_simulator", "not_applicable") == "not_applicable"
-    assert list(battery) == [c for c in PK_BATTERY.order if c != "cross_simulator"]
+    assert list(battery) == list(PK_BATTERY.order)
     # the toy has no substance with a molecular weight and does not start at
     # its steady state; the generic non-negativity runs on every model, and the
     # dose states need neither a substance nor a simulation

@@ -1,8 +1,7 @@
 name: Set up the environment
 description: >-
-  Install uv with its cache of packages and interpreters, set the python version of the job, put the
-  libpython of the interpreter on the library search path and sync the environment of the project from
-  uv.lock
+  Install uv with its cache of packages and interpreters, set the python version of the job and sync
+  the environment of the project from uv.lock
 inputs:
   python-version:
     description: the python version, e.g. 3.14
@@ -37,19 +36,6 @@ runs:
         # the interpreter is cached with the packages instead of downloaded by every run
         cache-python: true  # zizmor: ignore[cache-poisoning]
         save-cache: ${{ inputs.save-cache }}
-    - name: Put libpython on the library search path (linux only)
-      # the extension of libroadrunner links against libpython. The standalone
-      # interpreters uv installs link it statically and ship it in their `lib`,
-      # where the loader does not look; without it the import of roadrunner
-      # fails with `libpython3.14.so.1.0: cannot open shared object file`
-      if: runner.os == 'Linux'
-      shell: bash
-      env:
-        PYTHON_VERSION: ${{ inputs.python-version }}
-      run: |
-        prefix=$(uv run --no-project --python "$PYTHON_VERSION" python -c "import sys; print(sys.base_prefix)")
-        echo "LD_LIBRARY_PATH=$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-        echo "libpython: $(ls "$prefix"/lib/libpython*.so.1.0)"
     - name: Sync the environment from the lock (fails if uv.lock is out of date with pyproject.toml, run `uv lock`)
       if: inputs.sync != ''
       shell: bash

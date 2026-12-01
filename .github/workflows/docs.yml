@@ -35,8 +35,6 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - name: Set up uv and python
-        # libpython on the library search path, the agent files import the
-        # modules and with them libroadrunner
         uses: ./.github/actions/setup
         with:
           python-version: "3.14"

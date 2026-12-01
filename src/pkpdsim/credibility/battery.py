@@ -32,8 +32,7 @@ a parameter per flow of a reaction which integrates it, the cases of the doses
 (`DOSE` of every dose state and infusion rate, an infusion over `INFUSION`,
 and the small doses of the superposition) and the order of the checks in the
 report. The comparison of the engine core with other simulators is no check
-of the battery: sbmlsim-compare compares the engines (`cross_simulator`, which
-sbmlsim up to 0.60 still runs, is not applicable to a build).
+of the battery: sbmlsim-compare compares the engines.
 
 The battery reads the conventions of the models of pkdb_models from the flat
 SBML (`FlatBuild`): a substance has its molecular weight `Mr_<s>`, its doses
@@ -69,7 +68,6 @@ from typing import TYPE_CHECKING, Any, Final, Self, override
 import numpy as np
 import pandas as pd
 from sbmlsim.credibility.battery import (
-    BATTERY_CHECKS,
     BatteryCase,
     BatteryCollector,
     BatteryContribution,
@@ -621,16 +619,6 @@ def _case(name: str, changes: Mapping[float, Mapping[str, float]]) -> BatteryCas
     return BatteryCase(name=name, changes=changes, added=added)
 
 
-#: whether sbmlsim still has the check `cross_simulator` (up to 0.60)
-_RETIRED_CHECK: Final = any(c.id == "cross_simulator" for c in BATTERY_CHECKS)
-
-#: why the check `cross_simulator` of sbmlsim up to 0.60 is not applicable
-_COMPARED: Final = (
-    "the engine core is compared with other simulators by sbmlsim-compare, not "
-    "by the battery"
-)
-
-
 #: the small doses of the superposition, by the name of their case after the dose
 _SMALL: Final = (
     "at 0",
@@ -1019,8 +1007,6 @@ class PKBattery(BatteryHook):
         "zero_dose",
         "steady_state",
         "superposition",
-        # the retired check of sbmlsim up to 0.60, not applicable to a build
-        *(("cross_simulator",) if _RETIRED_CHECK else ()),
         "plausibility",
         "rebuild",
     )
@@ -1059,17 +1045,12 @@ class PKBattery(BatteryHook):
 
     @override
     def not_applicable(self, check: str, data: object) -> str | None:
-        """Leave a build without a substance out of the steady state, every build out of the second simulator.
+        """Leave a build without a substance out of the steady state.
 
         The steady state holds for the physiology of a PBPK model by
         construction, a build without a substance with a molecular weight is
-        no such model. The comparison with a second simulator
-        (`cross_simulator`, which sbmlsim up to 0.60 still runs) is not
-        applicable: sbmlsim-compare compares the engines. The other generic
-        checks apply to every build.
+        no such model. The other generic checks apply to every build.
         """
-        if check == "cross_simulator":
-            return _COMPARED
         if (
             check == "steady_state"
             and isinstance(data, FlatBuild)

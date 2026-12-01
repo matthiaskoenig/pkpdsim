@@ -106,13 +106,13 @@ def _battery(model: PKPDModel) -> Battery:
 
 
 def _checks(battery: Battery) -> list[str]:
-    """The checks of a battery without `cross_simulator`, which sbmlsim up to 0.60 runs."""
-    return [r.check.id for r in battery.results if r.check.id != "cross_simulator"]
+    """The checks of a battery, in the order they ran."""
+    return [r.check.id for r in battery.results]
 
 
 def test_a_sound_model_passes(tmp_path: Path) -> None:
     battery = _battery(_model(tmp_path))
-    assert _checks(battery) == [c for c in PK_BATTERY.order if c != "cross_simulator"]
+    assert _checks(battery) == list(PK_BATTERY.order)
     status = {r.check.id: r.status for r in battery.results}
     for check in (
         "dose_states",
@@ -674,15 +674,10 @@ def test_the_known_failures_of_the_battery_are_checked(tmp_path: Path) -> None:
 
 
 def test_the_battery_compares_no_second_simulator(tmp_path: Path) -> None:
-    """sbmlsim-compare compares the engines, the battery leaves the check out."""
+    """sbmlsim-compare compares the engines, the battery has no such check."""
     battery = run_battery(_model(tmp_path), rebuild=False)
-    if "cross_simulator" in {r.check.id for r in battery.results}:
-        # sbmlsim up to 0.60 still runs the check, which the hook leaves out
-        result = battery.result("cross_simulator")
-        assert result.status is BatteryStatus.NOT_APPLICABLE
-        assert "sbmlsim-compare" in result.statement
-    retired = any(c.id == "cross_simulator" for c in core.BATTERY_CHECKS)
-    assert ("cross_simulator" in PK_BATTERY.order) is retired
+    assert "cross_simulator" not in {r.check.id for r in battery.results}
+    assert "cross_simulator" not in PK_BATTERY.order
 
 
 def test_a_fate_round_trip() -> None:
