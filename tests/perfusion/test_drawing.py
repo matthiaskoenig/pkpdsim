@@ -103,6 +103,9 @@ def test_the_drawing_reads_in_both_schemes() -> None:
     assert not [
         g for g in root.iter(f"{SVG}g") if g.get("class") == "charton-background"
     ]
+    # cropped to the drawing, one pixel a unit
+    assert root.get("viewBox") == "0 0 446 214"
+    assert (root.get("width"), root.get("height")) == ("446", "214")
     texts = list(root.iter(f"{SVG}text"))
     assert texts
     # every label in the colour of the text of the page

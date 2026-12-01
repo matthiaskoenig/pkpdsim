@@ -154,8 +154,9 @@ dependencies = [
     # fit, the optimizers of scipy and the analyses of a fit of sbmlsim 0.59.0;
     # 0.51.1 fires an event at the time of a change after the change; 0.52.0
     # draws the polygons element; 0.54.0 resumes a chained fold from its end state,
-    # 0.54.1 converts a knob in °C
-    "sbmlsim-core>=0.54.1",
+    # 0.54.1 converts a knob in °C; 0.55.0 draws a technical drawing (`drawing=True`,
+    # `CURRENT_COLOR`, the groups of `plot.group`)
+    "sbmlsim-core>=0.55.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize

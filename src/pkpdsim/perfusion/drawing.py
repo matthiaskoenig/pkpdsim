@@ -8,13 +8,14 @@ the organ, and back from the chamber by the outflow sampling port into the
 reservoir, with the bile of a liver or the urine of a kidney collected beside
 the chamber. The circuit of a definition has no bubble trap
 (`pkpdsim.perfusion.definition.Circuit`), so none is drawn. The drawing is a
-chart of the spec `figure/1` of sbmlsim-core rendered to SVG by its renderer,
-thin strokes and arrows on the tubing in the direction of the flow.
+chart of the spec `figure/1` of sbmlsim-core rendered to SVG by its renderer
+as a drawing (`Chart(..., drawing=True)`, no paper, no title, the size of the
+drawing), thin strokes and arrows on the tubing in the direction of the flow.
 
 Every part is one element of the SVG whose `data-element` is its region id
 (`setup_regions`: `reservoir`, `pump`, `oxygenator`, `heat_exchanger`,
 `inflow`, the organ `liver`, `kidney` or `organ`, `outflow` and `bile` or
-`urine`), the group of its symbol and its label, which an app clicks
+`urine`), the group of its symbol and its label (`plot.group`), which an app clicks
 (`sbmlsim.panel.AppFigure`): `setup_knobs` gives the knobs of the regions,
 parameters of the flat model, and `setup_figure` the figure of an app whose
 regions open them and print the value of one beside the part. The outlines
@@ -24,19 +25,20 @@ dark scheme; only the organ, the perfusate and the bile or urine carry
 colours of their own, which both schemes keep legible.
 """
 
+import contextlib
 import math
-import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
 import libsbml
 import numpy as np
-from sbmlsim.engine import import_core
 from sbmlsim.panel import AppFigure, Knob
 from sbmlsim.plot.chart import Chart, ChartAxis, ChartPlot
 from sbmlsim.units import Quantity, UnitsInformation
+from sbmlsim_core.chart import CURRENT_COLOR
 
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
@@ -71,10 +73,9 @@ SETUP_VALUES: Final[Mapping[str, str]] = {
 }
 """The knob whose value a region prints beside its part, by the region."""
 
-_SVG: Final = "http://www.w3.org/2000/svg"
-_INK: Final = "#010203"
-"""The colour the chart draws the outlines and the labels in, which the drawing
-writes as `currentColor`: a colour no part of the drawing has of its own."""
+_INK: Final = CURRENT_COLOR
+"""The colour of the outlines and the labels, `currentColor`, which the renderer
+writes as is into the SVG: the drawing takes the colour of the text of its page."""
 _WIDTH: Final = 446.0
 """The width of the drawing in pixels: at the width of a phone, 340 pixels of a
 figure, its labels are drawn at 9.9 pixels, above the three quarters of its
@@ -182,8 +183,21 @@ def setup_regions(definition: PerfusionDefinition) -> tuple[str, ...]:
 class _Sketch:
     """The plot of the drawing, in pixels with `y` downwards."""
 
-    def __init__(self, plot: ChartPlot) -> None:
+    def __init__(self, plot: ChartPlot, regions: Sequence[str]) -> None:
         self.plot = plot
+        self.regions = tuple(regions)
+
+    def _group(self, id: str) -> AbstractContextManager[object]:
+        """Get the group of the region of an element, `<region>-...`, if any.
+
+        The elements of a part are drawn in one group of the SVG whose
+        `data-element` is the region id, so a region holds its symbol and its
+        label, which a reader of the app clicks.
+        """
+        for region in self.regions:
+            if id.startswith(f"{region}-"):
+                return self.plot.group(region)
+        return contextlib.nullcontext()
 
     def _points(self, points: Sequence[Point]) -> list[tuple[float, float]]:
         """Get the points in the coordinates of the plot, `y` upwards."""
@@ -200,15 +214,16 @@ class _Sketch:
         width: float = _LINE,
     ) -> None:
         """Draw closed rings, outlined in the ink and filled with a tint."""
-        self.plot.polygon(
-            [self._points(ring) for ring in rings],
-            id=id,
-            color=_INK,
-            fill=fill,
-            fill_opacity=opacity,
-            line="solid" if line else "none",
-            width=width,
-        )
+        with self._group(id):
+            self.plot.polygon(
+                [self._points(ring) for ring in rings],
+                id=id,
+                color=_INK,
+                fill=fill,
+                fill_opacity=opacity,
+                line="solid" if line else "none",
+                width=width,
+            )
 
     def line(
         self,
@@ -220,7 +235,8 @@ class _Sketch:
     ) -> None:
         """Draw an open line."""
         xs, ys = zip(*self._points(points), strict=True)
-        self.plot.curve(xs, ys, id=id, color=color, width=width)
+        with self._group(id):
+            self.plot.curve(xs, ys, id=id, color=color, width=width)
 
     def text(
         self,
@@ -233,7 +249,8 @@ class _Sketch:
     ) -> None:
         """Write a text centred on its height at a point."""
         ((x, y),) = self._points([point])
-        self.plot.text(x, y, text, id=id, anchor=anchor, size=size, color=_INK)
+        with self._group(id):
+            self.plot.text(x, y, text, id=id, anchor=anchor, size=size, color=_INK)
 
 
 def _arc(center: Point, radius: float, start: float, end: float, n: int) -> list[Point]:
@@ -548,65 +565,17 @@ def _hidden(length: float) -> ChartAxis:
     )
 
 
-def _chart(organ: _Organ) -> Chart:
-    """Get the chart of the drawing, whose plot is the drawing at one pixel a unit."""
+def _chart(organ: _Organ, regions: Sequence[str]) -> Chart:
+    """Get the chart of the drawing at one pixel a unit, a group per part.
 
-    def build(size: tuple[float, float]) -> Chart:
-        chart = Chart(*size, thinning=None)
-        plot = chart.plot(
-            x=_hidden(_WIDTH),
-            y=_hidden(_HEIGHT),
-            legend=False,
-        )
-        _draw(_Sketch(plot), organ)
-        return chart
-
-    # the margins the renderer keeps around a plot, so its panel is the drawing
-    probe = build((_WIDTH, _HEIGHT))
-    rect = import_core().figure_geometry(probe.to_json())["plots"][0]["rect"]
-    return build((2.0 * _WIDTH - rect["width"], 2.0 * _HEIGHT - rect["height"]))
-
-
-def _svg(chart: Chart, regions: Sequence[str]) -> str:
-    """Get the SVG of the chart as a drawing for both schemes, a group per part.
-
-    The paper of the chart is dropped and its view cropped to the panel of the
-    drawing; the ink is written as `currentColor`; the elements of a part, its
-    region id and the ids `<region>-...`, become one group of the region id.
+    A chart of `drawing=True` has no paper and no title and is cropped to its
+    plot, which is exactly the size of the drawing, since its axes draw
+    nothing.
     """
-    ET.register_namespace("", _SVG)
-    root = ET.fromstring(chart.svg())
-    for parent in root.iter():
-        for child in list(parent):
-            if child.get("class") == "charton-background":
-                parent.remove(child)
-    for element in root.iter():
-        for attribute in ("fill", "stroke"):
-            if element.get(attribute) == _INK:
-                element.set(attribute, "currentColor")
-    rect = import_core().figure_geometry(chart.to_json())["plots"][0]["rect"]
-    root.set("viewBox", f"{rect['x']:g} {rect['y']:g} {_WIDTH:g} {_HEIGHT:g}")
-    root.set("width", f"{_WIDTH:g}")
-    root.set("height", f"{_HEIGHT:g}")
-    plot = next(
-        g for g in root.iter(f"{{{_SVG}}}g") if g.get("class") == "charton-plot"
-    )
-    for region in regions:
-        parts = [
-            child
-            for child in plot
-            if child.get("data-element") is not None
-            and str(child.get("data-element")).startswith(f"{region}-")
-        ]
-        group = ET.Element(
-            f"{{{_SVG}}}g",
-            {"class": "sbmlsim-element sbmlsim-part", "data-element": region},
-        )
-        plot.insert(list(plot).index(parts[0]), group)
-        for part in parts:
-            plot.remove(part)
-            group.append(part)
-    return ET.tostring(root, encoding="unicode")
+    chart = Chart(_WIDTH, _HEIGHT, thinning=None, drawing=True)
+    plot = chart.plot(x=_hidden(_WIDTH), y=_hidden(_HEIGHT), legend=False)
+    _draw(_Sketch(plot, regions), organ)
+    return chart
 
 
 def setup_drawing(
@@ -625,7 +594,7 @@ def setup_drawing(
         of its regions, see `setup_figure`.
     """
     organ = _organ(definition)
-    svg = _svg(_chart(organ), setup_regions(definition))
+    svg = _chart(organ, setup_regions(definition)).svg()
     return AppFigure(svg=svg, title=title, credit=credit, panels={})
 
 
