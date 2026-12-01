@@ -33,8 +33,13 @@ runs:
         # cannot tell from here; the distributions are built without a cache,
         # see the job `build` of ci-cd.yml
         enable-cache: true  # zizmor: ignore[cache-poisoning]
-        # the interpreter is cached with the packages instead of downloaded by every run
-        cache-python: true  # zizmor: ignore[cache-poisoning]
+        # the interpreter is cached with the packages instead of downloaded by
+        # every run, except on windows: the tar of the cache does not restore the
+        # junction `cpython-3.14-windows-x86_64-none` of uv, which the
+        # environment of the project links to, so a job found its interpreter
+        # missing ("linked to non-existent Python interpreter", "No module named
+        # 'timeit'") and failed before its first test
+        cache-python: ${{ runner.os != 'Windows' }}  # zizmor: ignore[cache-poisoning]
         save-cache: ${{ inputs.save-cache }}
     - name: Sync the environment from the lock (fails if uv.lock is out of date with pyproject.toml, run `uv lock`)
       if: inputs.sync != ''
