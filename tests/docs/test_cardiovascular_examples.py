@@ -43,7 +43,9 @@ def test_javascript_network_and_app_interactions() -> None:
             [node, str(Path(__file__).with_name(filename))],
             capture_output=True,
             text=True,
-            timeout=50,
+            # the app test waits up to two minutes per live solve on a busy
+            # machine (`SOLVE_TIMEOUT` of the test), within its own timeout
+            timeout=400,
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr

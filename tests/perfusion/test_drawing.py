@@ -6,7 +6,15 @@ from pathlib import Path
 import libsbml
 import numpy as np
 import pytest
-from sbmlsim.panel import App, AppFigure, AppPage, MapReadout, PanelSimulation
+from sbmlsim.panel import (
+    App,
+    AppFigure,
+    AppPage,
+    MapReadout,
+    Panel,
+    PanelCurve,
+    PanelSimulation,
+)
 from sbmlsim.project import Project
 from sbmlsim.serve.runner import ModelRegistry, PanelRunner
 from sbmlsim.units import UnitsInformation
@@ -14,6 +22,9 @@ from sbmlsim.units import UnitsInformation
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.builder import build
 from pkpdsim.perfusion.drawing import (
+    FLOW_PER_G,
+    TEMPERATURE_UNIT,
+    setup_derived,
     setup_drawing,
     setup_figure,
     setup_knobs,
@@ -104,7 +115,7 @@ def test_the_drawing_reads_in_both_schemes() -> None:
     assert not (strokes | fills) & INK
 
 
-def test_every_setup_knob_targets_a_parameter_of_the_model(liver: Path) -> None:
+def test_every_setup_knob_sets_a_parameter_of_the_model(liver: Path) -> None:
     definition = liver_definition(3)
     knobs = setup_knobs(definition, liver)
     assert list(knobs) == ["pump", "heat_exchanger", "reservoir", "oxygenator", "liver"]
@@ -112,34 +123,94 @@ def test_every_setup_knob_targets_a_parameter_of_the_model(liver: Path) -> None:
     units = UnitsInformation.from_sbml(liver)
     flat = [knob for region in knobs.values() for knob in region]
     assert len({knob.id for knob in flat}) == len(flat)
-    for knob in flat:
-        assert knob.target is not None
-        element = model.getElementBySId(knob.target)
+
+    def value(sid: str) -> float:
+        element = model.getElementBySId(sid)
         # a constant the pre-initialization sets, which nothing computes
-        assert isinstance(element, libsbml.Parameter | libsbml.Compartment), knob.id
-        assert element.getConstant(), knob.id
-        assert model.getInitialAssignmentBySymbol(knob.target) is None, knob.id
-        assert model.getRuleByVariable(knob.target) is None, knob.id
+        assert isinstance(element, libsbml.Parameter | libsbml.Compartment), sid
+        assert element.getConstant(), sid
+        assert model.getInitialAssignmentBySymbol(sid) is None, sid
+        assert model.getRuleByVariable(sid) is None, sid
+        if isinstance(element, libsbml.Parameter):
+            return element.getValue()
+        return element.getSize()
+
+    for knob in flat:
+        # a knob is named in lower case, a symbol as it is written
+        assert knob.label[0].islower(), knob.id
+        assert knob.unit is not None
+        if knob.target is None:
+            continue
         # the unit of the knob converts into the one of its target by a factor,
         # as the service converts a value of a knob, and its default is the value
         # of the model
-        assert knob.unit is not None
         unit = units[knob.target]
         factor = units.quantity(1.0, knob.unit).to(unit).magnitude
         assert units.quantity(0.0, knob.unit).to(unit).magnitude == 0.0, knob.id
-        value = (
-            element.getValue()
-            if isinstance(element, libsbml.Parameter)
-            else element.getSize()
-        )
-        assert knob.default * factor == pytest.approx(value, rel=1e-12), knob.id
-        # a knob is named in lower case, a symbol as it is written
-        assert knob.label[0].islower(), knob.id
-    assert [knob.target for knob in knobs["pump"]] == [ids.Q_PUMP]
+        assert knob.default * factor == pytest.approx(value(knob.target), rel=1e-12)
+    (pump,) = knobs["pump"]
+    assert (pump.id, pump.label, pump.target, pump.unit) == (
+        FLOW_PER_G,
+        "flow per g",
+        None,
+        "ml/min/g",
+    )
+    # the flow per g of the model: the pump flow over the mass of the liver
+    flow = value(ids.Q_PUMP) * 1000.0 / (value(ids.mass("li")) * 1000.0)
+    assert pump.default == pytest.approx(flow, rel=1e-12)
     assert [knob.target for knob in knobs["heat_exchanger"]] == [ids.TEMPERATURE]
+    assert [knob.unit for knob in knobs["heat_exchanger"]] == [TEMPERATURE_UNIT]
     assert [knob.target for knob in knobs["reservoir"]] == [ids.volume(ids.RESERVOIR)]
     assert [knob.target for knob in knobs["oxygenator"]] == [ids.O2_TARGET]
     assert [knob.target for knob in knobs["liver"]] == [ids.mass("li")]
+    # the pump flow is computed from the flow per g and the weight of the liver
+    assert setup_derived(definition, liver) == {
+        ids.Q_PUMP: "flow_per_g * liver_weight * 0.001"
+    }
+
+
+def test_the_derived_pump_flow_is_the_flow_per_g_times_the_weight(
+    liver: Path,
+) -> None:
+    """A panel of the knobs runs at the pump flow of the flow per g and the weight."""
+    setup = setup_figure(liver_definition(3), liver)
+    panel = Panel(
+        id="pump",
+        title="Pump",
+        knobs=setup.knobs,
+        curves=(PanelCurve(id=ids.Q_PUMP, label="pump flow", unit="ml/min"),),
+        simulation=PanelSimulation(end=10.0, points=2, derived=setup.derived),
+    )
+    project = Project(
+        name="liver",
+        root=liver.parent,
+        variants={"liver": liver},
+        panels={"pump": panel},
+    )
+    registry = ModelRegistry.of_projects({"liver": project})
+    runner = PanelRunner(registry)
+    for flow, weight in ((2.0, 10.0), (3.0, 7.229), (0.5, 14.0)):
+        result = runner.run(
+            "liver", panel, {FLOW_PER_G: flow, "liver_weight": weight}, {}
+        )
+        assert result.units[ids.Q_PUMP] == "ml/min"
+        assert result.curves[ids.Q_PUMP][0] == pytest.approx(
+            [flow * weight] * 3, rel=1e-12
+        )
+    # at the defaults the pump flow is the one of the model
+    default = runner.run("liver", panel, {}, {})
+    assert default.curves[ids.Q_PUMP][0] == pytest.approx([3.0] * 3, rel=1e-9)
+
+
+def test_the_flow_per_g_needs_the_weight_of_the_organ(liver: Path) -> None:
+    definition = liver_definition(3)
+    knobs = setup_knobs(definition, liver)
+    without = {key: group for key, group in knobs.items() if key != "liver"}
+    with pytest.raises(ValueError, match="liver_weight"):
+        setup_figure(definition, liver, knobs=without)
+    # knobs of a model without the flow per g compute nothing
+    own = {key: group for key, group in knobs.items() if key != "pump"}
+    assert setup_figure(definition, liver, knobs=own).derived == {}
 
 
 def test_a_setup_knob_refuses_a_model_without_its_target(tmp_path: Path) -> None:
@@ -150,14 +221,15 @@ def test_a_setup_knob_refuses_a_model_without_its_target(tmp_path: Path) -> None
 
 def test_the_setup_figure_passes_the_check_of_the_app(liver: Path) -> None:
     definition = liver_definition(3)
-    figure, knobs = setup_figure(definition, liver, title="Perfusion circuit")
+    setup = setup_figure(definition, liver, title="Perfusion circuit")
+    figure, knobs = setup.figure, setup.knobs
     regions = setup_knobs(definition, liver)
     assert knobs == tuple(knob for region in regions.values() for knob in region)
     assert {
         key: tuple(k.id for k in region) for key, region in regions.items()
     } == dict(figure.knobs)
     assert dict(figure.values) == {
-        "pump": "flow",
+        "pump": FLOW_PER_G,
         "heat_exchanger": "temperature",
         "reservoir": "perfusate_volume",
         "oxygenator": "inflow_po2",
@@ -178,7 +250,7 @@ def test_the_setup_figure_passes_the_check_of_the_app(liver: Path) -> None:
         "lobule",
         "Oxygen and glucose along the lobule",
         readouts=readouts,
-        simulation=PanelSimulation(end=30.0, points=6),
+        simulation=PanelSimulation(end=30.0, points=6, derived=setup.derived),
         n=n,
         knobs=knobs,
     )
@@ -188,7 +260,7 @@ def test_the_setup_figure_passes_the_check_of_the_app(liver: Path) -> None:
         figure=figure,
     )
     app.check_figure_knobs({"setup": {knob.id for knob in knobs}})
-    with pytest.raises(ValueError, match="flow"):
+    with pytest.raises(ValueError, match=FLOW_PER_G):
         app.check_figure_knobs({"setup": {knob.id for knob in knobs[1:]}})
     project = Project(
         name="liver",
@@ -201,8 +273,8 @@ def test_the_setup_figure_passes_the_check_of_the_app(liver: Path) -> None:
     runner = PanelRunner(registry)
     run = registry.map("liver", "lobule").run_panel()
     default = runner.run("liver", run, {}, {})
-    # every knob sets its target: a change of each moves the oxygen or the
-    # glucose of the last zone
+    # every knob sets its target, the flow per g through the derived pump flow:
+    # a change of each moves the oxygen or the glucose of the last zone
     last = [readout.targets[-1] for readout in readouts]
     for knob in knobs:
         assert knob.max is not None

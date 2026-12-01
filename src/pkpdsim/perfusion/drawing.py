@@ -26,7 +26,7 @@ colours of their own, which both schemes keep legible.
 
 import math
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -36,13 +36,17 @@ import numpy as np
 from sbmlsim.engine import import_core
 from sbmlsim.panel import AppFigure, Knob
 from sbmlsim.plot.chart import Chart, ChartAxis, ChartPlot
-from sbmlsim.units import UnitsInformation
+from sbmlsim.units import Quantity, UnitsInformation
 
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
 
 __all__ = [
+    "FLOW_PER_G",
     "SETUP_VALUES",
+    "TEMPERATURE_UNIT",
+    "SetupFigure",
+    "setup_derived",
     "setup_drawing",
     "setup_figure",
     "setup_knobs",
@@ -52,8 +56,15 @@ __all__ = [
 Point = tuple[float, float]
 """A point of the drawing in pixels, `y` downwards as in the SVG."""
 
+FLOW_PER_G: Final = "flow_per_g"
+"""The id of the knob of the pump: the flow per g of the organ, from which
+`setup_derived` computes the pump flow `Q_pump` with the mass of the organ."""
+TEMPERATURE_UNIT: Final = "Δ°C"
+"""The unit of the knob of the temperature, see `setup_knobs`: a step of a
+kelvin, which converts into the unit of `T` by a factor, until the service of
+sbmlsim takes a unit with an offset (°C) for a knob."""
 SETUP_VALUES: Final[Mapping[str, str]] = {
-    "pump": "flow",
+    "pump": FLOW_PER_G,
     "heat_exchanger": "temperature",
     "reservoir": "perfusate_volume",
     "oxygenator": "inflow_po2",
@@ -64,10 +75,12 @@ _SVG: Final = "http://www.w3.org/2000/svg"
 _INK: Final = "#010203"
 """The colour the chart draws the outlines and the labels in, which the drawing
 writes as `currentColor`: a colour no part of the drawing has of its own."""
-_WIDTH: Final = 400.0
+_WIDTH: Final = 420.0
 """The width of the drawing in pixels: at the width of a phone, 340 pixels of a
-figure, its labels are drawn at 11 pixels, above the three quarters of its size
-below which an app enlarges a drawing to read it."""
+figure, its labels are drawn at 10.5 pixels, above the three quarters of its
+size below which sbmlsim-web shows a drawing as a preview which a tap enlarges
+(a figure narrower than 315 pixels); the value of the pump, the longest an app
+prints (`0.415 ml/min/g`), stays clear of the reservoir and the gas."""
 _HEIGHT: Final = 214.0
 """The height of the drawing in pixels."""
 _LABEL: Final = 13.0
@@ -99,29 +112,29 @@ _RESERVOIR: Final = (18.0, 50.0, 44.0, 70.0)
 """The vessel of the reservoir: left, top, width and height."""
 _LEVEL: Final = 66.0
 """The level of the perfusate in the reservoir."""
-_PUMP: Final = (98.0, 15.0)
+_PUMP: Final = (122.0, 15.0)
 """The centre x and the radius of the pump."""
-_OXYGENATOR: Final = (136.0, 44.0, 36.0)
+_OXYGENATOR: Final = (162.0, 44.0, 36.0)
 """The housing of the oxygenator: left, width and height, centred on the tubing."""
 _GAS: Final = 52.0
 """The top of the gas inflow of the oxygenator."""
-_HEAT: Final = (204.0, 40.0, 36.0)
+_HEAT: Final = (232.0, 40.0, 36.0)
 """The housing of the heat exchanger: left, width and height."""
-_INFLOW: Final = 272.0
+_INFLOW: Final = 298.0
 """The x of the inflow sampling port."""
-_CHAMBER: Final = (302.0, 58.0, 88.0, 92.0)
+_CHAMBER: Final = (320.0, 58.0, 86.0, 92.0)
 """The organ chamber: left, top, width and height."""
 _ORGAN_SIZE: Final = (60.0, 40.0)
 """The width and the height of the organ."""
-_DRAIN: Final = 322.0
+_DRAIN: Final = 340.0
 """The x of the drain of the organ chamber into the return tubing."""
-_OUTFLOW: Final = 270.0
+_OUTFLOW: Final = 290.0
 """The x of the outflow sampling port."""
 _LEFT: Final = 6.0
 """The x of the return tubing left of the reservoir."""
 _PORT: Final = (12.0, 4.0)
 """The length of the stub of a sampling port and the radius of its cap."""
-_COLLECTOR: Final = (370.0, 158.0, 14.0, 28.0)
+_COLLECTOR: Final = (388.0, 158.0, 14.0, 28.0)
 """The collector of the bile or the urine: centre x, top, width and height."""
 
 
@@ -616,14 +629,20 @@ def setup_drawing(
 
 @dataclass(frozen=True)
 class _KnobSpec:
-    """A knob of a region: its id, label, target, unit and bounds in its unit."""
+    """A knob of a region: its id, label, target, unit, bounds and default.
+
+    `default` reads the value of the knob from the quantities of the model,
+    which `quantity(sid)` gives in the units of the model, and the units of
+    the model.
+    """
 
     region: str
     id: str
     label: str
-    target: str
+    target: str | None
     unit: str
     bounds: tuple[float, float]
+    default: Callable[[Callable[[str], Quantity], UnitsInformation], Quantity]
 
 
 def _nice(value: float, *, up: bool) -> float:
@@ -636,27 +655,48 @@ def _nice(value: float, *, up: bool) -> float:
     return float(rounded * scale)
 
 
+def _weight(definition: PerfusionDefinition) -> str:
+    """Get the id of the knob of the mass of the organ."""
+    return f"{_organ(definition).region}_weight"
+
+
 def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
     """Get the knobs of the regions of a perfusion, see `setup_knobs`."""
     organ = _organ(definition)
+    mass_id = ids.mass(definition.organ.key)
     mass = definition.organ.mass.value
     reservoir = definition.circuit.reservoir.value
+
+    def own(
+        target: str,
+    ) -> Callable[[Callable[[str], Quantity], UnitsInformation], Quantity]:
+        """Read a knob from the value of its target."""
+        return lambda quantity, _: quantity(target)
+
+    def temperature(
+        quantity: Callable[[str], Quantity], units: UnitsInformation
+    ) -> Quantity:
+        """Read the temperature: the model holds the number of its degrees Celsius."""
+        return units.quantity(quantity(ids.TEMPERATURE).magnitude, TEMPERATURE_UNIT)
+
     return (
         _KnobSpec(
             "pump",
-            "flow",
-            "pump flow",
-            ids.Q_PUMP,
-            "ml/min",
-            (0.0, _nice(5.0 * mass, up=True)),
+            FLOW_PER_G,
+            "flow per g",
+            None,
+            "ml/min/g",
+            (0.0, 5.0),
+            lambda quantity, _: quantity(ids.Q_PUMP) / quantity(mass_id),
         ),
         _KnobSpec(
             "heat_exchanger",
             "temperature",
             "temperature",
             ids.TEMPERATURE,
-            "Δ°C",
+            TEMPERATURE_UNIT,
             (4.0, 40.0),
+            temperature,
         ),
         _KnobSpec(
             "reservoir",
@@ -665,6 +705,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             ids.volume(ids.RESERVOIR),
             "ml",
             (_nice(0.1 * reservoir, up=False), _nice(2.0 * reservoir, up=True)),
+            own(ids.volume(ids.RESERVOIR)),
         ),
         _KnobSpec(
             "oxygenator",
@@ -673,14 +714,16 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             ids.O2_TARGET,
             "kPa",
             (0.0, 95.0),
+            own(ids.O2_TARGET),
         ),
         _KnobSpec(
             organ.region,
-            f"{organ.region}_weight",
+            _weight(definition),
             f"{organ.region} weight",
-            ids.mass(definition.organ.key),
+            mass_id,
             "g",
             (_nice(0.5 * mass, up=False), _nice(2.0 * mass, up=True)),
+            own(mass_id),
         ),
     )
 
@@ -700,7 +743,7 @@ def _model_values(model_sbml: Path, targets: Sequence[str]) -> dict[str, float]:
         else:
             raise ValueError(
                 f"The model '{model_sbml.name}' has no parameter or compartment "
-                f"'{target}', the target of a knob of the drawing of its circuit."
+                f"'{target}', a target of a knob of the drawing of its circuit."
             )
         if (
             not element.getConstant()
@@ -715,6 +758,17 @@ def _model_values(model_sbml: Path, targets: Sequence[str]) -> dict[str, float]:
     return values
 
 
+def _settable(definition: PerfusionDefinition) -> tuple[str, ...]:
+    """Get the constants of the model which the knobs set, directly or derived."""
+    return (
+        ids.Q_PUMP,
+        ids.TEMPERATURE,
+        ids.volume(ids.RESERVOIR),
+        ids.O2_TARGET,
+        ids.mass(definition.organ.key),
+    )
+
+
 def setup_knobs(
     definition: PerfusionDefinition, model_sbml: Path
 ) -> dict[str, tuple[Knob, ...]]:
@@ -725,14 +779,24 @@ def setup_knobs(
     experimenter which converts into the unit of the model by a factor, as
     the service converts a value of a knob:
 
-    - `pump`: `flow`, the pump flow `Q_pump` in ml/min, from 0 (the pump
-      stopped) to 5 ml/min per g of the organ, above the flows of a
-      normothermic perfusion of a rat liver (1 to 3 ml/min/g);
-    - `heat_exchanger`: `temperature`, the temperature `T` in Δ°C, the
-      degrees Celsius of the model, which holds them as a step of a kelvin
-      (`PU.delta_degC`, a unit of the service converts by a factor and never
-      with the offset of a temperature), from 4 °C (a hypothermic perfusion)
-      to 40 °C;
+    - `pump`: `flow_per_g` (`FLOW_PER_G`), the flow per g of the organ in
+      ml/min/g, from 0 (the pump stopped) to 5 ml/min/g, above the flows of a
+      normothermic perfusion of a rat liver (1 to 3 ml/min/g). It has no
+      target: a panel computes the pump flow `Q_pump` from it and the mass of
+      the organ by the formula of `setup_derived`, so the flow per g holds
+      when a reader changes the weight of the organ;
+    - `heat_exchanger`: `temperature`, the temperature `T` in Δ°C
+      (`TEMPERATURE_UNIT`), from 4 °C (a hypothermic perfusion) to 40 °C. The
+      model holds the number of its degrees Celsius as a step of a kelvin
+      (`PU.delta_degC`, as SBML has no unit of an offset), and the service of
+      sbmlsim 0.60.0 converts the value of a knob by a factor only and refuses
+      °C, so the knob is a step of a kelvin, whose number is the one of °C.
+      It waits for the units with an offset in the knobs of sbmlsim (a patch
+      of 0.60), when `TEMPERATURE_UNIT` becomes `°C`; the default reads the
+      number of the model whatever the unit is. That patch has to convert a
+      value in °C into the number of degrees Celsius of `T`, not into the
+      kelvin its unit names (37 °C is 310.15 K), see
+      `pkpdsim.perfusion.experiment.temperature_quantities`;
     - `reservoir`: `perfusate_volume`, the volume of the reservoir `V_res` in
       ml, from a tenth to twice the reservoir of the definition;
     - `oxygenator`: `inflow_po2`, the pO2 the oxygenator sets in the inflow,
@@ -744,7 +808,8 @@ def setup_knobs(
       the organ `M_<organ>` in g, from half to twice the mass of the
       definition.
 
-    The bounds are rounded to one significant digit.
+    The bounds are rounded to one significant digit and widened to hold the
+    value of the model.
 
     Args:
         definition: the perfusion.
@@ -754,16 +819,19 @@ def setup_knobs(
         The knobs by the region, in the order above.
 
     Raises:
-        ValueError: for a target which is no constant parameter or
-            compartment of the model, which a rule or an initial assignment
-            computes.
+        ValueError: for a constant the knobs set which is no constant
+            parameter or compartment of the model, which a rule or an
+            initial assignment computes.
     """
-    specs = _specs(definition)
-    values = _model_values(model_sbml, [spec.target for spec in specs])
+    values = _model_values(model_sbml, _settable(definition))
     units = UnitsInformation.from_sbml(model_sbml)
+
+    def quantity(sid: str) -> Quantity:
+        return units.quantity(values[sid], units[sid])
+
     knobs: dict[str, tuple[Knob, ...]] = {}
-    for spec in specs:
-        default = units.quantity(values[spec.target], units[spec.target]).to(spec.unit)
+    for spec in _specs(definition):
+        default = spec.default(quantity, units).to(spec.unit)
         value = float(f"{default.magnitude:.12g}")
         low, high = spec.bounds
         knob = Knob(
@@ -779,6 +847,45 @@ def setup_knobs(
     return knobs
 
 
+def setup_derived(definition: PerfusionDefinition, model_sbml: Path) -> dict[str, str]:
+    """Get the targets a panel with the knobs of the drawing computes from them.
+
+    Args:
+        definition: the perfusion.
+        model_sbml: the flat model of the definition.
+
+    Returns:
+        The formula of the pump flow `Q_pump` in the unit of the model, the
+        flow per g (`FLOW_PER_G`, ml/min/g) times the weight of the organ
+        (`<organ>_weight`, g) times the factor into the unit of `Q_pump`
+        (l/min: 0.001), the `derived` of the `PanelSimulation` of a panel
+        which declares the knobs of `setup_knobs`.
+    """
+    units = UnitsInformation.from_sbml(model_sbml)
+    per_g = units.quantity(1.0, "ml/min/g") * units.quantity(1.0, "g")
+    factor = float(f"{per_g.to(units[ids.Q_PUMP]).magnitude:.12g}")
+    return {ids.Q_PUMP: f"{FLOW_PER_G} * {_weight(definition)} * {factor:.12g}"}
+
+
+@dataclass(frozen=True)
+class SetupFigure:
+    """The drawing of a circuit as a control panel and what its panels need.
+
+    Attributes:
+        figure: the figure of the app, whose regions open their knobs and
+            print the value of the knob of `SETUP_VALUES` beside their part.
+        knobs: the knobs of all regions, which the panels of every page that
+            shows the figure declare.
+        derived: the targets these panels compute from the knobs, the
+            `derived` of their `PanelSimulation` (`setup_derived`); empty for
+            knobs without the flow per g.
+    """
+
+    figure: AppFigure
+    knobs: tuple[Knob, ...]
+    derived: Mapping[str, str]
+
+
 def setup_figure(
     definition: PerfusionDefinition,
     model_sbml: Path,
@@ -786,8 +893,11 @@ def setup_figure(
     title: str = "Setup",
     credit: str = "",
     knobs: Mapping[str, Sequence[Knob]] | None = None,
-) -> tuple[AppFigure, tuple[Knob, ...]]:
+) -> SetupFigure:
     """Get the drawing of a circuit as a control panel, the figure of an app.
+
+    A panel of a page which shows the figure declares `knobs` and computes
+    `derived` (`PanelSimulation(..., derived=setup.derived)`).
 
     Args:
         definition: the perfusion.
@@ -799,13 +909,25 @@ def setup_figure(
             the `oxygenator` or the donor of the organ to the organ.
 
     Returns:
-        The figure, whose regions open their knobs and print the value of
-        the knob of `SETUP_VALUES` beside their part where they have it, and
-        the knobs of all regions, which the panels of every page that shows
-        the figure declare.
+        The figure, the knobs of all regions and the derived targets.
+
+    Raises:
+        ValueError: for knobs with the flow per g but without the weight of
+            the organ, from which the pump flow is computed.
     """
     regions = setup_knobs(definition, model_sbml) if knobs is None else knobs
     opened = {region: tuple(k.id for k in group) for region, group in regions.items()}
+    flat = tuple(knob for group in regions.values() for knob in group)
+    present = {knob.id for knob in flat}
+    derived: dict[str, str] = {}
+    if FLOW_PER_G in present:
+        if _weight(definition) not in present:
+            raise ValueError(
+                f"The knobs of the drawing have the flow per g '{FLOW_PER_G}' "
+                f"without the weight '{_weight(definition)}' of the organ, from "
+                f"which the pump flow is computed."
+            )
+        derived = setup_derived(definition, model_sbml)
     values = {
         region: knob
         for region, knob in SETUP_VALUES.items()
@@ -820,4 +942,4 @@ def setup_figure(
         knobs=opened,
         values=values,
     )
-    return figure, tuple(knob for group in regions.values() for knob in group)
+    return SetupFigure(figure=figure, knobs=flat, derived=derived)

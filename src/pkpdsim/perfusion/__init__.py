@@ -53,7 +53,11 @@ if TYPE_CHECKING:
         PerfusionDefinition,
     )
     from pkpdsim.perfusion.drawing import (
+        FLOW_PER_G,
         SETUP_VALUES,
+        TEMPERATURE_UNIT,
+        SetupFigure,
+        setup_derived,
         setup_drawing,
         setup_figure,
         setup_knobs,
@@ -106,7 +110,11 @@ _LAZY_NAMES = {
     "perfusion_changes": "experiment",
     "site_label": "experiment",
     "temperature_quantities": "experiment",
+    "FLOW_PER_G": "drawing",
     "SETUP_VALUES": "drawing",
+    "TEMPERATURE_UNIT": "drawing",
+    "SetupFigure": "drawing",
+    "setup_derived": "drawing",
     "setup_drawing": "drawing",
     "setup_figure": "drawing",
     "setup_knobs": "drawing",
@@ -139,8 +147,10 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "FLOW_PER_G",
     "PROCESSES",
     "SETUP_VALUES",
+    "TEMPERATURE_UNIT",
     "Buffer",
     "Circuit",
     "Composition",
@@ -155,6 +165,7 @@ __all__ = [
     "PerfusionDefinition",
     "PerfusionExtension",
     "PerfusionSimulationExperiment",
+    "SetupFigure",
     "buffer_objects",
     "buffer_parameters",
     "build",
@@ -174,6 +185,7 @@ __all__ = [
     "perfusate_objects",
     "perfusion_changes",
     "quantity_name",
+    "setup_derived",
     "setup_drawing",
     "setup_figure",
     "setup_knobs",
