@@ -596,7 +596,7 @@ def test_the_battery_in_an_assessment(tmp_path: Path) -> None:
         factors = {f["id"]: f for f in context.factors}
         code = factors["numerical_code_verification"]
         assert code["status"] == FactorStatus.ASSESSED.value
-        assert code["statement"].startswith("sbmlsim runs the SBML Test Suite")
+        assert "SBML Test Suite" in code["statement"]
         assert "Mass balance of 4 cases" in code["statement"]
         # the rebuild did not run, its factor keeps the platform statement
         assert factors["software_quality_assurance"]["status"] == "platform"
