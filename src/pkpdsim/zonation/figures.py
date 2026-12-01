@@ -41,6 +41,7 @@ from sbmlsim.plot.colors import normalize_color
 
 from pkpdsim.zonation import ids, observers
 from pkpdsim.zonation.geometry import Layer
+from pkpdsim.zonation.maps import lobule_element_id
 from pkpdsim.zonation.render import lobule_bands, lobule_isoline
 
 __all__ = [
@@ -1420,7 +1421,7 @@ def draw_lobule(
     by the isolines of the lobular position at `(k - 1) / n` and `k / n`, so
     the area of a band is the area share of the zone, `zone_areas(n)`. The
     bands are the polygons of one element of polygons coloured by value
-    (`ChartPlot.polygons`) whose id is `<plot id>-lobule`: the polygon of
+    (`ChartPlot.polygons`) whose id is `<plot id>-lobule` (`lobule_element_id`): the polygon of
     zone `k` has the id of the zone (`ids.zone`), the twelve wedges of its
     band as its rings and the value of the zone, and the renderer colours it
     with the scale, so a page recolours the lobule by new values in the
@@ -1474,7 +1475,7 @@ def draw_lobule(
         missing=grey,
         stroke_width=_SEAM_WIDTH,
         pickable=pickable,
-        id=f"{plot.id}-lobule",
+        id=lobule_element_id(plot.id),
     )
     if thirds:
         for position in _THIRDS:

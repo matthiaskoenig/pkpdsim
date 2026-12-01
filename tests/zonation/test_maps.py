@@ -1,11 +1,36 @@
 """The lobule as data: the geometry a page draws its maps of the zones on."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
+from perfusion.conftest import liver_definition
+from pydantic import ValidationError
+from sbmlsim.panel import (
+    ColorScaleSpec,
+    Knob,
+    MapGeometry,
+    MapReadout,
+    PanelCurve,
+    PanelSimulation,
+    map_from_payload,
+    map_payload,
+)
+from sbmlsim.project import Project
+from sbmlsim.serve.runner import ModelRegistry, PanelRunner
 
-from pkpdsim.zonation import LobuleGeometry, ids, lobule_geometry, zone_targets
+from pkpdsim.perfusion import ids as perfusion_ids
+from pkpdsim.perfusion.builder import build
+from pkpdsim.zonation import (
+    LobuleGeometry,
+    ids,
+    lobule_element_id,
+    lobule_geometry,
+    lobule_map_panel,
+    map_geometry,
+    zone_targets,
+)
 from pkpdsim.zonation.geometry import Layer
 from pkpdsim.zonation.profiles import zone_areas
 from pkpdsim.zonation.render import lobule_bands
@@ -105,3 +130,144 @@ def test_zone_targets_are_entities_of_the_model() -> None:
 def test_zone_targets_refuse_no_zone() -> None:
     with pytest.raises(ValueError, match="at least one zone"):
         zone_targets("tr", 0, layer="cell")
+
+
+def _readouts(n: int) -> tuple[MapReadout, ...]:
+    """The readouts of the glucose of the plasma and the ATP of the cells of `n` zones."""
+    return (
+        MapReadout(
+            id="glc",
+            label="glucose",
+            unit="mM",
+            targets=tuple(f"[{t}]" for t in zone_targets("glc", n, layer="plasma")),
+        ),
+        MapReadout(
+            id="atp",
+            label="ATP",
+            unit="mM",
+            targets=tuple(f"[{t}]" for t in zone_targets("atp", n, layer="cell")),
+            scale=ColorScaleSpec(name="magma", low=0.0, high=5.0),
+        ),
+    )
+
+
+def test_map_geometry_has_the_polygons_of_the_lobule() -> None:
+    n = 5
+    lobule = lobule_geometry(n)
+    geometry = map_geometry(lobule)
+    assert isinstance(geometry, MapGeometry)
+    assert geometry.ids == ("z1", "z2", "z3", "z4", "z5")
+    # every polygon is the twelve wedges of the band of its zone
+    assert [len(rings) for rings in geometry.rings] == [12] * n
+    assert geometry.rings == lobule.rings
+    assert geometry.outline == (lobule.outline,)
+    # a portal triad at every corner and the central vein at the centre
+    marks = [(mark.x, mark.y, mark.label) for mark in geometry.marks]
+    assert marks == [(x, y, "PT") for x, y in lobule.triads] + [(0.0, 0.0, "CV")]
+
+
+def test_a_lobule_map_panel_round_trips_through_its_payload() -> None:
+    n = 4
+    readouts = _readouts(n)
+    panel = lobule_map_panel(
+        "lobule",
+        "Glucose and ATP along the lobule",
+        subtitle="Where does the ATP fall first?",
+        readouts=readouts,
+        simulation=PanelSimulation(end=120.0, points=60),
+        knobs=(Knob(id="q", label="flow", target="Q", min=1.0, max=3.0, default=2.0),),
+        n=n,
+        time=60.0,
+        points=8,
+    )
+    assert panel.geometry == map_geometry(lobule_geometry(n, points=8))
+    assert panel.readouts == readouts
+    assert panel.time == 60.0
+    assert map_from_payload(json.loads(json.dumps(map_payload(panel)))) == panel
+    # a click on a zone shows the curve of every readout in that zone, labelled
+    # by its readout
+    assert panel.curves_of_zone == (PanelCurve(id="{target}", label="{readout}"),)
+    assert panel.zone_curves("z2") == (
+        PanelCurve(id="[glc_plasma_z2]", label="glucose", unit="mM"),
+        PanelCurve(id="[atp_cell_z2]", label="ATP", unit="mM"),
+    )
+    # the curves of a zone are the caller's to choose
+    own = (PanelCurve(id="{target}", label="{readout}, {zone}"),)
+    chosen = lobule_map_panel(
+        "lobule",
+        "Lobule",
+        readouts=readouts,
+        simulation=PanelSimulation(end=10.0),
+        n=n,
+        curves_of_zone=own,
+    )
+    assert chosen.curves_of_zone == own
+    assert chosen.zone_curves("z1")[0].label == "glucose, z1"
+    assert chosen.geometry == map_geometry(lobule_geometry(n))
+
+
+def test_a_map_readout_has_one_target_per_zone() -> None:
+    short = MapReadout(
+        id="glc",
+        label="glucose",
+        targets=tuple(f"[{t}]" for t in zone_targets("glc", 3, layer="plasma")),
+    )
+    with pytest.raises(ValidationError, match="3 targets for the 4 polygons"):
+        lobule_map_panel(
+            "lobule",
+            "Lobule",
+            readouts=(short,),
+            simulation=PanelSimulation(end=10.0),
+            n=4,
+        )
+
+
+def test_the_lobule_element_is_named_once() -> None:
+    assert lobule_element_id("p3") == "p3-lobule"
+
+
+def test_the_service_answers_a_lobule_map(tmp_path: Path) -> None:
+    """The service runs a map of a perfused liver of three zones, in process."""
+    n = 3
+    path = build(liver_definition(n), tmp_path)
+    readouts = (
+        MapReadout(
+            id="o2",
+            label="oxygen",
+            unit="mM",
+            targets=tuple(f"[{t}]" for t in perfusion_ids.zone_targets("o2", n)),
+        ),
+        MapReadout(
+            id="atp",
+            label="ATP",
+            unit="mM",
+            targets=tuple(
+                f"[{t}]" for t in perfusion_ids.zone_targets("atp", n, cell=True)
+            ),
+        ),
+    )
+    panel = lobule_map_panel(
+        "lobule",
+        "Oxygen and ATP along the lobule",
+        readouts=readouts,
+        simulation=PanelSimulation(end=60.0, points=12),
+        n=n,
+    )
+    project = Project(
+        name="liver", root=tmp_path, variants={"liver": path}, maps={"lobule": panel}
+    )
+    registry = ModelRegistry.of_projects({"liver": project})
+    result = PanelRunner(registry).run(
+        "liver", registry.map("liver", "lobule").run_panel(), {}, {}
+    )
+    assert len(result.x) == 13
+    assert result.failed == ()
+    for readout in readouts:
+        # one value per zone and time, a row of one point of the knobs
+        values = np.array([result.curves[target][0] for target in readout.targets])
+        assert values.shape == (n, 13)
+        assert np.isfinite(values).all()
+        assert result.units[readout.targets[0]] == "mmol/l"
+    # the cells take up oxygen along the sinusoid: zone 3 sees less than zone 1
+    oxygen = [result.curves[target][0][-1] for target in readouts[0].targets]
+    assert oxygen[0] > oxygen[1] > oxygen[2]

@@ -244,6 +244,38 @@ assert targets[0] == "glc_cell_z1"
 page = json.dumps({"geometry": geometry.to_dict(), "targets": targets})
 ```
 
+A map panel of sbmlsim (`sbmlsim.panel.MapPanel`, the contract `mappanel/1`) colours these polygons by readouts of a run over time, one map per readout over one time slider, and shows the time courses of a zone a reader clicks. `map_geometry(geometry)` is the geometry of the panel: the polygons of the zones with the zone ids, the hexagon as the outline and the portal triads (`PT` at every corner) and the central vein (`CV` at the centre) as marks, the vessels the static lobule names. `lobule_map_panel(id, title, readouts=, simulation=, n=, knobs=(), subtitle="", time=None, curves_of_zone=None, points=None)` is the panel on `map_geometry(lobule_geometry(n, points=points))`; the readouts are the caller's, each with the selections of a quantity per zone of its id scheme (`zone_targets` here, `pkpdsim.perfusion.ids.zone_targets` for a perfusion model, see [Machine perfusion](perfusion.md#the-setup-drawing)), so the panel knows no scheme, and a readout without a target per zone is refused by sbmlsim. The curves of a clicked zone are by default the target of every readout in the zone, labelled by its readout (`ZONE_CURVES`, the template `{target}` with the label `{readout}`). The bands of the static lobule are the element `lobule_element_id(plot.id)`, `<plot id>-lobule`, so a page which draws the static figure recolours it by the same values.
+
+```python
+from sbmlsim.panel import MapReadout, PanelSimulation, map_from_payload, map_payload
+
+from pkpdsim.zonation import lobule_map_panel
+
+readouts = tuple(
+    MapReadout(
+        id=quantity,
+        label=label,
+        unit="mM",
+        targets=tuple(f"[{t}]" for t in zone_targets(quantity, 10, layer=layer)),
+    )
+    for quantity, label, layer in (("glc", "glucose", "plasma"), ("atp", "ATP", "cell"))
+)
+panel = lobule_map_panel(
+    "lobule",
+    "Glucose and ATP along the lobule",
+    readouts=readouts,
+    simulation=PanelSimulation(end=120.0, points=120),
+    n=10,
+)
+assert [mark.label for mark in panel.geometry.marks] == ["PT"] * 6 + ["CV"]
+assert map_from_payload(map_payload(panel)) == panel
+print([curve.id for curve in panel.zone_curves("z3")])
+```
+
+```text
+['[glc_plasma_z3]', '[atp_cell_z3]']
+```
+
 ### The tube
 
 `tube_mesh(geo, n_zones)` returns the points (m) and cells of the tube of the geometry, the sinusoid radius and length with one segment per zone from the portal end (x = 0) to the central end, as plain numpy arrays; `cells[k]` lists the points of the two rings of the zone `k + 1`. The engine does not depend on a renderer. A script which draws the tube (colour on the real radii, frames or a video) installs pyvista for its run, as the videos of gdeobdtpa do. VTK has no cell type of a prism with `sides` corners, so the script builds a polyhedron per segment from the two rings (the caps) and the side faces which join ring point `j` to `j + 1` modulo `sides`:
