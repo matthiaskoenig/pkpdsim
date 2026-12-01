@@ -20,6 +20,9 @@ and the bands of a lobule are polygons and the colour bar a gradient. A colour
 of a value comes from `ColorScale`, which colours with the colour maps of
 sbmlsim-core (`sbmlsim_core.color_scale`, imported when a colour is computed),
 and `colorbar` draws the bar of the same scale, so a cell and the bar agree.
+The bands of a lobule are one element of polygons coloured by value, which
+carries the values and the scale and leaves the colours to the renderer, so a
+page recolours a drawn lobule in the browser without a new layout.
 `draw_lobule` is the renderer of the lobule, which `lobule_map` draws its one
 panel with and a model its own grid of lobules (`lobule_axes`,
 `panel_aspects`).
@@ -242,9 +245,10 @@ class ColorScale:
     """A colour scale: the values from `low` to `high` on a colour map of sbmlsim-core.
 
     The one way a figure of this package or of a model colours a value: the
-    colours of the cells or the bands come from `colors`, and `colorbar`
-    draws the bar of the same scale, so a value has the colour the bar shows
-    for it. The colour maps and the part of a map are those of
+    colours of the cells come from `colors`, the bands of a lobule hand the
+    scale to the renderer (`draw_lobule`), which colours with the same colour
+    maps, and `colorbar` draws the bar of the same scale, so a value has the
+    colour the bar shows for it. The colour maps and the part of a map are those of
     `sbmlsim_core.color_scale`.
 
     Attributes:
@@ -367,15 +371,18 @@ def colorbar(plot: ChartPlot, scale: ColorScale, label: str | None = None) -> No
         scale: the scale which is drawn.
         label: the label of the bar, `None` none.
     """
-    plot.colorbar(
-        scale.name,
-        scale.low,
-        scale.high,
-        label=label,
-        log=scale.log,
-        start=scale.start,
-        end=scale.end,
-    )
+    plot.colorbar(scale.name, label=label, **_scale_fields(scale))
+
+
+def _scale_fields(scale: ColorScale) -> dict[str, Any]:
+    """Get the fields of a scale but its colour map, the arguments of a colour bar and of polygons."""
+    return {
+        "low": scale.low,
+        "high": scale.high,
+        "log": scale.log,
+        "start": scale.start,
+        "end": scale.end,
+    }
 
 
 def _color(color: str) -> str:
@@ -1386,6 +1393,7 @@ def draw_lobule(
     anatomy: bool = False,
     labels: bool = False,
     points: int | None = None,
+    pickable: bool = False,
 ) -> None:
     """Draw a value per zone on the idealized hexagonal lobule, into a plot.
 
@@ -1396,13 +1404,17 @@ def draw_lobule(
     axes of `lobule_axes`, which hold the hexagon at one scale. The hexagon
     has the circumradius 1, the central vein at the origin and the portal
     triads at the corners on the angles 0, 60, ... degrees; a value is drawn
-    as the band of its zone (`pkpdsim.zonation.render.lobule_bands`), the
-    twelve wedges of a band as the rings of one polygon element whose id is
-    `<plot id>-<zone id>` (`ids.zone`), bounded by the isolines of the lobular
-    position at `(k - 1) / n` and `k / n`, so the area of a band is the area
-    share of the zone, `zone_areas(n)`. The centre of this idealization is
-    the central vein itself, so no disc of a vein lumen covers the pericentral
-    bands. Everything is a vector polygon, line or marker.
+    as the band of its zone (`pkpdsim.zonation.render.lobule_bands`), bounded
+    by the isolines of the lobular position at `(k - 1) / n` and `k / n`, so
+    the area of a band is the area share of the zone, `zone_areas(n)`. The
+    bands are the polygons of one element of polygons coloured by value
+    (`ChartPlot.polygons`) whose id is `<plot id>-lobule`: the polygon of
+    zone `k` has the id of the zone (`ids.zone`), the twelve wedges of its
+    band as its rings and the value of the zone, and the renderer colours it
+    with the scale, so a page recolours the lobule by new values in the
+    browser (`figure.update`) and picks a zone by a click. The centre of this
+    idealization is the central vein itself, so no disc of a vein lumen covers
+    the pericentral bands. Everything is a vector polygon, line or marker.
 
     Args:
         plot: the plot, which the caller made with `lobule_axes` and owns.
@@ -1427,6 +1439,8 @@ def draw_lobule(
             the arc of an Apollonius circle (`lobule_bands`); a caller which
             draws many small panels samples more coarsely. `None` is the default
             of `lobule_bands`.
+        pickable: whether a page picks a zone by a click or a key, which names
+            the id of the zone.
 
     Raises:
         ValueError: if there is no value, so no zone to draw, and for
@@ -1438,15 +1452,18 @@ def draw_lobule(
     per_zone = np.asarray(values, dtype=float)
     bands = lobule_bands(len(per_zone), points=points)
     grey = _color(missing)
-    colours = [grey if c is None else c for c in scale.colors(per_zone)]
-    for k, polygons in enumerate(bands, start=1):
-        plot.polygon(
-            polygons,
-            color=colours[k - 1],
-            width=_SEAM_WIDTH,
-            fill_opacity=1.0,
-            id=f"{plot.id}-{ids.zone(k)}",
-        )
+    # outlined in its own colour (`stroke=None`), which closes the seams
+    plot.polygons(
+        bands,
+        per_zone,
+        ids=[ids.zone(k) for k in range(1, len(bands) + 1)],
+        scale=scale.name,
+        **_scale_fields(scale),
+        missing=grey,
+        stroke_width=_SEAM_WIDTH,
+        pickable=pickable,
+        id=f"{plot.id}-lobule",
+    )
     if thirds:
         for position in _THIRDS:
             plot.curve(
@@ -1459,7 +1476,8 @@ def draw_lobule(
         plot.curve(*lobule_isoline(0.0).T, width=1.1, color=_ANATOMY_GREY)
         _portal_triads(plot)
     if labels:
-        light = _luminance(colours[-1]) > _LIGHT
+        centre = scale.colors(per_zone[-1:])[0]
+        light = _luminance(grey if centre is None else centre) > _LIGHT
         plot.text(*_CV, "CV", anchor="middle", color="#000000" if light else "#ffffff")
         plot.text(*_PT, "PT", anchor="middle", color="#000000")
 

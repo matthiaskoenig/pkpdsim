@@ -48,6 +48,7 @@ from pkpdsim.zonation.geometry import Layer
 from pkpdsim.zonation.observers import add_observers, observer_objects
 from pkpdsim.zonation.render import lobule_bands, lobule_isoline
 
+from .drawn import drawn, element_rings, fills, polygon_at, polygons_element
 from .test_chain import TRACER, _Diffusing, _settings
 
 N = 10
@@ -1234,47 +1235,40 @@ def _scale_n() -> ColorScale:
     return ColorScale(1.0, float(N))
 
 
-def _lobule(values: Sequence[float] | None = None, **arguments: Any) -> dict[str, Any]:  # noqa: ANN401
-    """The spec of a plot of the lobule a caller drew with `draw_lobule`."""
+def _lobule_chart(values: Sequence[float] | None = None, **arguments: Any) -> Chart:  # noqa: ANN401
+    """A chart of one plot of the lobule a caller drew with `draw_lobule`."""
     chart = Chart()
     x, y = lobule_axes(labels=bool(arguments.get("labels")))
     plot = chart.plot(x=x, y=y, legend=False)
     arguments.setdefault("scale", _scale_n())
     draw_lobule(plot, _values() if values is None else values, **arguments)
-    (spec,) = _plots(chart)
+    return chart
+
+
+def _lobule(values: Sequence[float] | None = None, **arguments: Any) -> dict[str, Any]:  # noqa: ANN401
+    """The spec of a plot of the lobule a caller drew with `draw_lobule`."""
+    (spec,) = _plots(_lobule_chart(values, **arguments))
     return spec
 
 
-def _bands(plot: dict[str, Any]) -> list[dict[str, Any]]:
-    """The polygons of the bands of a lobule, one per zone."""
-    return _elements(plot, "polygon")
+def _zone_faces(chart: Chart, plot: int = 0) -> list[str]:
+    """The colour of the band of every zone of a plot, periportal first, as drawn."""
+    spec = _plots(chart)[plot]
+    element = polygons_element(spec)
+    faces = fills(chart, element["id"])
+    return [faces[pid] for pid in element["polygon_ids"]]
 
 
-def _zone_face(plot: dict[str, Any], k: int) -> str:
-    """The colour of the band of zone `k`."""
-    (band,) = [b for b in _bands(plot) if b["id"] == f"{plot['id']}-{ids.zone(k)}"]
-    return band["style"]["color"]
+def _zone_face(chart: Chart, k: int) -> str:
+    """The colour of the band of zone `k` of the one plot of a chart, as drawn."""
+    return _zone_faces(chart)[k - 1]
 
 
-def _inside(ring: np.ndarray, point: tuple[float, float]) -> bool:
-    """Whether a point lies inside a ring, by the crossings of a ray to the right."""
-    x, y = point
-    xs, ys = ring[:, 0], ring[:, 1]
-    xn, yn = np.roll(xs, -1), np.roll(ys, -1)
-    crossing = (ys > y) != (yn > y)
-    at = xs + (y - ys) * (xn - xs) / np.where(yn == ys, 1.0, yn - ys)
-    return bool(np.count_nonzero(crossing & (x < at)) % 2)
-
-
-def _face_at(plot: dict[str, Any], point: tuple[float, float]) -> str:
-    """The colour of the band which holds a point."""
-    colours = {
-        band["style"]["color"]
-        for band in _bands(plot)
-        if any(_inside(np.asarray(ring), point) for ring in band["paths"])
-    }
-    assert len(colours) == 1, f"{point} lies in {len(colours)} colours"
-    return colours.pop()
+def _face_at(chart: Chart, point: tuple[float, float]) -> str:
+    """The colour of the band which holds a point, as drawn."""
+    (spec,) = _plots(chart)
+    element = polygons_element(spec)
+    return fills(chart, element["id"])[polygon_at(element, point)]
 
 
 def _curves(plot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1284,24 +1278,25 @@ def _curves(plot: dict[str, Any]) -> list[dict[str, Any]]:
 
 def test_draw_lobule_colours_a_band_per_zone() -> None:
     values = _values()
-    plot = _lobule(values)
-    assert [b["id"] for b in _bands(plot)] == [
-        f"{plot['id']}-{ids.zone(k)}" for k in range(1, N + 1)
-    ]
+    chart = _lobule_chart(values)
+    (plot,) = _plots(chart)
+    element = polygons_element(plot)
+    assert element["id"] == f"{plot['id']}-lobule"
+    assert element["polygon_ids"] == [ids.zone(k) for k in range(1, N + 1)]
     # every zone is one polygon of the twelve wedges of `lobule_bands`
-    for band, wedges in zip(_bands(plot), lobule_bands(N), strict=True):
-        assert len(band["paths"]) == 12
-        for ring, wedge in zip(band["paths"], wedges, strict=True):
-            assert np.asarray(ring) == pytest.approx(wedge)
-        # opaque, outlined in its own colour against the seams of the wedges
-        assert band["style"]["fill"]["opacity"] == 1.0
-        assert band["style"]["line"]["type"] == "solid"
+    for rings, wedges in zip(element_rings(element), lobule_bands(N), strict=True):
+        assert len(rings) == 12
+        for ring, wedge in zip(rings, wedges, strict=True):
+            assert ring == pytest.approx(wedge)
+    # opaque, outlined in its own colour against the seams of the wedges
+    assert element["style"]["opacity"] == 1.0
+    assert "stroke" not in element
+    assert element["stroke_width"] == pytest.approx(0.6)
     colours = _scale_n().colors(values)
-    for k in (1, 4, N):
-        assert _zone_face(plot, k) == colours[k - 1]
+    assert _zone_faces(chart) == colours
     # the band of a zone lies where the zone lies: 1 at a corner, N at the centre
-    assert _face_at(plot, (0.98, 0.0)) == colours[0]
-    assert _face_at(plot, (0.0, 0.0)) == colours[-1]
+    assert _face_at(chart, (0.98, 0.0)) == colours[0]
+    assert _face_at(chart, (0.0, 0.0)) == colours[-1]
 
 
 def test_the_axes_of_a_lobule_hold_it_at_one_scale_without_ticks() -> None:
@@ -1387,22 +1382,22 @@ def test_draw_lobule_draws_a_zone_without_data_in_the_missing_colour() -> None:
     values = _values()
     for k in (4, 5, 6, 7):
         values[k - 1] = float("nan")
-    plot = _lobule(values)
+    chart = _lobule_chart(values)
     colours = _scale_n().colors(_values())
     for k in (4, 7):
         # neither left out, which is a hole in the hexagon, nor a value
-        assert _zone_face(plot, k) == MISSING
+        assert _zone_face(chart, k) == MISSING
     # the zones with data keep the colour of their own value, not of a neighbour
     for k in (1, 3, 8, N):
-        assert _zone_face(plot, k) == colours[k - 1]
+        assert _zone_face(chart, k) == colours[k - 1]
 
 
 def test_the_colour_of_a_zone_without_data_is_the_callers_to_choose() -> None:
     values = _values()
     values[2] = float("nan")
-    plot = _lobule(values, missing="blue")
-    assert _zone_face(plot, 3) == "#0000ff"
-    assert _zone_face(plot, 4) == _scale_n().colors([4.0])[0]
+    chart = _lobule_chart(values, missing="blue")
+    assert _zone_face(chart, 3) == "#0000ff"
+    assert _zone_face(chart, 4) == _scale_n().colors([4.0])[0]
 
 
 def test_draw_lobule_draws_the_thirds_only_when_asked() -> None:
@@ -1481,28 +1476,137 @@ def test_draw_lobule_names_the_vessels_only_when_asked() -> None:
     assert dark["style"]["color"] == "#ffffff"
 
 
+STATIC_FILLS = [
+    "#440154", "#481467", "#482576", "#453781", "#404688",
+    "#39558c", "#33638d", "#2d718e", "#287d8e", "#238a8d",
+    "#1f968b", "#20a386", "#29af7f", "#3dbc74", "#56c667",
+    "#75d054", "#95d840", "#bade28", "#dde318", "#fde725",
+]  # fmt: skip
+"""The fills of the zones of the static lobule (20 zones, values 0 to 19) drawn by
+pkpdsim 0.49.5, which coloured every band in python (sbmlsim-core 0.51.1)."""
+
+
+def _static_lobule() -> Chart:
+    """The lobule map of 20 zones whose zone `k` holds the value `k - 1`."""
+    n = 20
+    columns = observers.profile_ids("drg", Layer.CELL, n)
+    frame = pd.DataFrame(
+        {"time": [0.0, 10.0], **{c: [float(k)] * 2 for k, c in enumerate(columns)}}
+    )
+    return lobule_map(frame, "drg", time=5.0, zones=n)
+
+
+def test_the_lobule_is_one_polygons_element() -> None:
+    """The bands are one element of values and a scale, which the renderer colours."""
+    values = _values()
+    values[2], values[5], values[6] = float("nan"), float("inf"), float("-inf")
+    scale = ColorScale(1.0, float(N), "magma", start=0.1, end=0.9)
+    chart = Chart()
+    x, y = lobule_axes()
+    plot = chart.plot(x=x, y=y, legend=False)
+    draw_lobule(plot, values, scale=scale)
+    colorbar(plot, scale, "Drug [mM]")
+    (spec,) = _plots(chart)
+    assert _elements(spec, "polygon") == []
+    element = polygons_element(spec)
+    assert element["polygon_ids"] == [ids.zone(k) for k in range(1, N + 1)]
+    assert len(element["rings"]) == N
+    assert element["values"] == [None if not np.isfinite(v) else v for v in values]
+    assert element["scale"] == {
+        "name": "magma",
+        "low": 1.0,
+        "high": float(N),
+        "log": False,
+        "start": 0.1,
+        "end": 0.9,
+    }
+    # the colour bar shows the scale the polygons are coloured with
+    (bar,) = _colorbars(spec)
+    assert {k: bar["scale"].get(k) for k in element["scale"]} == element["scale"]
+    assert element["missing"] == MISSING
+    assert element.get("pickable", False) is False
+    # so does the map, which draws its panel with `draw_lobule`
+    (spec,) = _plots(lobule_map(_result(), "drg", time=60, zones=N))
+    element = polygons_element(spec)
+    assert len(element["polygon_ids"]) == N
+    (bar,) = _colorbars(spec)
+    assert (element["scale"]["low"], element["scale"]["high"]) == (
+        bar["scale"]["low"],
+        bar["scale"]["high"],
+    )
+
+
+def test_a_page_picks_a_zone_of_a_pickable_lobule() -> None:
+    assert polygons_element(_lobule(pickable=True))["pickable"] is True
+
+
+def test_the_static_lobule_is_unchanged() -> None:
+    """The renderer draws the fills pkpdsim coloured in python, at the same coordinates."""
+    chart = _static_lobule()
+    assert _zone_faces(chart) == STATIC_FILLS
+    (spec,) = _plots(chart)
+    element = polygons_element(spec)
+    (geometry,) = sbmlsim_core.figure_geometry(chart.to_json())["plots"]
+    rect, x, y = geometry["rect"], geometry["x"], geometry["y"]
+    paths = drawn(chart)[element["id"]]
+    for pid, wedges in zip(element["polygon_ids"], lobule_bands(20), strict=True):
+        rings = paths[pid].rings
+        assert len(rings) == len(wedges)
+        for ring, wedge in zip(rings, wedges, strict=True):
+            # the pixels of the data coordinates, which the SVG rounds to 0.01
+            expected = np.column_stack(
+                [
+                    rect["x"]
+                    + (wedge[:, 0] - x["low"]) / (x["high"] - x["low"]) * rect["width"],
+                    rect["y"]
+                    + (y["high"] - wedge[:, 1])
+                    / (y["high"] - y["low"])
+                    * rect["height"],
+                ]
+            )
+            assert ring.shape == expected.shape
+            assert np.abs(ring - expected).max() <= 0.01
+
+
+def test_a_value_which_is_not_finite_is_drawn_missing() -> None:
+    values = _values()
+    values[0], values[4], values[-1] = float("nan"), float("inf"), float("-inf")
+    faces = _zone_faces(_lobule_chart(values))
+    colours = _scale_n().colors(_values())
+    assert [faces[k] for k in (0, 4, N - 1)] == [MISSING] * 3
+    assert [faces[k] for k in (1, 2, 3)] == colours[1:4]
+    # on a log scale a value which is not positive has no colour either
+    values = [0.0, -1.0, *_values()[2:]]
+    faces = _zone_faces(_lobule_chart(values, scale=ColorScale(1.0, N, log=True)))
+    assert faces[:2] == [MISSING] * 2
+    assert faces[2] == ColorScale(1.0, N, log=True).colors([3.0])[0]
+
+
 def test_the_points_of_a_panel_are_the_callers_to_choose() -> None:
     def size(plot: dict[str, Any]) -> int:
-        return sum(len(ring) for band in _bands(plot) for ring in band["paths"])
+        return sum(
+            len(ring) for rings in polygons_element(plot)["rings"] for ring in rings
+        )
 
     coarse, fine = _lobule(points=4), _lobule(points=64)
     assert size(coarse) < size(fine)
-    assert len(_bands(coarse)) == len(_bands(fine)) == N
+    for plot in (coarse, fine):
+        assert len(polygons_element(plot)["polygon_ids"]) == N
 
 
 def test_lobule_map_draws_its_panel_with_the_renderer() -> None:
     """The map draws its panel with `draw_lobule`: the bands, the colours, the title."""
     chart = lobule_map(_result(), "drg", time=60, zones=N)
     (plot,) = _plots(chart)
-    assert len(_bands(plot)) == N
+    assert len(polygons_element(plot)["polygon_ids"]) == N
     # the cell layer is the fifth: the value of zone k at the time 60 is 2.5 k
     scale = _scale_of(plot)
     assert (scale.low, scale.high) == (2.5, 2.5 * N)
     low, high = sbmlsim_core.color_scale("viridis", 0.0, 1.0, [0.0, 1.0])
-    assert _zone_face(plot, 1) == low
-    assert _zone_face(plot, N) == high
-    assert _face_at(plot, (0.98, 0.0)) == _zone_face(plot, 1)
-    assert _face_at(plot, (0.0, 0.0)) == _zone_face(plot, N)
+    assert _zone_face(chart, 1) == low
+    assert _zone_face(chart, N) == high
+    assert _face_at(chart, (0.98, 0.0)) == _zone_face(chart, 1)
+    assert _face_at(chart, (0.0, 0.0)) == _zone_face(chart, N)
     assert plot["title"] == "drg cell at t = 60 min"
     assert "portal triads (0, periportal)" in plot["x"]["label"]
     assert _colorbars(plot)[0]["label"] == "drg cell [mM]"
@@ -1542,7 +1646,7 @@ def test_lobule_map_names_its_ends_and_the_unit_and_has_one_colorbar() -> None:
 def test_the_map_of_a_layer_reads_that_layer() -> None:
     result = _result((Layer.PLASMA,))
     (plot,) = _plots(lobule_map(result, "drg", time=60, zones=N, layer=Layer.PLASMA))
-    assert len(_bands(plot)) == N
+    assert len(polygons_element(plot)["polygon_ids"]) == N
     with pytest.raises(KeyError):
         lobule_map(result, "drg", time=60, zones=N)
 
@@ -1555,7 +1659,7 @@ def test_a_lobule_of_one_value_has_a_colour_bar_with_a_range() -> None:
     scale = _scale_of(plot)
     value = 1.0 * 60.0 / 120.0  # the first layer, zone 1, at 60
     assert (scale.low, scale.high) == (0.0, value)
-    assert _zone_face(plot, 1) == scale.colors([value])[0]
+    assert _zone_face(chart, 1) == scale.colors([value])[0]
     _rendered(chart)
     flat = _flat(cell=-2.0)
     (plot,) = _plots(lobule_map(flat, "drg", time=5, zones=4))
@@ -1570,11 +1674,12 @@ def test_vmin_and_vmax_override_the_data_range_and_default_to_it() -> None:
     result = _result((Layer.CELL,))
     (plot,) = _plots(lobule_map(result, "drg", time=60, zones=N))
     assert (_scale_of(plot).low, _scale_of(plot).high) == (0.5, 0.5 * N)
-    (plot,) = _plots(lobule_map(result, "drg", time=60, zones=N, vmin=1.0, vmax=4.0))
+    clipped = lobule_map(result, "drg", time=60, zones=N, vmin=1.0, vmax=4.0)
+    (plot,) = _plots(clipped)
     assert (_scale_of(plot).low, _scale_of(plot).high) == (1.0, 4.0)
     # a value beyond an end takes the colour of that end
-    assert _zone_face(plot, N) == _scale_of(plot).colors([4.0])[0]
-    assert _zone_face(plot, 1) == _scale_of(plot).colors([1.0])[0]
+    assert _zone_face(clipped, N) == _scale_of(plot).colors([4.0])[0]
+    assert _zone_face(clipped, 1) == _scale_of(plot).colors([1.0])[0]
     (heat,) = _plots(
         space_time(
             result, "drg", layers=(Layer.CELL,), outflow=False, vmin=0.0, vmax=3.0
