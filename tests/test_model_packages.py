@@ -107,6 +107,7 @@ def test_glimepiride(package: Path) -> None:
             funding="Matthias König was supported by the BMFTR.",
             description="The glimepiride PBPK model.",
             first_year=2024,
+            data_license=None,
         ),
     )
     assert model.root == model.path == package
@@ -175,6 +176,7 @@ def test_hctz(package: Path) -> None:
             funding="None.",
             description="The hctz PBPK/PD model.",
             first_year=2024,
+            data_license=None,
         ),
     )
     assert model.female_model_path is None

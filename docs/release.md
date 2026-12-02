@@ -48,12 +48,15 @@ release = PKPDReleaseSettings(
     funding="The funding of the work on the model.",
     description="A physiologically based pharmacokinetic model of hydrochlorothiazide.",
     first_year=2025,
+    data_license=None,
 )
 print(release.site_url)
 print(release.missing())
 ```
 
-The fields (`title`, `repository`, `doi`, `authors`, `keywords`, `funding`, `description`, `docker_image`, `exclude`, `first_year`) and the checks of a release without them are those of [Release](https://matthiaskoenig.github.io/sbmlsim/release/) of sbmlsim.
+The fields (`title`, `repository`, `doi`, `authors`, `keywords`, `funding`, `description`, `docker_image`, `exclude`, `first_year`, `data_license`) and the checks of a release without them are those of [Release](https://matthiaskoenig.github.io/sbmlsim/release/) of sbmlsim.
+
+`data_license` has no default: a model states the license of the data of its package, `License.CC_BY_4_0` or `License.CC_BY_SA_4_0` of `sbmlsim.licenses`, or `None` for no separately licensed data. The licenses of the default app of a model (`PKPDModel.default_app`) are those of its release (`Project.default_app_licenses()`), the data license among them, and a model which declares an app of its own gives its `licenses` the same way, since the factory refuses an app which does not name the data license.
 
 The model object sets it as `PKPDModel(..., release=release)`. A model without `release`, with an empty field or a `first_year` which is no positive year cannot be released; the command names the missing fields. An empty `exclude` releases the whole model folder. The adopted fits of `MODEL.fits` are released with their records, the archive of `MODEL.archive_path` is attached to the GitHub release; it lies inside the model package.
 

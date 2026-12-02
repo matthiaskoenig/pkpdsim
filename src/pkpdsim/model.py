@@ -129,7 +129,11 @@ class PKPDReleaseSettings(ReleaseSettings):
     The fields of `sbmlsim.release.settings.ReleaseSettings`; the release is
     built with pkpdsim unless the model package gives another framework, so a
     field which the package gives keeps its value, e.g. `framework="sbmlsim"`.
-    The archive of the release is `PKPDModel.archive_path`.
+    The archive of the release is `PKPDModel.archive_path`. The license of the
+    data of the package (`data_license`, `License.CC_BY_4_0`,
+    `License.CC_BY_SA_4_0` or `None` for no separately licensed data) has no
+    default, as in sbmlsim: every model states it, and the default app names
+    it among its licenses (`PKPDModel.default_app`).
 
     Attributes:
         framework: `pkpdsim`, whose version the release records.

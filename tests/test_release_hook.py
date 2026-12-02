@@ -66,6 +66,7 @@ def test_the_settings_a_package_gives_are_kept() -> None:
     """A field the package gives keeps its value, also the default of sbmlsim."""
     required = ["title", "repository", "doi", "authors", "keywords"]
     required += ["docker_image", "funding", "description", "first_year"]
+    required += ["data_license"]
     fields = {name: getattr(SETTINGS, name) for name in required}
     defaults = PKPDReleaseSettings(**fields)
     assert (defaults.framework, defaults.hook) == (
@@ -89,6 +90,14 @@ def test_the_settings_a_package_gives_are_kept() -> None:
     assert model.release is not None
     assert (model.release.framework, model.release.hook) == ("other", "other:HOOK")
     assert model.release.core_libraries == ("pkpdsim", "sbmlsim", "sbmlutils")
+
+
+def test_the_data_license_has_no_default() -> None:
+    """Every model states the license of its data, `None` for none."""
+    fields = {f.name: getattr(SETTINGS, f.name) for f in dataclasses.fields(SETTINGS)}
+    del fields["data_license"]
+    with pytest.raises(TypeError, match="data_license"):
+        PKPDReleaseSettings(**fields)
 
 
 def test_the_release_settings_of_sbmlsim_are_refused() -> None:

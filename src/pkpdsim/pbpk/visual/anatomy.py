@@ -1,8 +1,10 @@
-"""The anatomical figure of a model: the male and the female build on their reference individuals.
+"""The anatomical figure of a model: its builds on their reference individuals.
 
-The man and the woman stand next to each other (their midlines `MIDLINES`
-apart, the arms overlapping, the man drawn over the woman), each captioned
-with its build. The bodies carry what the definition has:
+The figure draws the builds of the model (`sexes`), both reference
+individuals when it names no build. The man and the woman stand next to each
+other (their midlines `MIDLINES` apart, the arms overlapping, the man drawn
+over the woman), each captioned with its build; a model of one build stands
+alone. The bodies carry what the definition has:
 
 - the organs in their drawn forms, sized by their volumes (`body.Body`);
 - the connections of the model: the portal vein into the liver, the bile from
@@ -10,11 +12,12 @@ with its build. The bodies carry what the definition has:
   and out, the feces, the oral route from the mouth to the stomach;
 - circled icons: the tablet of an oral dose at the mouths, the drop of the
   blood sample at the arm vein of the man, the syringe of an intravenous dose
-  at the arm of the woman.
+  at the arm of the woman (both at the arms of a single body).
 
 Every organ has a label in one of two columns, the left one (right-aligned)
-pointing into the man, the right one into the woman; the builds share the
-structure of the definition, so one label serves both. A label shows the
+pointing into the man, the right one into the woman (both into a single
+body); the builds share the structure of the definition, so one label serves
+both. A label shows the
 circled icon of the organ, its substances (filled: enters the tissue; dashed:
 plasma only) and, for an organ with processes, its submodel: a row per
 substance, the compartments plasma, interstitium, cells and the apical side
@@ -25,8 +28,9 @@ unless the figure is compact. The credit (the anatomy, the license, pkpdsim)
 belongs in the legend of a figure, never inside it.
 """
 
+import itertools
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -184,12 +188,9 @@ class _Glyph:
 class _View:
     """A body with the content of the model: anchors and overlays [cm]."""
 
-    def __init__(
-        self, body: Body, content: ModelContent, glyphs: Sequence[str]
-    ) -> None:
+    def __init__(self, body: Body, content: ModelContent) -> None:
         self.b = body
         self.c = content
-        self.glyphs = tuple(glyphs)
         lm = body.landmarks
         cx = body.anatomy.midline
         self.mouth = body.at(cx, lm["top"] + 0.86 * (lm["neck"] - lm["top"]))
@@ -238,8 +239,15 @@ class _View:
             return self.iv
         return b.centroid(key)
 
-    def overlays(self, icon_scale: float) -> str:
-        """The connections of the model and the circled icons [cm]."""
+    def overlays(self, icon_scale: float, glyphs: Sequence[str]) -> str:
+        """The connections of the model and the circled icons [cm].
+
+        Args:
+            icon_scale: the scale of the icons.
+            glyphs: the circled icons of the body, of `oral` (the tablet at
+                the mouth), `sample` (the drop at the arm vein) and `iv` (the
+                syringe at the other arm).
+        """
         b, c = self.b, self.c
         o = []
         liver = b.toward("li", 1)
@@ -317,17 +325,17 @@ class _View:
                 )
             )
         k = icon_scale
-        if "oral" in self.glyphs and c.has_route("oral"):
+        if "oral" in glyphs and c.has_route("oral"):
             p = self.mouth + np.array([4.4, 0.4])
             o.append(
                 f'<g data-k="route:oral" transform="translate({p[0]:.2f},{p[1]:.2f}) scale({k:.4f})">{icons.tablet(0, 0, 22)}</g>'
             )
-        if "sample" in self.glyphs:
+        if "sample" in glyphs:
             p = self.arm
             o.append(
                 f'<g data-k="sample" transform="translate({p[0]:.2f},{p[1]:.2f}) scale({k:.4f})">{icons.drop(0, 0, 22)}</g>'
             )
-        if "iv" in self.glyphs and c.has_route("iv"):
+        if "iv" in glyphs and c.has_route("iv"):
             p = self.iv
             o.append(
                 f'<g data-k="route:iv" transform="translate({p[0]:.2f},{p[1]:.2f}) scale({k:.4f})">{icons.syringe(0, 0, 22)}</g>'
@@ -357,9 +365,43 @@ class AnatomyFigure:
         """Prepare the two views."""
         self.c = content
         self.compact = compact
-        self.man = _View(man or reference_body("male"), content, ("oral", "sample"))
-        self.woman = _View(woman or reference_body("female"), content, ("oral", "iv"))
+        self.man = _View(man or reference_body("male"), content)
+        self.woman = _View(woman or reference_body("female"), content)
         self.size = (0, 0)
+
+    def views(self, sexes: Sequence[Sex] | None) -> tuple[_View, ...]:
+        """The bodies which are drawn, the man first.
+
+        The bodies of the builds of the model, both reference individuals
+        for `None` (a figure which names no build).
+
+        Raises:
+            ValueError: if `sexes` is empty.
+        """
+        if sexes is None:
+            return (self.man, self.woman)
+        chosen = {Sex(s) for s in sexes}
+        views = tuple(
+            view
+            for sex, view in ((Sex.MALE, self.man), (Sex.FEMALE, self.woman))
+            if sex in chosen
+        )
+        if not views:
+            msg = "The anatomical figure needs at least one build to draw."
+            raise ValueError(msg)
+        return views
+
+    @staticmethod
+    def glyphs(views: Sequence[_View]) -> tuple[tuple[str, ...], ...]:
+        """The circled icons of every drawn body.
+
+        With two bodies the man carries the blood sample and the woman the
+        intravenous dose, a single body carries both; every body the oral
+        dose at its mouth.
+        """
+        if len(views) == 1:
+            return (("oral", "sample", "iv"),)
+        return (("oral", "sample"), ("oral", "iv"))
 
     # --- labels ---------------------------------------------------------------------
     def shown(self, key: str) -> bool:
@@ -684,40 +726,49 @@ class AnatomyFigure:
                 model, the captions and the key; without them the bodies with
                 their organs alone, e.g. for a slide (`title` and `substances`
                 are then ignored).
-            sexes: the sexes which are built, which the subtitle names; `None`
-                names no build.
+            sexes: the sexes which are built, whose bodies are drawn and
+                which the subtitle names; `None` names no build and draws both
+                reference individuals.
 
         Returns:
             The SVG, deterministic.
+
+        Raises:
+            ValueError: if `sexes` is empty.
         """
-        man, woman = self.man, self.woman
+        views = self.views(sexes)
         if not annotations:
-            return self._bodies(scale, tags)
+            return self._bodies(views, scale, tags)
         wl = 330.0
         wcol, gap = wl * text, 34.0
-        xm0, xm1, hm = man.b.bounds()
-        xf0, xf1, hf = woman.b.bounds()
-        lo, hi = min(xm0, MIDLINES + xf0), max(xm1, MIDLINES + xf1)
+        # the midline of every body relative to the first [cm]
+        mids = [0.0, MIDLINES][: len(views)]
+        bounds = [view.b.bounds() for view in views]
+        lo = min(mid + x0 for mid, (x0, _, _) in zip(mids, bounds, strict=True))
+        hi = max(mid + x1 for mid, (_, x1, _) in zip(mids, bounds, strict=True))
         top = 112.0 if title else (70.0 if substances else 12.0)
-        hmax = max(hm, hf)
+        hmax = max(h for _, _, h in bounds)
         oy = top + (10 if (title or substances) else 0)
-        oxm = wcol + gap - lo * scale
-        oym = oy + (hmax - hm) * scale
-        oxf = oxm + MIDLINES * scale
-        oyf = oy + (hmax - hf) * scale
+        ox0 = wcol + gap - lo * scale
+        # the origin of every body [px]
+        origins = [
+            (ox0 + mid * scale, oy + (hmax - h) * scale)
+            for mid, (_, _, h) in zip(mids, bounds, strict=True)
+        ]
         width = round(2 * wcol + 2 * gap + (hi - lo) * scale)
         foot = oy + hmax * scale
         k = text / scale
-        bodies = (
-            f'<g transform="translate({oxf:.1f},{oyf:.1f}) scale({scale})">{woman.b.svg(tags=tags)}{woman.overlays(k)}</g>'
-            f'<g transform="translate({oxm:.1f},{oym:.1f}) scale({scale})">{man.b.svg(tags=tags)}{man.overlays(k)}</g>'
+        # the man is drawn over the woman
+        bodies = "".join(
+            f'<g transform="translate({ox:.1f},{oyb:.1f}) scale({scale})">{view.b.svg(tags=tags)}{view.overlays(k, glyphs)}</g>'
+            for view, (ox, oyb), glyphs in reversed(
+                list(zip(views, origins, self.glyphs(views), strict=True))
+            )
         )
 
-        def px_m(p: np.ndarray) -> np.ndarray:
-            return np.array([oxm + p[0] * scale, oym + p[1] * scale])
-
-        def px_f(p: np.ndarray) -> np.ndarray:
-            return np.array([oxf + p[0] * scale, oyf + p[1] * scale])
+        def pixels(index: int) -> Callable[[np.ndarray], np.ndarray]:
+            ox, oyb = origins[index]
+            return lambda p: np.array([ox + p[0] * scale, oyb + p[1] * scale])
 
         col_top = max(4.0, top - (20 if (title or substances) else 6))
         key_h = 50 * text
@@ -731,7 +782,9 @@ class AnatomyFigure:
             need = max(need, sum(hs) + 8 * len(hs))
         height = round(max(foot + 30 * text + key_h + 8, col_top + need + key_h + 8))
         out = []
-        for side, keys, view, px in ((-1, left, man, px_m), (1, right, woman, px_f)):
+        # the left column points into the first body, the right one into the last
+        for side, keys, index in ((-1, left, 0), (1, right, len(views) - 1)):
+            view, px = views[index], pixels(index)
             items = [
                 (
                     k2,
@@ -756,7 +809,7 @@ class AnatomyFigure:
                     f'<circle cx="{a[0]:.1f}" cy="{a[1]:.1f}" r="{2.4 * text:.1f}" fill="#fff" stroke="#222" stroke-width="1"/>'
                 )
         captions = []
-        for view, cx in ((man, oxm), (woman, oxf)):
+        for view, (cx, _) in zip(views, origins, strict=True):
             q = view.b.quantities
             yb = foot + 14 * text
             captions.append(
@@ -764,7 +817,7 @@ class AnatomyFigure:
                 f'<text x="{cx:.1f}" y="{yb + 14 * text:.1f}" class="bs" text-anchor="middle">{q.height:.0f} cm, {q.bw:.0f} kg</text>'
             )
         if self.c.has_route("oral"):
-            for view, ox, oyb in ((man, oxm, oym), (woman, oxf, oyf)):
+            for view, (ox, oyb) in zip(views, origins, strict=True):
                 p = (
                     ox + (view.mouth[0] + 4.4) * scale + 13 * text,
                     oyb + (view.mouth[1] + 0.4) * scale + 4 * text,
@@ -799,23 +852,25 @@ class AnatomyFigure:
             f"{''.join(header)}{bodies}{''.join(out)}{''.join(captions)}{key}</svg>"
         )
 
-    def _bodies(self, scale: float, tags: bool) -> str:
-        """The male and the female body with their organs, without annotations."""
-        man, woman = self.man, self.woman
+    def _bodies(self, views: Sequence[_View], scale: float, tags: bool) -> str:
+        """The drawn bodies with their organs, without annotations."""
         margin = 12.0
-        xm0, xm1, hm = man.b.bounds()
-        xf0, xf1, hf = woman.b.bounds()
+        bounds = [view.b.bounds() for view in views]
         # the bodies side by side, the hands apart [cm]
-        midlines = xm1 - xf0 + 8.0
-        lo, hi = min(xm0, midlines + xf0), max(xm1, midlines + xf1)
-        hmax = max(hm, hf)
-        oxm = margin - lo * scale
-        oxf = oxm + midlines * scale
+        mids = [0.0]
+        for (_, x1, _), (x0, _, _) in itertools.pairwise(bounds):
+            mids.append(mids[-1] + x1 - x0 + 8.0)
+        lo = min(mid + x0 for mid, (x0, _, _) in zip(mids, bounds, strict=True))
+        hi = max(mid + x1 for mid, (_, x1, _) in zip(mids, bounds, strict=True))
+        hmax = max(h for _, _, h in bounds)
+        ox0 = margin - lo * scale
         width = round((hi - lo) * scale + 2 * margin)
         height = round(hmax * scale + 2 * margin)
-        bodies = (
-            f'<g transform="translate({oxf:.1f},{margin + (hmax - hf) * scale:.1f}) scale({scale})">{woman.b.svg(tags=tags)}</g>'
-            f'<g transform="translate({oxm:.1f},{margin + (hmax - hm) * scale:.1f}) scale({scale})">{man.b.svg(tags=tags)}</g>'
+        bodies = "".join(
+            f'<g transform="translate({ox0 + mid * scale:.1f},{margin + (hmax - h) * scale:.1f}) scale({scale})">{view.b.svg(tags=tags)}</g>'
+            for view, mid, (_, _, h) in reversed(
+                list(zip(views, mids, bounds, strict=True))
+            )
         )
         self.size = (width, height)
         return (
@@ -942,9 +997,9 @@ def anatomy_figure(
             without them the bodies with their organs alone, on a transparent
             background (e.g. for a slide).
         sexes: the sexes which are built (`create_archive(..., sexes=...)`),
-            which the subtitle names; `None` names no build, since the two
-            bodies of the figure are the reference individuals and not the
-            builds of the model.
+            whose bodies are drawn and which the subtitle names, so a model
+            of the male build alone shows the man alone; `None` names no
+            build and draws both reference individuals.
 
     Returns:
         The path of the figure.

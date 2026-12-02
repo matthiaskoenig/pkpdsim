@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pytest
+from sbmlsim.licenses import License
 from sbmlsim.project import Project
 from sbmlutils.factory import (
     Compartment,
@@ -187,7 +188,9 @@ class _Base:
     cirrhosis_map: ClassVar[dict[str, float]] = {"Control": 0.0, "Mild cirrhosis": 0.4}
 
 
-def _model(sbml: Path, variants: dict[str, Path]) -> PKPDModel:
+def _model(
+    sbml: Path, variants: dict[str, Path], licenses: tuple[str, ...] = ()
+) -> PKPDModel:
     """A model of the dosed toy, with what `default_app` reads of a `PKPDModel`."""
     return cast(
         "PKPDModel",
@@ -198,6 +201,7 @@ def _model(sbml: Path, variants: dict[str, Path]) -> PKPDModel:
             release=None,
             variant_path=lambda variant=None: sbml,
             default_panels=lambda path: {},
+            default_app_licenses=lambda: licenses,
         ),
     )
 
@@ -268,6 +272,29 @@ def test_the_pages_of_the_doses_the_diseases_and_the_scans(
     assert plasma.simulation.x_unit == "hr"
     # the variants of the model, which a reader switches between
     assert [v.id for v in app.variants] == ["male", "female"]
+
+
+def test_the_app_names_the_licenses_of_the_release(
+    sbml: Path, studied: _Studied
+) -> None:
+    """The licenses of the app are those of the release, the data license among them."""
+    from pkpdsim_toy import MODEL
+
+    assert MODEL.release is not None
+    model = MODEL.replace(
+        release=replace(MODEL.release, data_license=License.CC_BY_4_0)
+    )
+    licenses = model.default_app_licenses()
+    assert "Data: CC BY 4.0" in licenses
+    _, app = default_app(_model(sbml, {"model": sbml}, licenses), sbml)
+    assert app is not None
+    assert app.licenses == licenses
+    # a model without a data license names the models and the source code alone
+    _, app = default_app(
+        _model(sbml, {"model": sbml}, MODEL.default_app_licenses()), sbml
+    )
+    assert app is not None
+    assert not any(entry.startswith("Data") for entry in app.licenses)
 
 
 def test_the_dosing_protocol_repeats_every_dose(sbml: Path, studied: _Studied) -> None:

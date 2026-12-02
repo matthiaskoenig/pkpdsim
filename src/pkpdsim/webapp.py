@@ -308,7 +308,7 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
         variants=variants if len(variants) > 1 else (),
         citation=_citation(model),
         doi=(model.release.doi or "") if model.release is not None else "",
-        licenses=("Models: CC BY-SA 4.0", "Source code: MIT"),
+        licenses=model.default_app_licenses(),
     )
     return panels, app
 
