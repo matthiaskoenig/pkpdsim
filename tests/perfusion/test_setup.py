@@ -21,6 +21,7 @@ from pkpdsim.perfusion.drawing import (
 from pkpdsim.perfusion.setup import (
     FLOW_PER_G,
     SETUP_FORMAT,
+    SetupFigure,
     read_setup_figure,
     setup_files,
 )
@@ -65,39 +66,76 @@ def test_the_reader_gives_the_setup_figure_of_the_definition(
     assert read.figure.svg == svg.read_text(encoding="utf-8")
 
 
-def test_the_reader_appends_the_knobs_of_the_model_to_their_regions(
+def test_both_append_the_knobs_of_the_model_to_the_knobs_of_the_drawing(
     liver: Path, sidecar: Path
 ) -> None:
-    """Further knobs join the knobs of their region, as `setup_figure(knobs=)`."""
+    """`knobs` of `setup_figure` and of `read_setup_figure` mean the same."""
     definition = liver_definition(3)
-    knobs = setup_knobs(definition, liver)
-    extended = {**knobs, "oxygenator": (*knobs["oxygenator"], CARRIER)}
-    expected = setup_figure(definition, liver, knobs=extended)
-    read = read_setup_figure(sidecar, knobs={"oxygenator": (CARRIER,)})
-    assert read == expected
-    assert read.figure.knobs["oxygenator"] == ("inflow_po2", "hb")
-    # a region of the drawing which opens no knob of the library gets one
+    drawn = setup_knobs(definition, liver)
     bile = Knob(id="bile_factor", label="bile", unit="-", min=0, max=2, default=1)
-    read = read_setup_figure(sidecar, knobs={"bile": (bile,)})
-    assert read.figure.knobs["bile"] == ("bile_factor",)
-    assert read.knobs[-1] == bile
+    model = {"oxygenator": (CARRIER,), "bile": (bile,)}
+    built = setup_figure(definition, liver, knobs=model)
+    read = read_setup_figure(sidecar, knobs=model)
+    assert read == built
+    # every knob of the drawing is kept, the knobs of the model follow the
+    # knobs of their region, and a region without knobs of the drawing follows
+    # the regions with knobs
+    assert built.figure.knobs["oxygenator"] == ("inflow_po2", "hb")
+    assert built.figure.knobs["bile"] == ("bile_factor",)
+    assert list(built.figure.knobs) == [*drawn, "bile"]
+    assert built.knobs == tuple(
+        knob
+        for region in (*drawn, "bile")
+        for knob in (*drawn.get(region, ()), *model.get(region, ()))
+    )
+    # without knobs of the model, the knobs of the drawing alone
+    assert setup_figure(definition, liver).knobs == tuple(
+        knob for region in drawn.values() for knob in region
+    )
+    assert setup_figure(definition, liver, knobs={}) == setup_figure(definition, liver)
 
 
-def test_the_reader_refuses_a_wrong_region_a_repeated_knob_and_another_format(
-    liver: Path, sidecar: Path, tmp_path: Path
+def test_both_refuse_a_wrong_region_and_a_repeated_knob(
+    liver: Path, sidecar: Path
 ) -> None:
-    with pytest.raises(ValueError, match=r"regions \['urine'\]"):
-        read_setup_figure(sidecar, knobs={"urine": (CARRIER,)})
-    with pytest.raises(ValueError, match=r"regions \['urine'\]"):
-        setup_figure(liver_definition(3), liver, knobs={"urine": (CARRIER,)})
+    definition = liver_definition(3)
     twice = CARRIER.model_copy(update={"id": "temperature"})
-    with pytest.raises(ValueError, match=r"\['temperature'\]"):
-        read_setup_figure(sidecar, knobs={"oxygenator": (twice,)})
+    for setup in (
+        lambda knobs: read_setup_figure(sidecar, knobs=knobs),
+        lambda knobs: setup_figure(definition, liver, knobs=knobs),
+    ):
+        with pytest.raises(ValueError, match=r"regions \['urine'\]"):
+            setup({"urine": (CARRIER,)})
+        with pytest.raises(ValueError, match=r"\['temperature'\]"):
+            setup({"oxygenator": (twice,)})
+
+
+def test_the_reader_refuses_another_format(sidecar: Path, tmp_path: Path) -> None:
     payload = json.loads(sidecar.read_text(encoding="utf-8"))
     other = tmp_path / sidecar.name
     other.write_text(json.dumps({**payload, "format": "x/0"}), encoding="utf-8")
     with pytest.raises(ValueError, match=SETUP_FORMAT):
         read_setup_figure(other)
+
+
+def test_the_flow_per_g_needs_the_weight_of_the_organ(
+    sidecar: Path, tmp_path: Path
+) -> None:
+    """A sidecar whose knobs have the flow per g but not the weight is refused."""
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
+    svg = sidecar.parent / payload["svg"]
+    (tmp_path / svg.name).write_text(svg.read_text(encoding="utf-8"), "utf-8")
+
+    def read(drop: str) -> SetupFigure:
+        knobs = {k: v for k, v in payload["knobs"].items() if k != drop}
+        path = tmp_path / sidecar.name
+        path.write_text(json.dumps({**payload, "knobs": knobs}), encoding="utf-8")
+        return read_setup_figure(path)
+
+    with pytest.raises(ValueError, match="liver_weight"):
+        read("liver")
+    # knobs without the flow per g compute nothing
+    assert read("pump").derived == {}
 
 
 def test_the_sidecar_holds_the_knobs_the_derived_targets_and_the_values(

@@ -267,7 +267,8 @@ def test_the_service_answers_a_lobule_map(tmp_path: Path) -> None:
         values = np.array([result.curves[target][0] for target in readout.targets])
         assert values.shape == (n, 13)
         assert np.isfinite(values).all()
-        assert result.units[readout.targets[0]] == "mmol/l"
+        # the unit as the readout declares it (sbmlsim 0.64)
+        assert result.units[readout.targets[0]] == "mM"
     # the cells take up oxygen along the sinusoid: zone 3 sees less than zone 1
     oxygen = [result.curves[target][0][-1] for target in readouts[0].targets]
     assert oxygen[0] > oxygen[1] > oxygen[2]

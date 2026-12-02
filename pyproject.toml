@@ -129,8 +129,10 @@ dependencies = [
     # alone and installs from PyPI, without libroadrunner and its index; 0.63.0
     # is the clean cut (the hook `charts()` instead of `figures_mpl()`, no
     # `variable_step_size`, no readers of older records) and folds the formula
-    # changes of a model of events with the state of the simulation
-    "sbmlsim>=0.63.0",
+    # changes of a model of events with the state of the simulation; 0.64.0
+    # writes the panel annotation `panel/2`, `panelbundle/3` and `livefigure/2`
+    # and reads the declarations of a project through `Project.load_*`
+    "sbmlsim>=0.64.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -154,8 +156,10 @@ dependencies = [
     # draws the polygons element; 0.54.0 resumes a chained fold from its end state,
     # 0.54.1 converts a knob in °C; 0.55.0 draws a technical drawing (`drawing=True`,
     # `CURRENT_COLOR`, the groups of `plot.group`); 0.58.0 is the floor of sbmlsim
-    # 0.63.0 (`panelbundle/2`, the planner which resumes a fold only in a chain)
-    "sbmlsim-core>=0.58.0",
+    # 0.63.0 (`panelbundle/2`, the planner which resumes a fold only in a chain);
+    # 0.62.0 is the floor of sbmlsim 0.64.0 (`panelbundle/3`, `livefigure/2`) and
+    # finds the roots of a grid with a change, e.g. a pump flow of 0
+    "sbmlsim-core>=0.62.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize

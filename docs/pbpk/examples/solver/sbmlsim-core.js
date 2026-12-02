@@ -1,4 +1,4 @@
-// sbmlsim-core 0.58.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.62.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1287,9 +1287,9 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.58.0";
+  var CORE_VERSION = "0.62.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
-  var BUNDLE_CONTRACT = "panelbundle/2";
+  var BUNDLE_CONTRACT = "panelbundle/3";
   var PANEL_CONTRACT = "panel/1";
   var MAX_RUN_BYTES = 64 * 1024 * 1024;
   var MAX_ID = 128;
@@ -1550,12 +1550,13 @@ var sbmlsimCore = (() => {
     }
     return "";
   }
-  function checkKnobs(panelId, knobs, values, grid) {
+  function checkKnobs(panelId, knobs, values, grid, run = null) {
     const ids = knobs.map((knob) => knob.id);
     const unknown = [.../* @__PURE__ */ new Set([...Object.keys(values), ...Object.keys(grid)])].filter((id) => !ids.includes(id)).sort();
     if (unknown.length > 0) {
       throw new HttpError(422, `${pyList(unknown)} are no knobs of the panel '${panelId}', which has ${pyList([...ids].sort())}.`);
     }
+    if (run !== null) checkStepsGrid(panelId, run, grid);
     const byId = new Map(knobs.map((knob) => [knob.id, knob]));
     for (const [id, value] of Object.entries(values)) {
       const taken = noValueOf(byId.get(id), value);
@@ -1724,7 +1725,7 @@ var sbmlsimCore = (() => {
     return changes.sort((a, b) => a.time - b.time);
   }
   var MAP_CONTRACT = "mappanel/1";
-  var LIVE_CONTRACT = "livefigure/1";
+  var LIVE_CONTRACT = "livefigure/2";
   var ONE_STATE = "A live figure runs one state of its knobs, without a grid and without draws.";
   var MAP_NO_DRAWS = "A map panel runs no draws of an uncertainty.";
   function gridTimes(start, end, points) {
@@ -1754,6 +1755,35 @@ var sbmlsimCore = (() => {
     const times = new Set(gridTimes(run.start ?? 0, run.end, run.points));
     for (const time of changeTimes(run)) times.add(time);
     return { times: [...times].sort((a, b) => a - b) };
+  }
+  function steadyStateOf(run) {
+    const steadyState = run.steady_state;
+    if (steadyState === null) return null;
+    if (typeof steadyState !== "object" || Array.isArray(steadyState)) {
+      throw new Error(`a run has the steady state ${JSON.stringify(steadyState)}, not null or an object`);
+    }
+    return { preinit: [], ...steadyState };
+  }
+  function stepTimes(run, result, rows) {
+    const shift = run.x_shift;
+    if (typeof shift !== "number") throw new Error(`a run has the shift ${JSON.stringify(shift)}, not a number`);
+    const factor = run.x_factor ?? 1;
+    const width = result.columns.length;
+    return rows.map((r) => {
+      const time = result.values[r * width];
+      return (shift === 0 ? time : time + shift) * factor;
+    });
+  }
+  function lastRowAt(times, at) {
+    return times.lastIndexOf(at);
+  }
+  function checkStepsGrid(id, run, grid) {
+    const knobs = Object.keys(grid).sort();
+    if (knobs.length === 0 || (run.output ?? "grid") !== "steps") return;
+    throw new HttpError(
+      422,
+      `The panel '${id}' outputs the steps of the integrator, whose times differ by the point, so it runs one point and no grid over ${pyList(knobs)}.`
+    );
   }
   function formConstant(value, state) {
     if (typeof value === "number") return value;
@@ -2090,8 +2120,8 @@ var sbmlsimCore = (() => {
       const declaration = answer.declaration;
       checkLimits(values, grid, { ...DEFAULT_LIMITS, ...declaration.limits });
       const knobs = declaration.axes ?? [];
-      checkKnobs(panel, knobs, values, grid);
       const run = answer.run;
+      checkKnobs(panel, knobs, values, grid, run);
       const asked = resolveDraws(panel, run.uncertainty, draws);
       const info = await abortable(modelOf(bundleData, pool, run.model), signal);
       const axes = knobs.filter((knob) => knob.id in grid).map((knob) => ({
@@ -2117,7 +2147,7 @@ var sbmlsimCore = (() => {
           output: outputOf(run),
           preinit,
           changes,
-          steady_state: null,
+          steady_state: steadyStateOf(run),
           selections: info.selections,
           settings: info.settings
         }));
@@ -2160,9 +2190,11 @@ var sbmlsimCore = (() => {
         });
         return { curves: out, failed: failedAt };
       };
-      const runKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), points]);
+      const runKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, points]);
       const results = await runs.get(runKey, runner(points), signal);
       const { curves, failed } = rowsOf(results);
+      const integrated = results.find((result) => result !== null);
+      const x = run.x ?? (integrated === void 0 ? [] : stepTimes(run, integrated, rowsOfRun(run, integrated)));
       const uncertaintyOf = async () => {
         if (asked === 0) return null;
         const vectors = (run.uncertainty.draws ?? []).slice(0, asked);
@@ -2178,7 +2210,7 @@ var sbmlsimCore = (() => {
             });
           }
         }
-        const drawKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), drawPoints]);
+        const drawKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, drawPoints]);
         const drawResults = await runs.get(drawKey, runner(drawPoints), signal);
         const drawn = rowsOf(drawResults);
         const level = run.uncertainty.level ?? 0.9;
@@ -2229,7 +2261,7 @@ var sbmlsimCore = (() => {
       return {
         contract: PANEL_CONTRACT,
         spec_hash: specHash,
-        x: run.x,
+        x,
         dims: axes,
         curves,
         units: run.units,
@@ -2245,13 +2277,17 @@ var sbmlsimCore = (() => {
         const what = kind === "map" ? "map panel" : "live figure";
         throw new HttpError(404, `'${id}' is no ${what} of the model '${model}'${within}.`);
       }
+      const contract = kind === "map" ? MAP_CONTRACT : LIVE_CONTRACT;
+      if (answer.declaration?.contract !== contract) {
+        throw new Error(`the ${kind} ${id} is declared in the contract ${answer.declaration?.contract}, not ${contract}`);
+      }
       return answer;
     };
     const runState = async (bundleData, pool, id, run, knobs, values, signal) => {
       const info = await abortable(modelOf(bundleData, pool, run.model), signal);
       const state = stateOf(knobs, values);
       const point = { preinit: preinitOf(run, knobs, state, id), changes: changesOf(run, state) };
-      const key = JSON.stringify([run.model, run.start ?? 0, run.end, run.points, outputOf(run), [point]]);
+      const key = JSON.stringify([run.model, run.start ?? 0, run.end, run.points, outputOf(run), run.steady_state, [point]]);
       const [result] = await runs.get(
         key,
         (runSignal) => pool.simulate(
@@ -2263,7 +2299,7 @@ var sbmlsimCore = (() => {
             output: outputOf(run),
             preinit: point.preinit,
             changes: point.changes,
-            steady_state: null,
+            steady_state: steadyStateOf(run),
             selections: info.selections,
             settings: info.settings
           },
@@ -2291,8 +2327,7 @@ var sbmlsimCore = (() => {
       if (run.x !== null && run.x !== void 0 && rows.length !== run.x.length) {
         throw new Error(`the run of ${id} has ${rows.length} rows, its x ${run.x.length}`);
       }
-      const factor = run.x_factor ?? 1;
-      const x = run.x ?? rows.map((r) => result.values[r * width] * factor);
+      const x = run.x ?? stepTimes(run, result, rows);
       for (const curve of ids) {
         const spec = run.curves?.[curve];
         if (!spec) throw new Error(`the run of ${id} has no curve ${curve}`);
@@ -2318,8 +2353,8 @@ var sbmlsimCore = (() => {
       if (draws > 0) throw new HttpError(422, MAP_NO_DRAWS);
       checkLimits(values, grid, { ...DEFAULT_LIMITS, ...answer.declaration?.limits });
       const knobs = answer.declaration.axes ?? [];
-      checkKnobs(id, knobs, values, grid);
       const run = answer.run;
+      checkKnobs(id, knobs, values, grid, run);
       const axes = knobs.filter((knob) => knob.id in grid).map((knob) => ({
         id: knob.id,
         label: knob.label,
@@ -2371,6 +2406,26 @@ var sbmlsimCore = (() => {
         status: { ok: failed.length === 0, points: states.length, failed }
       };
     };
+    const pointsElement = (id, answer, binding, keys, results, read, state) => {
+      const recipe = answer.bindings?.[binding.element];
+      if (!recipe) throw new Error(`the live figure ${id} has no formulas of the element ${binding.element}`);
+      const x = [];
+      const y = [];
+      for (const key of binding.points) {
+        const k = keys.indexOf(key);
+        if (k < 0 || !answer.runs[key]) throw new Error(`the live figure ${id} has no run ${key}`);
+        const at = results[k] === null ? -1 : lastRowAt(read[key].x, binding.at);
+        if (at < 0) {
+          x.push(null);
+          y.push(null);
+          continue;
+        }
+        const one = Object.fromEntries(Object.entries(read[key].curves).map(([curve, values]) => [curve, [values[at]]]));
+        x.push(bindingValues(recipe.x, one, state, 1)[0]);
+        y.push(bindingValues(recipe.y, one, state, 1)[0]);
+      }
+      return { simulation: null, points: binding.points, x, y, x_unit: recipe.x.unit ?? null, unit: recipe.y.unit ?? null };
+    };
     const simulateFigure = async (bundleData, pool, model, id, text2, signal) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { variant } = readBody(text2);
@@ -2392,6 +2447,10 @@ var sbmlsimCore = (() => {
       const state = stateOf(knobs, values);
       const elements = {};
       for (const binding of bindings) {
+        if (binding.simulation === null) {
+          elements[binding.element] = pointsElement(id, answer, binding, keys, results, read, state);
+          continue;
+        }
         const run = answer.runs[binding.simulation];
         if (!run) throw new Error(`the live figure ${id} has no run ${binding.simulation}`);
         const recipe = answer.bindings?.[binding.element];

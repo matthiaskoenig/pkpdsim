@@ -36,6 +36,7 @@ __all__ = [
     "SETUP_VALUES",
     "TEMPERATURE_UNIT",
     "SetupFigure",
+    "append_knobs",
     "read_setup_figure",
     "setup_files",
 ]
@@ -202,6 +203,39 @@ def setup_payload(
     }
 
 
+def append_knobs(
+    drawn: Mapping[str, Sequence[Knob]], knobs: Mapping[str, Sequence[Knob]] | None
+) -> dict[str, tuple[Knob, ...]]:
+    """Append the knobs of a model to the knobs of the drawing, by the region.
+
+    The one meaning of `knobs` of `pkpdsim.perfusion.drawing.setup_figure` and
+    `read_setup_figure`: the knobs of a model follow the knobs of the drawing
+    of their region, and a region whose drawing has no knobs follows the
+    regions with knobs, in the order of `knobs`.
+
+    Args:
+        drawn: the knobs of the drawing by the region (`setup_knobs`).
+        knobs: the knobs of the model by the region, none without.
+
+    Returns:
+        The knobs of every region.
+
+    Raises:
+        ValueError: for a knob of the model whose id a knob of the drawing has.
+    """
+    regions = {region: tuple(group) for region, group in drawn.items()}
+    own = {knob.id for group in regions.values() for knob in group}
+    for region, group in (knobs or {}).items():
+        twice = sorted(own & {knob.id for knob in group})
+        if twice:
+            raise ValueError(
+                f"The further knobs {twice} of the region '{region}' have the "
+                f"ids of knobs of the drawing."
+            )
+        regions[region] = (*regions.get(region, ()), *group)
+    return regions
+
+
 def read_setup_figure(
     path: Path,
     *,
@@ -222,9 +256,11 @@ def read_setup_figure(
         path: the sidecar `<sid>_setup.json`.
         title: the title of the figure.
         credit: the source of the drawing, none without.
-        knobs: further knobs of the model by the region, appended to the knobs
-            of the region, e.g. a carrier of oxygen of an extension of the
-            model at the `oxygenator` or the donor of the organ at the organ.
+        knobs: the knobs of the model by the region, appended to the knobs
+            of the drawing of the region (`append_knobs`, as
+            `pkpdsim.perfusion.drawing.setup_figure` appends them), e.g. a
+            carrier of oxygen of an extension of the model at the `oxygenator`
+            or the donor of the organ at the organ.
 
     Returns:
         The figure, the knobs of all regions and the derived targets.
@@ -246,19 +282,10 @@ def read_setup_figure(
         region: tuple(Knob.model_validate(knob) for knob in group)
         for region, group in payload["knobs"].items()
     }
-    own = {knob.id for group in regions.values() for knob in group}
-    for region, group in (knobs or {}).items():
-        twice = sorted(own & {knob.id for knob in group})
-        if twice:
-            raise ValueError(
-                f"The further knobs {twice} of the region '{region}' have the "
-                f"ids of knobs of the drawing."
-            )
-        regions[region] = (*regions.get(region, ()), *group)
     return assemble_setup(
         svg,
         payload["regions"],
-        regions,
+        append_knobs(regions, knobs),
         payload["derived"],
         payload["weight"],
         payload["values"],

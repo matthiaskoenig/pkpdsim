@@ -51,6 +51,7 @@ from pkpdsim.perfusion.setup import (
     SETUP_VALUES,
     TEMPERATURE_UNIT,
     SetupFigure,
+    append_knobs,
     assemble_setup,
     setup_files,
     setup_payload,
@@ -76,19 +77,22 @@ _INK: Final = CURRENT_COLOR
 """The colour of the outlines and the labels, `currentColor`, which the renderer
 writes as is into the SVG: the drawing takes the colour of the text of its page."""
 _WIDTH: Final = 446.0
-"""The width of the drawing in pixels: at the width of a phone, 340 pixels of a
-figure, its labels are drawn at 9.9 pixels, above the three quarters of its
-size below which sbmlsim-web shows a drawing as a preview which a tap enlarges
-(a figure narrower than 335 pixels); the values an app prints above the parts
-keep at least ten pixels from every other label and line: the value of the
-pump, the longest (`0.415 ml/min/g`), from the reservoir and the gas, and the
-value of the heat exchanger from the label of the inflow."""
+"""The width of the drawing in pixels: drawn at this width its texts are 14
+pixels high (`_LABEL`), at the 340 pixels of a figure on a phone 10.7 pixels,
+above the three quarters of its size below which sbmlsim-web shows a drawing
+as a preview which a tap enlarges (a figure narrower than 335 pixels). The
+labels of neighbouring parts, and the values an app prints above the parts,
+keep at least eight pixels from the labels and lines of the other parts: the
+oxygenator from the heat exchanger below the tubing, the value of the pump, the
+longest (`0.415 ml/min/g`), from the reservoir and the gas inflow, and the
+value of the heat exchanger from the label of the inflow; the value of the
+oxygenator is printed above the note of its gas."""
 _HEIGHT: Final = 214.0
 """The height of the drawing in pixels."""
-_LABEL: Final = 13.0
-"""The font size of the labels, which an app prints the values beside them in."""
-_SMALL: Final = 11.0
-"""The font size of the note of the gas."""
+_LABEL: Final = 14.0
+"""The font size of every text of the drawing, also of the values an app prints
+beside the parts (sbmlsim-web writes a value in the size of the first label of
+its part): at a rendered width of 446 pixels every text is 14 pixels high."""
 _LINE: Final = 1.2
 """The width of an outline."""
 _TUBE: Final = 1.4
@@ -110,27 +114,27 @@ _R: Final = 170.0
 """The height of the return tubing, from the organ chamber to the reservoir."""
 _LABELS: Final = 135.0
 """The height of the labels of the parts on the forward tubing."""
-_RESERVOIR: Final = (18.0, 50.0, 44.0, 70.0)
+_RESERVOIR: Final = (20.0, 50.0, 44.0, 70.0)
 """The vessel of the reservoir: left, top, width and height."""
 _LEVEL: Final = 66.0
 """The level of the perfusate in the reservoir."""
-_PUMP: Final = (124.0, 15.0)
+_PUMP: Final = (122.0, 15.0)
 """The centre x and the radius of the pump."""
-_OXYGENATOR: Final = (174.0, 44.0, 36.0)
+_OXYGENATOR: Final = (172.0, 44.0, 36.0)
 """The housing of the oxygenator: left, width and height, centred on the tubing."""
-_GAS: Final = 52.0
-"""The top of the gas inflow of the oxygenator."""
-_HEAT: Final = (244.0, 40.0, 36.0)
+_GAS: Final = 50.0
+"""The top of the gas inflow of the oxygenator, below the note of the gas."""
+_HEAT: Final = (254.0, 40.0, 36.0)
 """The housing of the heat exchanger: left, width and height."""
-_INFLOW: Final = 316.0
+_INFLOW: Final = 324.0
 """The x of the inflow sampling port."""
-_CHAMBER: Final = (346.0, 58.0, 86.0, 92.0)
+_CHAMBER: Final = (352.0, 58.0, 80.0, 92.0)
 """The organ chamber: left, top, width and height."""
 _ORGAN_SIZE: Final = (60.0, 40.0)
 """The width and the height of the organ."""
-_DRAIN: Final = 366.0
+_DRAIN: Final = 372.0
 """The x of the drain of the organ chamber into the return tubing."""
-_OUTFLOW: Final = 316.0
+_OUTFLOW: Final = 324.0
 """The x of the outflow sampling port."""
 _LEFT: Final = 6.0
 """The x of the return tubing left of the reservoir."""
@@ -464,9 +468,9 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
         width=0.9,
     )
     sketch.text("oxygenator-label", (oxy_x, _LABELS), "oxygenator")
-    sketch.text(
-        "gas", (oxy_x - 6.0, _GAS + 6.0), "O_{2} + CO_{2}", size=_SMALL, anchor="end"
-    )
+    # the note of the gas above its inflow, a part of the oxygenator, so an app
+    # prints the value of the oxygenator above it
+    sketch.text("oxygenator-gas-label", (oxy_x, _GAS - 10.0), "O\u2082 + CO\u2082")
 
     # the heat exchanger: a housing with the coil of its water
     heat_top = _F - heat_height / 2.0
@@ -485,7 +489,7 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
     ]
     sketch.line("heat_exchanger-coil", coil, width=0.9)
     sketch.text("heat_exchanger-label", (heat_x, _LABELS), "heat")
-    sketch.text("heat_exchanger-label2", (heat_x, _LABELS + 15.0), "exchanger")
+    sketch.text("heat_exchanger-label2", (heat_x, _LABELS + 16.0), "exchanger")
 
     # the sampling ports: a stub with a cap, the inflow above the tubing and
     # the outflow below it
@@ -913,25 +917,26 @@ def setup_figure(
         model_sbml: the flat model of the definition.
         title: the title of the figure.
         credit: the source of the drawing, none without.
-        knobs: the knobs by the region, `setup_knobs` without; a model adds
-            its own, e.g. a carrier of oxygen of an extension of its model to
-            the `oxygenator` or the donor of the organ to the organ.
+        knobs: the knobs of the model by the region, appended to the knobs
+            of the drawing of the region (`setup_knobs`,
+            `pkpdsim.perfusion.setup.append_knobs`, as `read_setup_figure`
+            appends them), e.g. a carrier of oxygen of an extension of its
+            model at the `oxygenator` or the donor of the organ at the organ.
 
     Returns:
         The figure, the knobs of all regions and the derived targets.
 
     Raises:
-        ValueError: for a knob of a region the drawing does not have, for
-            knobs with the flow per g but without the weight of the organ,
-            from which the pump flow is computed, and for a quantity the knobs
-            set which is no parameter or compartment of the model or which is
-            computed.
+        ValueError: for a knob of a region the drawing does not have, for a
+            knob of the model whose id a knob of the drawing has, and for a
+            quantity the knobs set which is no parameter or compartment of the
+            model or which is computed.
     """
     values, units = _constants(model_sbml, _settable(definition))
     return assemble_setup(
         setup_drawing(definition).svg,
         setup_regions(definition),
-        _knobs(definition, values, units) if knobs is None else knobs,
+        append_knobs(_knobs(definition, values, units), knobs),
         _derived(definition, units),
         _weight(definition),
         SETUP_VALUES,
