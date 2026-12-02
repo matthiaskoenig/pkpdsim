@@ -59,6 +59,7 @@ from pkpdsim.perfusion.setup import (
 
 __all__ = [
     "FLOW_PER_G",
+    "PHONE_WIDTH",
     "SETUP_VALUES",
     "TEMPERATURE_UNIT",
     "SetupFigure",
@@ -77,22 +78,27 @@ _INK: Final = CURRENT_COLOR
 """The colour of the outlines and the labels, `currentColor`, which the renderer
 writes as is into the SVG: the drawing takes the colour of the text of its page."""
 _WIDTH: Final = 446.0
-"""The width of the drawing in pixels: drawn at this width its texts are 14
-pixels high (`_LABEL`), at the 340 pixels of a figure on a phone 10.7 pixels,
-above the three quarters of its size below which sbmlsim-web shows a drawing
-as a preview which a tap enlarges (a figure narrower than 335 pixels). The
-labels of neighbouring parts, and the values an app prints above the parts,
-keep at least eight pixels from the labels and lines of the other parts: the
-oxygenator from the heat exchanger below the tubing, the value of the pump, the
-longest (`0.415 ml/min/g`), from the reservoir and the gas inflow, and the
-value of the heat exchanger from the label of the inflow; the value of the
-oxygenator is printed above the note of its gas."""
+"""The width of the drawing in pixels. Its texts (`_LABEL`) are at least 11
+pixels high, the readability floor of sbmlsim-web, at `PHONE_WIDTH`, the width
+the app of a model gives the drawing on a phone of 390 pixels. The labels of
+neighbouring parts, and the values an app prints above the parts at every value
+its knobs print (e.g. `2.85 ml/min/g` of the pump, `37.5 °C` of the heat
+exchanger, `1000 ml` of the reservoir), keep at least eight pixels from the
+labels and lines of the other parts: the pump between the reservoir and the
+oxygenator, whose housing is as narrow as its label is wide, the labels of the
+oxygenator and the heat exchanger below the tubing, and the label of the inflow
+at the height of the note of the gas, above the value of the heat exchanger."""
 _HEIGHT: Final = 214.0
 """The height of the drawing in pixels."""
-_LABEL: Final = 14.0
+_LABEL: Final = 14.5
 """The font size of every text of the drawing, also of the values an app prints
 beside the parts (sbmlsim-web writes a value in the size of the first label of
-its part): at a rendered width of 446 pixels every text is 14 pixels high."""
+its part): drawn `PHONE_WIDTH` pixels wide every text is at least 11 pixels
+high."""
+PHONE_WIDTH: Final = 343.0
+"""The width of the drawing in the app of a model on a phone of 390 pixels, in
+pixels, measured in the app of the machine perfusion model of pkdb_models
+(sbmlsim-web 0.11, a browser with a scroll bar; 358 pixels without one)."""
 _LINE: Final = 1.2
 """The width of an outline."""
 _TUBE: Final = 1.4
@@ -118,9 +124,9 @@ _RESERVOIR: Final = (20.0, 50.0, 44.0, 70.0)
 """The vessel of the reservoir: left, top, width and height."""
 _LEVEL: Final = 66.0
 """The level of the perfusate in the reservoir."""
-_PUMP: Final = (122.0, 15.0)
+_PUMP: Final = (118.5, 15.0)
 """The centre x and the radius of the pump."""
-_OXYGENATOR: Final = (172.0, 44.0, 36.0)
+_OXYGENATOR: Final = (173.0, 36.0, 36.0)
 """The housing of the oxygenator: left, width and height, centred on the tubing."""
 _GAS: Final = 50.0
 """The top of the gas inflow of the oxygenator, below the note of the gas."""
@@ -136,7 +142,7 @@ _DRAIN: Final = 372.0
 """The x of the drain of the organ chamber into the return tubing."""
 _OUTFLOW: Final = 324.0
 """The x of the outflow sampling port."""
-_LEFT: Final = 6.0
+_LEFT: Final = 4.0
 """The x of the return tubing left of the reservoir."""
 _PORT: Final = (12.0, 4.0)
 """The length of the stub of a sampling port and the radius of its cap."""
@@ -434,7 +440,8 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
         line=False,
     )
     sketch.line("reservoir-level", [(left, _LEVEL), (right, _LEVEL)], width=0.8)
-    sketch.text("reservoir-label", (left + width / 2.0, _LABELS), "reservoir")
+    # a pixel right of the middle of the vessel, away from the return tubing
+    sketch.text("reservoir-label", (left + width / 2.0 + 1.0, _LABELS), "reservoir")
 
     # the pump: a circle with the triangle of its direction
     center = (pump_x, _F)
@@ -491,12 +498,14 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
     sketch.text("heat_exchanger-label", (heat_x, _LABELS), "heat")
     sketch.text("heat_exchanger-label2", (heat_x, _LABELS + 16.0), "exchanger")
 
-    # the sampling ports: a stub with a cap, the inflow above the tubing and
-    # the outflow below it
+    # the sampling ports: a stub with a cap, the inflow above the tubing, its
+    # label at the height of the note of the gas, above the value an app prints
+    # over the heat exchanger, and the outflow below it
     stub, cap = _PORT
-    sketch.line("inflow-stub", [(_INFLOW, _F), (_INFLOW, _F - stub)], width=_LINE)
-    sketch.shape("inflow-port", [_circle((_INFLOW, _F - stub - cap), cap)])
-    sketch.text("inflow-label", (_INFLOW, _F - stub - 2 * cap - 10.0), "inflow")
+    port = _GAS
+    sketch.line("inflow-stub", [(_INFLOW, _F), (_INFLOW, port + 2 * cap)], width=_LINE)
+    sketch.shape("inflow-port", [_circle((_INFLOW, port + cap), cap)])
+    sketch.text("inflow-label", (_INFLOW, port - 10.0), "inflow")
 
     # the bile of a liver or the urine of a kidney into its collector
     if organ.excretion is not None:
@@ -548,7 +557,7 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
         width=0.9,
     )
     sketch.text(
-        f"{organ.region}-label", (organ_center[0] - 8.0, c_bottom - 15.0), organ.region
+        f"{organ.region}-label", (organ_center[0] - 8.0, c_bottom - 16.5), organ.region
     )
 
     sketch.line("outflow-stub", [(_OUTFLOW, _R), (_OUTFLOW, _R + stub)], width=_LINE)

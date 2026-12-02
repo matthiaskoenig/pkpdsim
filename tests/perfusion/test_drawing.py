@@ -23,6 +23,7 @@ from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.builder import build
 from pkpdsim.perfusion.drawing import (
     FLOW_PER_G,
+    PHONE_WIDTH,
     TEMPERATURE_UNIT,
     setup_derived,
     setup_drawing,
@@ -96,8 +97,15 @@ def test_the_setup_drawing_has_a_region_per_part_of_the_circuit() -> None:
         assert "bile" not in drawn
 
 
-def test_every_text_is_14_pixels_high_at_446_pixels() -> None:
-    """The labels read on a phone: drawn 446 pixels wide, every text is 14 px."""
+def test_every_text_reads_on_a_phone() -> None:
+    """The labels read on a phone: drawn as wide as the app of a model on a phone.
+
+    The app of a model draws the drawing `PHONE_WIDTH` (343) pixels wide on a
+    phone of 390 pixels, measured in the app of the machine perfusion model of
+    pkdb_models; there every text is at least 11 pixels high, the readability
+    floor of sbmlsim-web.
+    """
+    assert PHONE_WIDTH == 343.0
     for definition in (liver_definition(1), kidney_definition(1), generic_definition()):
         root = ET.fromstring(setup_drawing(definition).svg)
         _, _, width, _ = (float(v) for v in str(root.get("viewBox")).split())
@@ -108,7 +116,7 @@ def test_every_text_is_14_pixels_high_at_446_pixels() -> None:
             if text.tag == f"{SVG}tspan" and size is None:
                 continue  # the size of its text
             assert size is not None, "".join(text.itertext())
-            assert float(size) * 446.0 / width >= 14.0, "".join(text.itertext())
+            assert float(size) * PHONE_WIDTH / width >= 11.0, "".join(text.itertext())
 
 
 def test_the_drawing_reads_in_both_schemes() -> None:
