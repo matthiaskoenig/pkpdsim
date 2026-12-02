@@ -159,7 +159,7 @@ dependencies = [
     # 0.63.0 (`panelbundle/2`, the planner which resumes a fold only in a chain);
     # 0.62.0 is the floor of sbmlsim 0.64.0 (`panelbundle/3`, `livefigure/2`) and
     # finds the roots of a grid with a change, e.g. a pump flow of 0
-    "sbmlsim-core>=0.62.0",
+    "sbmlsim-core>=0.63.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize
