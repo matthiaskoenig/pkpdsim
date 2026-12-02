@@ -1352,7 +1352,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.3" },
-    { name = "sbmlsim", specifier = ">=0.66.0" },
+    { name = "sbmlsim", specifier = ">=0.66.2" },
     { name = "sbmlsim-core", specifier = ">=0.64.0" },
     { name = "sbmlutils", specifier = ">=0.19.1" },
     { name = "scipy", specifier = ">=1.18.1" },
@@ -1968,7 +1968,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/6d/2a/ac44ff69317579485
 
 [[package]]
 name = "sbmlsim"
-version = "0.66.0"
+version = "0.66.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -1996,9 +1996,9 @@ dependencies = [
     { name = "typst" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/cc/07aac00fc65b8f5003b047f30b92c3e0cd45ff7f1c32eaf084303167807e/sbmlsim-0.66.0.tar.gz", hash = "sha256:e555a9871581cd0bce6dc772a420db4156f3136654c348022339a9b8398d964d", size = 7014146, upload-time = "2026-12-02T13:27:43.164Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/31/46def2a63729e6fb4c00898ec753db2875d433ba9dea13a4138bf2356d42/sbmlsim-0.66.2.tar.gz", hash = "sha256:a33b8f7be611907259f20d8830ed5fa6c638aea8075cf3798bd8ead4c82fa0a9", size = 7020245, upload-time = "2026-12-02T21:23:19.775Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/c4/e6638dfc192e6a915fe227627cc6c43875cdf0b3b74d5031324bbca1f876/sbmlsim-0.66.0-py3-none-any.whl", hash = "sha256:cd3412d032dd317ac313a3df0000ccbe34fc8b73bdd278b77232ef5c236d6d4a", size = 1697261, upload-time = "2026-12-02T13:27:41.411Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/ed/39887edca2750e43b7615743ee726ed752bbdc47157d9ad1695c36218d55/sbmlsim-0.66.2-py3-none-any.whl", hash = "sha256:5331dfbb94ec3dba6a56e9893328a950c5db9184bab50be393670de371fe8b11", size = 1700473, upload-time = "2026-12-02T21:23:17.742Z" },
 ]
 
 [[package]]

@@ -133,8 +133,9 @@ dependencies = [
     # writes the panel annotation `panel/2`, `panelbundle/3` and `livefigure/2`
     # and reads the declarations of a project through `Project.load_*`; 0.66.0
     # requires the data license of a release (`ReleaseSettings.data_license`), names
-    # it in the licenses of an app and writes `panel/2` and `panelbundle/4`
-    "sbmlsim>=0.66.0",
+    # it in the licenses of an app and writes `panel/2` and `panelbundle/4`;
+    # 0.66.2 releases the first version of a model repository without a DOI
+    "sbmlsim>=0.66.2",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
