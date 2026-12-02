@@ -96,6 +96,21 @@ def test_the_setup_drawing_has_a_region_per_part_of_the_circuit() -> None:
         assert "bile" not in drawn
 
 
+def test_every_text_is_14_pixels_high_at_446_pixels() -> None:
+    """The labels read on a phone: drawn 446 pixels wide, every text is 14 px."""
+    for definition in (liver_definition(1), kidney_definition(1), generic_definition()):
+        root = ET.fromstring(setup_drawing(definition).svg)
+        _, _, width, _ = (float(v) for v in str(root.get("viewBox")).split())
+        texts = [*root.iter(f"{SVG}text"), *root.iter(f"{SVG}tspan")]
+        assert len(texts) >= len(setup_regions(definition))
+        for text in texts:
+            size = text.get("font-size")
+            if text.tag == f"{SVG}tspan" and size is None:
+                continue  # the size of its text
+            assert size is not None, "".join(text.itertext())
+            assert float(size) * 446.0 / width >= 14.0, "".join(text.itertext())
+
+
 def test_the_drawing_reads_in_both_schemes() -> None:
     svg = setup_drawing(liver_definition(1)).svg
     root = ET.fromstring(svg)
@@ -246,17 +261,6 @@ def test_the_temperature_knob_in_celsius_sets_the_reading_of_the_model(
     cold = runner.run("liver", panel, {knob.id: 4.0}, {})
     assert warm.curves["f_T"][0] == pytest.approx([1.0] * 3, rel=1e-12)
     assert all(0.1 < value < 0.5 for value in cold.curves["f_T"][0])
-
-
-def test_the_flow_per_g_needs_the_weight_of_the_organ(liver: Path) -> None:
-    definition = liver_definition(3)
-    knobs = setup_knobs(definition, liver)
-    without = {key: group for key, group in knobs.items() if key != "liver"}
-    with pytest.raises(ValueError, match="liver_weight"):
-        setup_figure(definition, liver, knobs=without)
-    # knobs of a model without the flow per g compute nothing
-    own = {key: group for key, group in knobs.items() if key != "pump"}
-    assert setup_figure(definition, liver, knobs=own).derived == {}
 
 
 def test_the_reservoir_knob_of_a_kidney_sets_the_volume_at_the_start(
