@@ -39,5 +39,6 @@ MODEL = PKPDModel(
         funding="No funding.",
         description="The decay of a substance A in one compartment.",
         first_year=2026,
+        data_license=None,
     ),
 )

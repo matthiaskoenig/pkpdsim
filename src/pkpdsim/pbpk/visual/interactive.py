@@ -810,14 +810,16 @@ def interactive_figure(
     Args:
         definition: the definition.
         path: the HTML file to write.
-        figure: `anatomy` (the anatomical figure of both builds) or
+        figure: `anatomy` (the anatomical figure of the builds) or
             `schematic` (the figure of `pkpdsim.pbpk.figure`).
         snippet: write the snippet of the figure (`html_snippet`), the `<div>`
             which a page embeds, under the id `pkf-<sid>-<figure>`, instead of
             a whole page (`html_page`).
         sexes: the sexes which are built (`create_archive(..., sexes=...)`),
-            which the figure names as the static figures do; `None` is the sex
-            of the definition only.
+            which the figure names and draws as the static figures do and
+            whose reference volumes the cards show; `None` names no build:
+            the anatomical figure draws both reference individuals, the
+            schematic the sex of the definition.
 
     Returns:
         The path of the file.
@@ -827,10 +829,12 @@ def interactive_figure(
     """
     content = ModelContent.of(definition)
     species = str(definition.species)
+    drawn = tuple(Sex) if sexes is None else tuple(sexes)
     if species == "human":
         volumes = {
-            "reference man": reference_body("male").quantities.volumes,
-            "reference woman": reference_body("female").quantities.volumes,
+            f"reference {person}": reference_body(str(sex)).quantities.volumes
+            for sex, person in ((Sex.MALE, "man"), (Sex.FEMALE, "woman"))
+            if sex in drawn
         }
     else:
         volumes = {f"reference {species}": reference_volumes(species)}

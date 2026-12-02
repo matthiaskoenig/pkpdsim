@@ -1,4 +1,4 @@
-// sbmlsim-core 0.63.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.64.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1122,6 +1122,8 @@ var sbmlsimCore = (() => {
       /** Effective per-instance and aggregate linear-memory policies. */
       maxMemoryPages,
       maxTotalMemoryBytes,
+      /** The most requests which wait in the queue; one more is refused. */
+      maxQueuedJobs,
       /** The compiled modules of the runtime. */
       modules: runtime.modules,
       /**
@@ -1287,13 +1289,17 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.63.0";
+  var CORE_VERSION = "0.64.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
-  var BUNDLE_CONTRACT = "panelbundle/3";
-  var PANEL_CONTRACT = "panel/1";
+  var BUNDLE_CONTRACT = "panelbundle/4";
+  var PANEL_CONTRACT = "panel/2";
   var MAX_RUN_BYTES = 64 * 1024 * 1024;
   var MAX_ID = 128;
-  var DEFAULT_LIMITS = { knobs: 8, grid: 64 };
+  var MAX_KNOBS = 16;
+  var MAX_DRAWS = 256;
+  var MAX_GRID = 64;
+  var DEFAULT_LIMITS = Object.freeze({ knobs: MAX_KNOBS, grid: MAX_GRID });
+  var MAX_QUEUED_SIMULATIONS = 256;
   var REQUEST_FIELDS = /* @__PURE__ */ new Set(["values", "grid", "variant", "draws"]);
   var HttpError = class extends Error {
     constructor(status, detail, headers = {}) {
@@ -1610,10 +1616,72 @@ var sbmlsimCore = (() => {
     }
     return points;
   }
+  var Slots = class {
+    constructor(capacity) {
+      this.capacity = capacity;
+      this.taken = 0;
+      this.waiting = [];
+    }
+    acquire(signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (this.taken < this.capacity && this.waiting.length === 0) {
+        this.taken += 1;
+        return Promise.resolve(this.releaser());
+      }
+      return new Promise((resolve, reject) => {
+        const waiter = { resolve, reject, signal, onAbort: null };
+        if (signal) {
+          waiter.onAbort = () => {
+            const at = this.waiting.indexOf(waiter);
+            if (at >= 0) this.waiting.splice(at, 1);
+            reject(signal.reason);
+          };
+          signal.addEventListener("abort", waiter.onAbort, { once: true });
+        }
+        this.waiting.push(waiter);
+      });
+    }
+    /** The function which gives one slot back, once. */
+    releaser() {
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        this.taken -= 1;
+        while (this.taken < this.capacity && this.waiting.length > 0) {
+          const waiter = this.waiting.shift();
+          if (waiter.signal) waiter.signal.removeEventListener("abort", waiter.onAbort);
+          this.taken += 1;
+          waiter.resolve(this.releaser());
+        }
+      };
+    }
+    /** Runs `task()` in a slot, which is given back when its promise settles. */
+    async run(task, signal) {
+      const release = await this.acquire(signal);
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    }
+  };
+  var poolSlots = /* @__PURE__ */ new WeakMap();
+  function simulationSlots(pool, capacity) {
+    const bound = Math.min(capacity, Number.isSafeInteger(pool.maxQueuedJobs) ? pool.maxQueuedJobs : capacity);
+    let slots = poolSlots.get(pool);
+    if (!slots) {
+      slots = new Slots(bound);
+      poolSlots.set(pool, slots);
+    } else if (bound < slots.capacity) {
+      slots.capacity = bound;
+    }
+    return slots;
+  }
   var Runs = class {
     constructor(maxBytes, maxEntries, maxInflight) {
       this.maxEntries = maxEntries;
-      this.maxInflight = maxInflight;
+      this.slots = new Slots(maxInflight);
       this.maxBytes = maxBytes;
       this.bytes = 0;
       this.inflight = /* @__PURE__ */ new Map();
@@ -1622,7 +1690,9 @@ var sbmlsimCore = (() => {
     /**
      * The results of the run of `key` (one per point, `null` for a point which failed): a stored
      * one, a run in flight, or a new one of `start(signal)`, whose signal aborts when every
-     * request which waits for it aborted or when the run failed.
+     * request which waits for it aborted or when the run failed. At most `maxInflight` runs
+     * simulate at once; a new run beyond them waits for one to finish, in the order they were
+     * asked for, and is joined while it waits as one which simulates.
      */
     get(key, start, signal) {
       signal?.throwIfAborted();
@@ -1634,10 +1704,9 @@ var sbmlsimCore = (() => {
       }
       let entry = this.inflight.get(key);
       if (!entry) {
-        if (this.inflight.size >= this.maxInflight) return Promise.reject(new Error("panel run limit reached"));
         const controller = new AbortController();
         entry = { controller, waiters: 0 };
-        entry.promise = start(controller.signal).then(
+        entry.promise = this.slots.run(() => start(controller.signal), controller.signal).then(
           (results) => {
             if (this.inflight.get(key) === entry) this.inflight.delete(key);
             this.store(key, results);
@@ -1785,6 +1854,17 @@ var sbmlsimCore = (() => {
       `The panel '${id}' outputs the steps of the integrator, whose times differ by the point, so it runs one point and no grid over ${pyList(knobs)}.`
     );
   }
+  var COMPARISONS = {
+    "<": (a, b) => a < b,
+    "<=": (a, b) => a <= b,
+    ">": (a, b) => a > b,
+    ">=": (a, b) => a >= b,
+    "==": (a, b) => a === b,
+    "!=": (a, b) => a !== b
+  };
+  function truth(value) {
+    return value !== 0;
+  }
   function formConstant(value, state) {
     if (typeof value === "number") return value;
     const [operator, a, b] = value;
@@ -1804,12 +1884,42 @@ var sbmlsimCore = (() => {
         return formConstant(a, state) * formConstant(b, state);
       case "/":
         return formConstant(a, state) / formConstant(b, state);
-      default:
+      case "^":
+        return numpyPower(formConstant(a, state), formConstant(b, state));
+      case "fn": {
+        const fn = TREE_FUNCTIONS[a];
+        if (!fn) throw new Error(`a form calls the function ${a}`);
+        const args = value.slice(2).map((argument) => formConstant(argument, state));
+        return fn(...args);
+      }
+      case "!":
+        return truth(formConstant(a, state)) ? 0 : 1;
+      case "&&":
+        return truth(formConstant(a, state)) && truth(formConstant(b, state)) ? 1 : 0;
+      case "||":
+        return truth(formConstant(a, state)) || truth(formConstant(b, state)) ? 1 : 0;
+      case "piecewise": {
+        const parts = value.slice(1);
+        if (parts.length % 2 !== 1) throw new Error(`a form has a piecewise of ${parts.length} parts`);
+        for (let k = 0; k + 1 < parts.length; k += 2) {
+          if (truth(formConstant(parts[k + 1], state))) return formConstant(parts[k], state);
+        }
+        return formConstant(parts[parts.length - 1], state);
+      }
+      default: {
+        const compare = COMPARISONS[operator];
+        if (compare) return compare(formConstant(a, state), formConstant(b, state)) ? 1 : 0;
         throw new Error(`a form has the operator ${operator}`);
+      }
     }
   }
   function formApplies(form, state) {
-    return Object.entries(form.at ?? {}).every(([knob, value]) => state[knob] === value);
+    if (!Object.entries(form.at ?? {}).every(([knob, value]) => state[knob] === value)) return false;
+    const when = form.when ?? null;
+    return when === null || truth(formConstant(when, state));
+  }
+  function conditionalForm(form) {
+    return Object.keys(form.at ?? {}).length > 0 || (form.when ?? null) !== null;
   }
   function changesOf(run, state) {
     const byTime = /* @__PURE__ */ new Map();
@@ -1851,8 +1961,11 @@ var sbmlsimCore = (() => {
     arcsinh: Math.asinh,
     arccosh: Math.acosh,
     arctanh: Math.atanh,
-    minimum: (a, b) => Number.isNaN(a) || Number.isNaN(b) ? NaN : Math.min(a, b),
-    maximum: (a, b) => Number.isNaN(a) || Number.isNaN(b) ? NaN : Math.max(a, b)
+    // as numpy: the second operand unless the first is smaller (larger) or NaN, so NaN propagates
+    // and of two equal zeros the second one is the value, `minimum(0, -0)` is -0 and
+    // `minimum(-0, 0)` is 0, which `Math.min` does not give
+    minimum: (a, b) => a < b || Number.isNaN(a) ? a : b,
+    maximum: (a, b) => a > b || Number.isNaN(a) ? a : b
   };
   function numpyPower(a, b) {
     if (a === 1 || b === 0) return 1;
@@ -1952,7 +2065,7 @@ var sbmlsimCore = (() => {
     if (!exactOutput(run)) return outputRows(result);
     const every = Array.from({ length: result.nRows }, (_, r2) => r2);
     const output = outputOf(run);
-    const conditional = (run.forms ?? []).some((form) => Object.keys(form.at ?? {}).length > 0);
+    const conditional = (run.forms ?? []).some(conditionalForm);
     if (!conditional || output === "integrator_steps") return every;
     const width = result.columns.length;
     const time = (r2) => result.values[r2 * width];
@@ -1988,6 +2101,9 @@ var sbmlsimCore = (() => {
   function resolveDraws(panel, uncertainty, asked) {
     if (!uncertainty || asked === 0) return 0;
     const max = uncertainty.max_draws ?? (uncertainty.draws ?? []).length;
+    if (max > MAX_DRAWS) {
+      throw new Error(`the panel ${panel} carries ${max} draws of its uncertainty, more than ${MAX_DRAWS}`);
+    }
     if (asked > max) {
       throw new HttpError(422, `The panel '${panel}' carries ${max} draws of its uncertainty, ${asked} were asked for.`);
     }
@@ -2014,11 +2130,14 @@ var sbmlsimCore = (() => {
       fetch: load = (url) => globalThis.fetch(url),
       maxRunBytes = MAX_RUN_BYTES,
       maxRunEntries = 128,
-      maxInflightRuns = 32
+      maxInflightRuns = 32,
+      maxQueuedSimulations = MAX_QUEUED_SIMULATIONS,
+      onError = (failure) => globalThis.console?.error(`sbmlsim-core panel endpoint: ${failure.status} ${failure.detail}`)
     } = options;
+    if (onError !== null && typeof onError !== "function") throw new Error("onError must be a function or null");
     if (bundle === void 0 || bundle === null) throw new Error("createPanelEndpoint needs the URL of a bundle");
     const bundleUrl = new URL(String(bundle), globalThis.location?.href);
-    for (const [name, value] of Object.entries({ maxRunBytes, maxRunEntries, maxInflightRuns })) {
+    for (const [name, value] of Object.entries({ maxRunBytes, maxRunEntries, maxInflightRuns, maxQueuedSimulations })) {
       if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive safe integer`);
     }
     const runs = new Runs(maxRunBytes, maxRunEntries, maxInflightRuns);
@@ -2111,6 +2230,9 @@ var sbmlsimCore = (() => {
         const within = variant === "" ? "" : ` in its variant '${variant}'`;
         throw new HttpError(404, `'${panel}' is no panel of the model '${model}'${within}.`);
       }
+      if (answer.declaration?.contract !== PANEL_CONTRACT) {
+        throw new Error(`the panel ${panel} is declared in the contract ${answer.declaration?.contract}, not ${PANEL_CONTRACT}`);
+      }
       return answer;
     };
     const simulate = async (bundleData, pool, model, panel, text2, signal) => {
@@ -2139,27 +2261,34 @@ var sbmlsimCore = (() => {
         });
         return { preinit: preinitOf(run, knobs, state, `the panel ${panel}`), changes: changesOf(run, state) };
       });
-      const runner = (list) => async (runSignal) => {
-        const requests = list.map(({ preinit, changes }) => ({
-          contract: "simulation/1",
-          start: run.start,
-          end: run.end,
-          output: outputOf(run),
-          preinit,
-          changes,
-          steady_state: steadyStateOf(run),
-          selections: info.selections,
-          settings: info.settings
-        }));
-        return Promise.all(
-          requests.map(
-            (request) => pool.simulate(info.poolKey, request, { signal: runSignal }).catch((error) => {
-              if (error instanceof EngineError) return null;
-              throw error;
-            })
+      const slots = simulationSlots(pool, maxQueuedSimulations);
+      const output = outputOf(run);
+      const steadyState = steadyStateOf(run);
+      const runner = (list) => async (runSignal) => (
+        // an error of the engine is a point which failed, any other error fails the run; the
+        // simulations wait for a slot of the pool (`MAX_QUEUED_SIMULATIONS`) in the order of the list
+        Promise.all(
+          list.map(
+            ({ preinit, changes }) => slots.run(() => {
+              const request = {
+                contract: "simulation/1",
+                start: run.start,
+                end: run.end,
+                output,
+                preinit,
+                changes,
+                steady_state: steadyState,
+                selections: info.selections,
+                settings: info.settings
+              };
+              return pool.simulate(info.poolKey, request, { signal: runSignal }).catch((error) => {
+                if (error instanceof EngineError) return null;
+                throw error;
+              });
+            }, runSignal)
           )
-        );
-      };
+        )
+      );
       const rowsOf = (list) => {
         const out = {};
         const failedAt = [];
@@ -2190,7 +2319,7 @@ var sbmlsimCore = (() => {
         });
         return { curves: out, failed: failedAt };
       };
-      const runKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, points]);
+      const runKey = JSON.stringify([run.model, run.start, run.end, run.points, output, run.steady_state, points]);
       const results = await runs.get(runKey, runner(points), signal);
       const { curves, failed } = rowsOf(results);
       const integrated = results.find((result) => result !== null);
@@ -2199,43 +2328,42 @@ var sbmlsimCore = (() => {
         if (asked === 0) return null;
         const vectors = (run.uncertainty.draws ?? []).slice(0, asked);
         const parameters = run.uncertainty.parameters ?? [];
-        const drawPoints = [];
-        for (const point of points) {
-          for (const vector of vectors) {
-            const preinit = new Map(point.preinit);
-            parameters.forEach((id, k) => preinit.set(id, vector[k]));
-            drawPoints.push({
-              preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
-              changes: point.changes
-            });
-          }
-        }
-        const drawKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, drawPoints]);
-        const drawResults = await runs.get(drawKey, runner(drawPoints), signal);
-        const drawn = rowsOf(drawResults);
         const level = run.uncertainty.level ?? 0.9;
         const low = (1 - level) / 2;
         const high = (1 + level) / 2;
-        const band = {};
-        for (const curve of declaration.curves ?? []) {
-          band[curve.id] = points.map((_, p) => {
-            const sample = vectors.map((__, d) => drawn.curves[curve.id][p * asked + d]);
+        const curveIds = (declaration.curves ?? []).map((curve) => curve.id);
+        const ofPoint = async (point) => {
+          const drawPoints = vectors.map((vector) => {
+            const preinit = new Map(point.preinit);
+            parameters.forEach((id, k) => preinit.set(id, vector[k]));
+            return { preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), changes: point.changes };
+          });
+          const drawKey = JSON.stringify([run.model, run.start, run.end, run.points, output, run.steady_state, drawPoints]);
+          const drawn = rowsOf(await runs.get(drawKey, runner(drawPoints), signal));
+          const band2 = {};
+          for (const id of curveIds) {
+            const sample = drawn.curves[id];
             const ends = { low: new Array(run.x.length), high: new Array(run.x.length) };
             for (let t = 0; t < run.x.length; t += 1) {
               const column = sample.map((row) => row[t]);
               ends.low[t] = percentile(column, low);
               ends.high[t] = percentile(column, high);
             }
-            return ends;
-          });
-        }
+            band2[id] = ends;
+          }
+          return { band: band2, failed: drawn.failed, curves: points.length === 1 ? drawn.curves : null };
+        };
+        const perPoint = await Promise.all(points.map(ofPoint));
+        const band = {};
+        for (const id of curveIds) band[id] = perPoint.map((one) => one.band[id]);
         return {
           draws: asked,
           fit: run.uncertainty.fit ?? "",
           level,
           band,
-          ...points.length === 1 ? { curves: drawn.curves } : {},
-          failed: drawn.failed
+          ...points.length === 1 ? { curves: perPoint[0].curves } : {},
+          // the index of a failed draw in the draws of every point one after another
+          failed: perPoint.flatMap((one, p) => one.failed.map((d) => p * asked + d))
         };
       };
       const uncertainty = await uncertaintyOf();
@@ -2288,22 +2416,26 @@ var sbmlsimCore = (() => {
       const state = stateOf(knobs, values);
       const point = { preinit: preinitOf(run, knobs, state, id), changes: changesOf(run, state) };
       const key = JSON.stringify([run.model, run.start ?? 0, run.end, run.points, outputOf(run), run.steady_state, [point]]);
+      const slots = simulationSlots(pool, maxQueuedSimulations);
       const [result] = await runs.get(
         key,
-        (runSignal) => pool.simulate(
-          info.poolKey,
-          {
-            contract: "simulation/1",
-            start: run.start ?? 0,
-            end: run.end,
-            output: outputOf(run),
-            preinit: point.preinit,
-            changes: point.changes,
-            steady_state: steadyStateOf(run),
-            selections: info.selections,
-            settings: info.settings
-          },
-          { signal: runSignal }
+        (runSignal) => slots.run(
+          () => pool.simulate(
+            info.poolKey,
+            {
+              contract: "simulation/1",
+              start: run.start ?? 0,
+              end: run.end,
+              output: outputOf(run),
+              preinit: point.preinit,
+              changes: point.changes,
+              steady_state: steadyStateOf(run),
+              selections: info.selections,
+              settings: info.settings
+            },
+            { signal: runSignal }
+          ),
+          runSignal
         ).then(
           (one) => [one],
           (error) => {
@@ -2538,8 +2670,9 @@ var sbmlsimCore = (() => {
         return json(200, target.name === "panel" ? answer.declaration : answer.data);
       } catch (error) {
         if (signal?.aborted && error === signal.reason) throw error;
-        if (error instanceof HttpError) return json(error.status, { detail: error.message }, error.headers);
-        return json(500, { detail: `The endpoint failed: ${error?.message ?? error}` });
+        const failure = error instanceof HttpError ? { status: error.status, detail: error.message, headers: error.headers } : { status: 500, detail: `The endpoint failed: ${error?.message ?? error}`, headers: void 0 };
+        if (failure.status >= 500 && onError) onError({ status: failure.status, detail: failure.detail, url });
+        return json(failure.status, { detail: failure.detail }, failure.headers);
       }
     }
     endpoint.close = () => {

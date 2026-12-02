@@ -180,7 +180,7 @@ def create_archive(
     the master entry, the first model of the archive. With `figure` the figure
     of the definition (`model_figure`, an SVG schematic of the organs, routes,
     substances and processes) is written into `model_output_dir` as
-    `<sid>.svg` and the anatomical figure of the male and the female build
+    `<sid>.svg` and the anatomical figure of its builds
     (`anatomy_figure` of `pkpdsim.pbpk.visual.anatomy`) as `<sid>_body.svg`,
     both entries of the archive, the readouts of the keys of the anatomical
     figure beside it as `<sid>_body.readouts.json`

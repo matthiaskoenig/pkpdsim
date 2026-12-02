@@ -617,13 +617,21 @@ def _subtitle(path: Path) -> str:
     return next(s for s in texts if "reference individuals" in s)
 
 
-def test_the_anatomical_figure_names_the_builds_of_the_archive(tmp_path: Path) -> None:
-    """The subtitle names the builds, not both sexes for a model built once.
+def _captions(path: Path) -> list[str]:
+    """The captions of the bodies of an anatomical figure."""
+    root = ElementTree.parse(path).getroot()
+    texts = root.iter("{http://www.w3.org/2000/svg}text")
+    return [e.text or "" for e in texts if e.attrib.get("class") == "bc"]
 
-    The two bodies of the figure are the reference man and the reference
-    woman, which a model with one build is drawn on as well; the subtitle
-    says which builds exist (it named both sexes for every model until
-    2026-11-10), and without the sexes it names no build.
+
+def test_the_anatomical_figure_names_the_builds_of_the_archive(tmp_path: Path) -> None:
+    """The subtitle and the bodies are the builds, not both sexes for a model built once.
+
+    The bodies of the figure are the reference individuals of the builds, the
+    man alone for a model of the male build (both bodies were drawn for every
+    model until pkpdsim 0.58.0); the subtitle says which builds exist (it
+    named both sexes for every model until 2026-11-10), and without the sexes
+    the figure names no build and draws both reference individuals.
     """
     d = definition()
     one = create_archive(
@@ -632,6 +640,7 @@ def test_the_anatomical_figure_names_the_builds_of_the_archive(tmp_path: Path) -
     assert _subtitle(one["simple_body_svg"]["path"]) == (
         "simple · male build · reference individuals"
     )
+    assert _captions(one["simple_body_svg"]["path"]) == ["male build"]
     both = create_archive(
         d,
         tmp_path / "both" / "models",
@@ -642,8 +651,10 @@ def test_the_anatomical_figure_names_the_builds_of_the_archive(tmp_path: Path) -
     assert _subtitle(both["simple_body_svg"]["path"]) == (
         "simple · male and female builds · reference individuals"
     )
+    assert _captions(both["simple_body_svg"]["path"]) == ["male build", "female build"]
     plain = anatomy_figure(d, tmp_path / "plain.svg")
     assert _subtitle(plain) == "simple · reference individuals"
+    assert _captions(plain) == ["male build", "female build"]
 
 
 def test_the_figure_refuses_builds_without_the_sex_of_the_definition(

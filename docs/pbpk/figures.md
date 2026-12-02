@@ -23,7 +23,7 @@ An interactive figure comes in two forms. `interactive_figure(definition, path)`
 
 ## The anatomical figure
 
-The man and the woman of the reference individuals of the library stand next to each other, each captioned with its build; the builds share the structure of the definition, so one label serves both. The bodies carry:
+The figure draws the builds of the model (`anatomy_figure(..., sexes=...)`, which `create_archive` passes): the man and the woman of the reference individuals of the library stand next to each other, each captioned with its build, and a model of one build stands alone, its body carrying both columns of labels, the blood sample and the intravenous dose. The builds share the structure of the definition, so one label serves both. Without `sexes` the figure names no build and draws both reference individuals. The bodies carry:
 
 - the organs in the forms of the drawing, each sized by its volume in the model, the cube root of its volume over the volume of the reference individual; the space between them is visceral adipose tissue (abdomen) or mediastinum (thorax);
 - the layers of the body: the subcutaneous adipose tissue as a band under the skin (its thickness from the subcutaneous depot of the library over the body surface, twice on the trunk), the muscle, the bones of the legs and the arteries;

@@ -18,6 +18,7 @@ from pkpdsim.pbpk.visual.interactive import (
     html_snippet,
     interactive_figure,
 )
+from pkpdsim.sex import Sex
 
 from .conftest import definition
 from .test_figure import seven_substances
@@ -101,6 +102,57 @@ def test_an_iv_only_definition_has_no_oral_route(tmp_path: Path) -> None:
 def test_a_female_definition_shows_both_builds(tmp_path: Path) -> None:
     texts = _texts(anatomy_figure(definition(sex="female"), tmp_path / "a.svg"))
     assert "male build" in texts and "female build" in texts
+
+
+@pytest.mark.parametrize("sex", [Sex.MALE, Sex.FEMALE])
+def test_a_model_of_one_build_shows_its_body_alone(sex: Sex, tmp_path: Path) -> None:
+    """One body carries both columns of labels and every icon of the model."""
+    d = definition(routes=[Route.oral("drg"), Route.iv("drg")])
+    path = anatomy_figure(d, tmp_path / "one.svg", sexes=(sex,))
+    texts = _texts(path)
+    assert [t for t in texts if t.endswith(" build")] == [f"{sex} build"]
+    svg = path.read_text(encoding="utf-8")
+    for key in ("route:oral", "route:iv", "sample"):
+        assert svg.count(f'data-k="{key}"') == 1, key
+    assert svg.count(">oral<") == 1
+    # every label of both columns is there
+    for key in ORGANS:
+        assert TITLES[key] in " ".join(texts), key
+    both = anatomy_figure(d, tmp_path / "both.svg", sexes=(Sex.MALE, Sex.FEMALE))
+    assert _width(path) < _width(both)
+    assert both.read_text(encoding="utf-8").count('data-k="route:oral"') == 2
+
+
+def test_a_model_of_one_build_without_annotations_is_one_body(tmp_path: Path) -> None:
+    figure = AnatomyFigure(ModelContent.of(definition()))
+    one = figure.svg(annotations=False, sexes=(Sex.MALE,))
+    width_one = figure.size[0]
+    two = figure.svg(annotations=False)
+    assert width_one < figure.size[0]
+    assert one.count("<g transform=") < two.count("<g transform=")
+
+
+def test_the_figure_refuses_no_build() -> None:
+    figure = AnatomyFigure(ModelContent.of(definition()))
+    with pytest.raises(ValueError, match="at least one build"):
+        figure.svg(sexes=())
+
+
+def test_the_interactive_figure_of_one_build_has_its_volumes(tmp_path: Path) -> None:
+    """The cards give the reference volumes of the drawn builds only."""
+    html = interactive_figure(
+        definition(), tmp_path / "a.html", sexes=(Sex.MALE,)
+    ).read_text(encoding="utf-8")
+    match = re.search(r"const CARDS = (\{.*?\});\n", html, re.S)
+    assert match is not None
+    rows = json.loads(match.group(1))["li"]
+    assert any("reference man" in row for row in rows)
+    assert not any("reference woman" in row for row in rows)
+    assert "female build" not in html
+
+
+def _width(path: Path) -> float:
+    return float(ElementTree.parse(path).getroot().attrib["width"])
 
 
 def test_the_interactive_page_has_cards_and_the_credit(tmp_path: Path) -> None:
