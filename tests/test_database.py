@@ -247,7 +247,7 @@ def test_an_uncertainty_is_written_as_distrib() -> None:
     assert types == [
         libsbml.DISTRIB_UNCERTTYPE_STANDARDDEVIATION,
         libsbml.DISTRIB_UNCERTTYPE_STANDARDERROR,
-        libsbml.DISTRIB_UNCERTTYPE_COEFFIENTOFVARIATION,
+        libsbml.DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION,
         libsbml.DISTRIB_UNCERTTYPE_SAMPLESIZE,
         libsbml.DISTRIB_UNCERTTYPE_CONFIDENCEINTERVAL,
     ]
