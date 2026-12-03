@@ -61,7 +61,7 @@ def sbml_uncertainty(
     if uncertainty.cv is not None:
         children.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_COEFFIENTOFVARIATION,
+                type=libsbml.DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION,
                 value=uncertainty.cv,
                 unit=U.dimensionless,
             )
