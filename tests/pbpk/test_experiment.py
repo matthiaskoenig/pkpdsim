@@ -257,7 +257,11 @@ def test_importing_the_library_imports_no_simulator() -> None:
     Of sbmlsim it imports only the modules without a simulator (`sbmlsim.distrib`,
     the units of the package, the writer of the archive,
     `sbmlsim.release.archive`, the panels it annotates the flat models with,
-    `sbmlsim.panel` and `sbmlsim.panel_sbml`, the reader of the domain contract
+    `sbmlsim.panel` and `sbmlsim.panel_sbml`, the declarations of the
+    distributions of a population which `sbmlsim.panel` imports since sbmlsim
+    0.67.0 (`sbmlsim.population`, `sbmlsim.population.distributions` and
+    `sbmlsim.population.symbols`, pydantic and the standard library only, not
+    its compiler), the reader of the domain contract
     `sbmlsim.domains`, which `pkpdsim.sbml.domains` re-exports (#245), and
     `sbmlsim.engine`, with which `import sbmlsim`
     checks the installed libroadrunner since sbmlsim 0.22.0 and which imports
@@ -274,7 +278,8 @@ def test_importing_the_library_imports_no_simulator() -> None:
         "and m not in {'sbmlsim', 'sbmlsim.distrib', 'sbmlsim.domains', "
         "'sbmlsim.units', "
         "'sbmlsim.engine', 'sbmlsim.release', 'sbmlsim.release.archive', "
-        "'sbmlsim.panel', 'sbmlsim.panel_sbml'}) "
+        "'sbmlsim.panel', 'sbmlsim.panel_sbml', 'sbmlsim.population', "
+        "'sbmlsim.population.distributions', 'sbmlsim.population.symbols'}) "
         "or m in {'pkpdsim.experiment', 'pkpdsim.pbpk.experiment'})); "
         "from pkpdsim.pbpk import REFERENCE_GFR, PBPKSimulationExperiment, "
         "ScaledRenalMap, healthy_gfr; "
