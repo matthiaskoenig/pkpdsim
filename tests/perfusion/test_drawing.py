@@ -12,11 +12,14 @@ from sbmlsim.panel import (
     App,
     AppFigure,
     AppPage,
+    Choice,
+    Knob,
     MapReadout,
     Panel,
     PanelCurve,
     PanelSimulation,
 )
+from sbmlsim.panel_drawing import check_drawing_knobs, drawing_bindings
 from sbmlsim.project import Project
 from sbmlsim.serve.runner import ModelRegistry, PanelRunner
 from sbmlsim.units import UnitsInformation
@@ -24,15 +27,20 @@ from sbmlsim.units import UnitsInformation
 from pkpdsim.perfusion import PerfusionDefinition, ids
 from pkpdsim.perfusion.builder import build
 from pkpdsim.perfusion.drawing import (
+    _OXYGEN_RAMP,
+    _TEMPERATURE_RAMP,
     FLOW_PER_G,
     PHONE_WIDTH,
     TEMPERATURE_UNIT,
+    SetupBindings,
+    _ramp_colour,
     setup_derived,
     setup_drawing,
     setup_figure,
     setup_knobs,
     setup_regions,
 )
+from pkpdsim.perfusion.setup import CARRIER_SPAN
 from pkpdsim.zonation import lobule_map_panel
 
 from .conftest import generic_definition, kidney_definition, liver_definition
@@ -448,3 +456,182 @@ def test_the_setup_figure_passes_the_check_of_the_app(liver: Path) -> None:
             )
             for t in last
         ), knob.id
+
+
+#: the bindings of the drawing to the knobs of its regions: element, knob, effect
+DRAWN_BINDINGS = {
+    ("tubing-2", "inflow_po2", "data-bind-stroke"),
+    ("tubing-3", "inflow_po2", "data-bind-stroke"),
+    ("tubing-4", "inflow_po2", "data-bind-stroke"),
+    ("heat_exchanger-housing", "temperature", "data-bind-fill"),
+    ("pump-rotor", FLOW_PER_G, "data-bind-speed"),
+    ("reservoir-contents", "perfusate_volume", "data-bind-level"),
+}
+#: an oxygen carrier of a model, at the oxygenator
+CARRIER = Knob(
+    id="carrier", label="carrier", target="Hb_T", unit="mM", min=0, max=10, default=0
+)
+#: a protocol of medium changes of a model, at the reservoir
+MEDIUM = Knob(
+    id="medium_changes",
+    label="medium changes",
+    kind="choice",
+    choices=tuple(
+        Choice(label=label, value=v)
+        for v, label in ((0, "none"), (1, "one"), (2, "two"))
+    ),
+    default=0,
+)
+
+
+def _by_id(svg: str) -> dict[str, ET.Element]:
+    """Get the elements of a drawing by their ids."""
+    return {str(e.get("id")): e for e in ET.fromstring(svg).iter() if e.get("id")}
+
+
+@pytest.mark.parametrize(
+    "definition", [liver_definition(3), kidney_definition(1), generic_definition()]
+)
+def test_the_elements_follow_the_knobs_of_the_drawing(
+    definition: PerfusionDefinition, tmp_path: Path
+) -> None:
+    """Every binding parses and follows a knob of the regions of the drawing."""
+    svg = setup_drawing(definition).svg
+    bindings = drawing_bindings(svg)
+    assert {(b.element, b.knob, b.effect) for b in bindings} == DRAWN_BINDINGS
+    knobs = {
+        knob.id: knob
+        for region in setup_knobs(definition, build(definition, tmp_path)).values()
+        for knob in region
+    }
+    check_drawing_knobs(bindings, knobs, "the page of the setup")
+    # the colours have a variant for a dark scheme, which reads on a dark page
+    assert all(b.dark for b in bindings if b.effect.startswith("data-bind-fill"))
+    assert all(b.dark for b in bindings if b.effect == "data-bind-stroke")
+    # no script: the page applies the bindings by the style of the elements
+    assert "<script" not in svg
+    # the level of the perfusate is its volume, full at the end of its knob
+    (level,) = (b for b in bindings if b.effect == "data-bind-level")
+    assert level.span == (0.0, knobs["perfusate_volume"].max)
+    # the rotor turns around the centre of the pump, the centre of its box
+    (rotor,) = (b for b in bindings if b.effect == "data-bind-speed")
+    assert (rotor.period, rotor.origin) == ((1.0, 4.0), None)
+
+
+def test_the_drawing_is_drawn_at_the_defaults_of_its_knobs(tmp_path: Path) -> None:
+    """The file shows the values of the definition, which the knobs start at."""
+    definition = liver_definition(3)
+    svg = setup_drawing(definition).svg
+    elements = _by_id(svg)
+    knobs = {
+        knob.id: knob
+        for region in setup_knobs(definition, build(definition, tmp_path)).values()
+        for knob in region
+    }
+    po2 = knobs["inflow_po2"].default
+    for tube in ("tubing-2", "tubing-3", "tubing-4"):
+        assert elements[tube].get("stroke") == _ramp_colour(_OXYGEN_RAMP, po2)
+    temperature = knobs["temperature"].default
+    housing = elements["heat_exchanger-housing"]
+    assert housing.get("fill") == _ramp_colour(_TEMPERATURE_RAMP, temperature)
+    volume = knobs["perfusate_volume"]
+    assert volume.max is not None
+    top = round((1.0 - volume.default / volume.max) * 100.0, 2)
+    assert elements["reservoir-contents"].get("style") == (
+        f"clip-path: inset({top:g}% 0 0 0)"
+    )
+    # the tint and the mark of a model: transparent and hidden without its knobs
+    assert elements["reservoir-carrier"].get("opacity") == "0"
+    assert elements["reservoir-medium"].get("display") == "none"
+    # the tint and the perfusate fill the vessel, so the level is the volume
+    contents = elements["reservoir-contents"]
+    assert [g.get("data-element") for g in contents] == [
+        "reservoir-perfusate",
+        "reservoir-carrier",
+    ]
+
+
+def test_a_ramp_mixes_its_colours_in_oklab() -> None:
+    """The colour of a value as sbmlsim-web mixes it, `color-mix(in oklab, ...)`."""
+    stops = ((0.0, "#000000"), (1.0, "#ffffff"))
+    assert _ramp_colour(stops, -1.0) == "#000000"
+    assert _ramp_colour(stops, 0.0) == "#000000"
+    assert _ramp_colour(stops, 2.0) == "#ffffff"
+    # the grey of the lightness 0.5 of OKLab
+    assert _ramp_colour(stops, 0.5) == "#636363"
+    # three stops: the colour between the two around the value
+    three = ((0.0, "#ff0000"), (1.0, "#00ff00"), (2.0, "#0000ff"))
+    assert _ramp_colour(three, 1.0) == "#00ff00"
+    assert _ramp_colour(three, 1.5) == _ramp_colour(three[1:], 1.5)
+    assert _ramp_colour(_OXYGEN_RAMP, 80.0) == _OXYGEN_RAMP[-1][1]
+
+
+def test_the_drawing_binds_the_knobs_of_a_model(liver: Path) -> None:
+    definition = liver_definition(3)
+    model = {"oxygenator": (CARRIER,), "reservoir": (MEDIUM,)}
+    setup = setup_figure(
+        definition,
+        liver,
+        knobs=model,
+        bindings=SetupBindings(
+            carrier="carrier", medium="medium_changes", changes=(1, 2)
+        ),
+    )
+    bindings = {b.element: b for b in drawing_bindings(setup.figure.svg)}
+    carrier, medium = bindings["reservoir-carrier"], bindings["reservoir-medium"]
+    assert (carrier.knob, carrier.effect, carrier.span) == (
+        "carrier",
+        "data-bind-opacity",
+        CARRIER_SPAN,
+    )
+    assert (medium.knob, medium.effect, medium.shown) == (
+        "medium_changes",
+        "data-bind-show",
+        (1.0, 2.0),
+    )
+    check_drawing_knobs(
+        tuple(bindings.values()),
+        {knob.id: knob for knob in setup.knobs},
+        "the page of the setup",
+    )
+    # drawn at the defaults of the knobs of the model
+    elements = _by_id(setup.figure.svg)
+    assert elements["reservoir-carrier"].get("opacity") == "0"
+    assert elements["reservoir-medium"].get("display") == "none"
+    at = {
+        "oxygenator": (CARRIER.model_copy(update={"default": 4.0}),),
+        "reservoir": (MEDIUM.model_copy(update={"default": 2.0}),),
+    }
+    elements = _by_id(
+        setup_figure(
+            definition,
+            liver,
+            knobs=at,
+            bindings=SetupBindings(
+                carrier="carrier", medium="medium_changes", changes=(1, 2)
+            ),
+        ).figure.svg
+    )
+    assert elements["reservoir-carrier"].get("opacity") == "0.4"
+    assert elements["reservoir-medium"].get("display") == "inline"
+
+
+def test_the_bindings_of_a_model_refuse_knobs_of_another_kind(liver: Path) -> None:
+    definition = liver_definition(3)
+    model = {"oxygenator": (CARRIER,), "reservoir": (MEDIUM,)}
+
+    def setup(bindings: SetupBindings) -> object:
+        return setup_figure(definition, liver, knobs=model, bindings=bindings)
+
+    with pytest.raises(ValueError, match=r"'hb'.* no knob of its regions"):
+        setup(SetupBindings(carrier="hb"))
+    with pytest.raises(ValueError, match="not a range knob of the heme in mM"):
+        setup(SetupBindings(carrier="inflow_po2"))
+    with pytest.raises(ValueError, match="no choice knob of the changes"):
+        setup(SetupBindings(medium="medium_changes", changes=(3,)))
+    with pytest.raises(ValueError, match="no choice knob of the changes"):
+        setup(SetupBindings(medium="carrier", changes=(1,)))
+    with pytest.raises(ValueError, match="needs the values of its choices"):
+        SetupBindings(medium="medium_changes")
+    with pytest.raises(ValueError, match="need the knob of the medium changes"):
+        SetupBindings(changes=(1,))

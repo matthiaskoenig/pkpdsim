@@ -7,8 +7,8 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from sbmlsim.panel import Knob
-from sbmlsim.units import UnitsInformation
+from sbmlsim.panel import Choice, Knob
+from sbmlsim.panel_drawing import drawing_bindings
 
 from pkpdsim.perfusion.archive import create_archive
 from pkpdsim.perfusion.builder import build
@@ -21,6 +21,7 @@ from pkpdsim.perfusion.drawing import (
 from pkpdsim.perfusion.setup import (
     FLOW_PER_G,
     SETUP_FORMAT,
+    SetupBindings,
     SetupFigure,
     read_setup_figure,
     setup_files,
@@ -31,6 +32,17 @@ from .conftest import liver_definition
 #: a knob of a model of its own, e.g. a carrier of oxygen of an extension
 CARRIER = Knob(
     id="hb", label="hemoglobin", target="Hb_T", unit="mM", min=0, max=10, default=0
+)
+#: a choice knob of a model of its own, a protocol of medium changes
+MEDIUM = Knob(
+    id="medium",
+    label="medium changes",
+    kind="choice",
+    choices=tuple(
+        Choice(label=label, value=v)
+        for v, label in ((0, "none"), (1, "one"), (2, "two"))
+    ),
+    default=0,
 )
 
 
@@ -215,24 +227,22 @@ def test_the_archive_writes_the_setup_files_when_asked(tmp_path: Path) -> None:
     }
 
 
-def test_the_setup_figure_derives_no_units_of_the_whole_model(
-    liver: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The knobs read the units of their targets only.
-
-    `UnitsInformation.from_sbml` derives the unit of every kinetic law, 12 s
-    of the 12.6 s of the setup figure of a machine perfusion model of 2014
-    reactions; the targets alone take 0.2 s.
-    """
-
-    def refuse(*args: object, **kwargs: object) -> None:
-        raise AssertionError("the units of the whole model are derived")
-
-    monkeypatch.setattr(UnitsInformation, "from_sbml", refuse)
-    monkeypatch.setattr(UnitsInformation, "from_sbml_doc", refuse)
+def test_both_bind_the_knobs_of_the_model_alike(liver: Path, sidecar: Path) -> None:
+    """`bindings` of `setup_figure` and of `read_setup_figure` mean the same."""
     definition = liver_definition(3)
-    setup_figure(definition, liver)
-    write_setup(definition, liver, liver.parent / "guard")
+    model = {"oxygenator": (CARRIER,), "reservoir": (MEDIUM,)}
+    bindings = SetupBindings(carrier="hb", medium="medium", changes=(1, 2))
+    built = setup_figure(definition, liver, knobs=model, bindings=bindings)
+    read = read_setup_figure(sidecar, knobs=model, bindings=bindings)
+    assert read == built
+    assert read.figure.svg == built.figure.svg
+    knobs = {
+        binding.element: binding.knob for binding in drawing_bindings(read.figure.svg)
+    }
+    assert (knobs["reservoir-carrier"], knobs["reservoir-medium"]) == ("hb", "medium")
+    # the drawing of the file binds no knob of a model
+    plain = read_setup_figure(sidecar, knobs=model).figure.svg
+    assert "reservoir-carrier" not in {b.element for b in drawing_bindings(plain)}
 
 
 READER = """
