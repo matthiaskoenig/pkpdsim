@@ -9,12 +9,15 @@ experiments state, so it needs nothing written by hand:
 - the readouts: one small panel per output which the experiments with data
   compare with their studies, the observables of their fit mappings
   (`READOUTS` at most, the most compared first), in the house units
-  (`house_unit`: a concentration in uM, an amount in umol, a rate in umol/hr);
+  (`house_unit`: a concentration in uM, an amount in umol, a rate in umol/hr),
+  labelled by the names of their entities with the names of the substances in
+  place of their ids (`_named`);
 - the page `dose`: a knob of the dose of every route and substance the
   experiments with data dose (`PODOSE_<s>`, `IVDOSE_<s>`, ... of
   `DOSE_TARGETS`, `DOSE_KNOBS` at most, the most studied first), a range from
-  0 to the largest studied dose with the studied doses as its stops, the most
-  studied dose of the first route as its default;
+  0 to the largest studied dose with the studied doses as its stops (labelled
+  to 3 significant digits), the most studied dose of the first route as its
+  default;
 - the page `protocol`: the doses repeated by a dosing protocol
   (`sbmlsim.panel.PanelDosing`), a choice of the interval (a single dose,
   once, twice or three times daily, `INTERVALS`) and the days of the dosing,
@@ -262,13 +265,14 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
         )
         return model.default_panels(sbml), None
     units = _units(sbml, readouts)
-    labels = {r: _label(sbml, r) for r in readouts}
+    substances = _substance_names(sbml)
+    labels = {r: _named(_label(sbml, r), substances) for r in readouts}
     time_unit = _time_unit(sbml)
     dose_knobs = _dose_knobs(
         studied.doses,
         ids,
         {t: _label(sbml, t) for t in studied.doses},
-        _substance_names(sbml),
+        substances,
     )
     zero = {
         target: 0.0
@@ -809,6 +813,18 @@ def _label(sbml: Path, selection: str) -> str:
     return re.sub(r"\s*\[[^\]]*\]$", "", name) or sid
 
 
+def _named(label: str, substances: Mapping[str, str]) -> str:
+    """A label with the names of the substances in place of their ids.
+
+    The library names an observer by the id of its substance, `arm vein
+    plasma concentration crtn`, which a reader of the app does not know, so
+    every id of a substance in a label, as a word of its own, is its name.
+    """
+    for sid, name in substances.items():
+        label = re.sub(rf"(?<![\w.]){re.escape(sid)}(?![\w.])", name, label)
+    return label
+
+
 def _substance_names(sbml: Path) -> dict[str, str]:
     """The names of the substances of a model by their id, from its species.
 
@@ -848,7 +864,7 @@ def _dose_knobs(
         route, substance = match.groups()
         largest = max(values)
         stops = tuple(
-            Choice(label=f"{_number(v)} mg", value=v) for v in sorted(set(values))
+            Choice(label=f"{_dose_label(v)} mg", value=v) for v in sorted(set(values))
         )
         substance_name = substances.get(substance, substance)
         label = names.get(target) or ""
@@ -872,6 +888,16 @@ def _dose_knobs(
             )
         )
     return knobs
+
+
+def _dose_label(value: float) -> str:
+    """A studied dose as its stop is labelled, to 3 significant digits.
+
+    A dose per body weight of a study is a dose of many digits at the body
+    weight of the model, `2197.96 mg`, which a stop shows as `2200 mg`; the
+    value of the stop is the dose itself.
+    """
+    return _number(float(f"{value:.3g}"))
 
 
 def _number(value: float) -> str:

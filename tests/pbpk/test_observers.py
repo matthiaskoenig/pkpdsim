@@ -458,6 +458,15 @@ def test_a_delta_is_the_change_of_an_observer_over_its_start(tmp_path: Path) -> 
         deltas=(ids.arm(S), "Ctwice_drg"),
     )
     path = build(d, tmp_path).flat_path
+    model = libsbml.readSBMLFromFile(str(path)).getModel()
+    # named by the name of its observer without the unit, not by its id
+    arm = model.getParameter(ids.arm(S)).getName().removesuffix(" [mM]")
+    assert model.getParameter(ids.delta(ids.arm(S))).getName() == (
+        f"change of {arm} over its start"
+    )
+    assert model.getParameter(ids.delta_base(ids.arm(S))).getName() == (
+        f"{arm} at the start"
+    )
     person = individuals(path)
     for changes in ({}, {"BW": 110.0, "f_renal_function": 0.3}):
         r = person(**changes)
