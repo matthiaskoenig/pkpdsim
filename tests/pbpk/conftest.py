@@ -621,7 +621,13 @@ def assert_reference_sbml(result: BuildResult) -> None:
     changed in the same branch and is in none of these files, because a
     requested term reaches the table of `docs/pbpk/annotation.md` and not the
     SBML; the switch `CKD_hepatic` itself is in every reference, off, and
-    carries the boolean domain.
+    carries the boolean domain. All twelve were rewritten for libsbml 5.22.0,
+    which writes the id and the name of an element of `comp` and `distrib` as
+    the attributes `id` and `name` of SBML Level 3 Version 2 core, after
+    `metaid` and `sboTerm`, where 5.21 wrote `comp:id`, `comp:name` and
+    `distrib:name` after the attributes of the package, and the `id` and
+    the `name` of a model definition first, where 5.21 wrote them after its
+    units (the spelling and the order of these attributes only).
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

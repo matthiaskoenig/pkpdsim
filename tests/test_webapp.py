@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pytest
 from sbmlsim.licenses import License
+from sbmlsim.panel import KNOB_ICONS
 from sbmlsim.project import Project
 from sbmlutils.factory import (
     Compartment,
@@ -26,7 +27,15 @@ from pkpdsim.sex import Sex
 
 if TYPE_CHECKING:
     from pkpdsim.model import PKPDModel
-from pkpdsim.webapp import INTERVALS, PROTOCOL_DAYS, _Studied, default_app
+from pkpdsim.webapp import (
+    DISEASES,
+    INTERVALS,
+    PROTOCOL_DAYS,
+    _disease_knob,
+    _scan_knob,
+    _Studied,
+    default_app,
+)
 
 
 class U(Units):
@@ -274,6 +283,73 @@ def test_the_pages_of_the_doses_the_diseases_and_the_scans(
     assert [v.id for v in app.variants] == ["male", "female"]
 
 
+def test_every_knob_of_the_default_app_names_the_icon_of_what_it_changes(
+    sbml: Path, studied: _Studied
+) -> None:
+    """A dose a pill, the dosing a clock, a disease its organ, a scan its parameter."""
+    panels, _ = default_app(_model(sbml, {"model": sbml}), sbml)
+    icons = {knob.id: knob.icon for panel in panels.values() for knob in panel.knobs}
+    assert icons == {
+        "PODOSE_x": "pill",
+        "IVDOSE_x": "pill",
+        "interval": "clock",
+        "days": "clock",
+        "renal": "kidney",
+        "BW": "body-weight",
+    }
+
+
+class _Diseased:
+    """A base of the experiments with the classes of every disease."""
+
+    renal_map: ClassVar[dict[str, float]] = {"Normal": 1.0, "Severe": 0.19}
+    cirrhosis_map: ClassVar[dict[str, float]] = {"Control": 0.0, "Severe": 0.95}
+    cardiac_map: ClassVar[dict[str, float]] = {"Control": 1.0, "NYHA IV": 0.4}
+
+
+def test_the_knob_of_a_disease_names_the_organ_it_impairs() -> None:
+    icons = {}
+    for disease in DISEASES:
+        knob = _disease_knob(disease, disease.targets[0], _Diseased, None)
+        assert knob is not None
+        icons[disease.key] = knob.icon
+    assert icons == {"renal": "kidney", "hepatic": "liver", "cardiac": "heart"}
+
+
+@pytest.mark.parametrize(
+    ("target", "icon"),
+    [
+        ("BW", "body-weight"),
+        ("BW0", "body-weight"),
+        ("FED", "food"),
+        ("GU__fed", "food"),
+        ("GU__FED_f_absorption", "food"),
+        ("f_renal_function", "kidney"),
+        ("KI__f_renal_function", "kidney"),
+        ("CP_severity", "liver"),
+        ("f_cirrhosis", "liver"),
+        ("HF_severity", "heart"),
+        ("f_cardiac_function", "heart"),
+        ("LI__cyp2d6_ac", "gene"),
+        # the activity of one enzyme stands for a genotype, an inhibition or an
+        # induction alike, an infusion rate and a release for no icon
+        ("LI__f_cyp3a4", None),
+        ("GU__f_abcb1", None),
+        ("Ri_ged", None),
+        ("f_dis_release_tor", None),
+        ("BWx", None),
+    ],
+)
+def test_the_knob_of_a_scan_names_the_icon_of_its_parameter(
+    target: str, icon: str | None
+) -> None:
+    spec = {"parameter": target, "default": 1.0, "range": [0.5, 1.0, 2.0]}
+    knob = _scan_knob(spec, {target}, set())
+    assert knob is not None
+    assert knob.icon == icon
+    assert icon is None or icon in KNOB_ICONS
+
+
 def test_the_app_names_the_licenses_of_the_release(
     sbml: Path, studied: _Studied
 ) -> None:
@@ -476,6 +552,10 @@ def test_the_choices_of_a_lobe_are_the_intervention_and_none(
     assert [c.label for c in portal.choices] == ["open", "ligated"]
     present = knobs[f"f_present_{LOBES[0]}"]
     assert [c.label for c in present.choices] == ["in place", "resected"]
+    # a ligation stops the flow through a vessel, a resection is surgery
+    assert portal.icon == "blood-flow"
+    assert knobs[f"g_ha_{LOBES[0]}"].icon == "blood-flow"
+    assert present.icon == "scalpel"
 
 
 def test_a_model_without_lobes_gets_no_lobe_page(sbml: Path, studied: _Studied) -> None:
