@@ -400,6 +400,13 @@ def _delta_objects(definition: PBPKDefinition, top: _Top) -> list[Sbase]:
         if isinstance(o, Parameter) and not o.constant and o.replacedBy is not None
     }
     units = {str(o.sid): o.unit for o in top.objects if isinstance(o, Parameter)}
+    # the name of an observer without the unit the library names it with,
+    # `arm vein plasma concentration crtn [mM]`, its id without a name
+    names = {
+        str(o.sid): re.sub(r"\s*\[[^\]]*\]$", "", o.name or "") or str(o.sid)
+        for o in top.objects
+        if isinstance(o, Parameter)
+    }
     known = {
         str(o.sid)
         for o in top.objects
@@ -434,7 +441,7 @@ def _delta_objects(definition: PBPKDefinition, top: _Top) -> list[Sbase]:
                     None,
                     unit,
                     constant=True,
-                    name=f"{d} at the start",
+                    name=f"{names[d]} at the start",
                     sboTerm=_SBO_PARAMETER,
                     notes=f"The value of `{d}` at the start of the simulation, after "
                     "the changes before it (`PBPKDefinition.deltas`).\n\n"
@@ -442,14 +449,14 @@ def _delta_objects(definition: PBPKDefinition, top: _Top) -> list[Sbase]:
                 ),
                 "observer",
             ),
-            initial_assignment(base, d, unit, f"{d} at the start"),
+            initial_assignment(base, d, unit, f"{names[d]} at the start"),
             annotate(
                 Parameter(
                     change,
                     None,
                     unit,
                     constant=False,
-                    name=f"change of {d} over its start",
+                    name=f"change of {names[d]} over its start",
                     sboTerm=_SBO_PARAMETER,
                     notes=f"The change of `{d}` over its value at the start "
                     "(`PBPKDefinition.deltas`).\n\n"
@@ -457,7 +464,7 @@ def _delta_objects(definition: PBPKDefinition, top: _Top) -> list[Sbase]:
                 ),
                 "observer",
             ),
-            AssignmentRule(change, f"{d} - {base}", unit, name=f"change of {d}"),
+            AssignmentRule(change, f"{d} - {base}", unit, name=f"change of {names[d]}"),
         ]
     return objects
 

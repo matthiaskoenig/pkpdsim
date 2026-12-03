@@ -585,3 +585,40 @@ def test_a_readout_is_drawn_in_the_house_unit_of_its_dimension(
     assert webapp.house_unit(unit) == shown
     readout = {"id": "x", "label": "x", "kind": "k", **({"unit": unit} if unit else {})}
     assert webapp.readout_unit(readout) == shown
+
+
+def test_a_label_names_the_substance_and_not_its_id() -> None:
+    """A word of a label which is the id of a substance is its name.
+
+    The library names its observers by the id of their substance; the label of
+    a readout reads the name, an id inside another id or a number stays.
+    """
+    names = {"crtn": "creatinine", "cr": "creatine"}
+    assert (
+        webapp._named("arm vein plasma concentration crtn", names)
+        == "arm vein plasma concentration creatinine"
+    )
+    assert (
+        webapp._named(
+            "change of arm vein plasma concentration cr over its start", names
+        )
+        == "change of arm vein plasma concentration creatine over its start"
+    )
+    assert webapp._named("Carm_crtn and cr.5", names) == "Carm_crtn and cr.5"
+
+
+@pytest.mark.parametrize(
+    ("dose", "label"),
+    [
+        (2197.96, "2200"),
+        (13187.7, "13200"),
+        (12.5, "12.5"),
+        (100.0, "100"),
+        (0.125, "0.125"),
+    ],
+)
+def test_a_dose_stop_is_labelled_to_3_significant_digits(
+    dose: float, label: str
+) -> None:
+    """A studied dose of many digits, a dose per body weight, is labelled short."""
+    assert webapp._dose_label(dose) == label
