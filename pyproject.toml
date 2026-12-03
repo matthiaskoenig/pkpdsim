@@ -134,8 +134,10 @@ dependencies = [
     # and reads the declarations of a project through `Project.load_*`; 0.66.0
     # requires the data license of a release (`ReleaseSettings.data_license`), names
     # it in the licenses of an app and writes `panel/2` and `panelbundle/4`;
-    # 0.66.2 releases the first version of a model repository without a DOI
-    "sbmlsim>=0.66.2",
+    # 0.66.2 releases the first version of a model repository without a DOI;
+    # 0.67.0 writes `panelbundle/5` with the population panels and ships sbmlsim-web
+    # 0.12.0 in the web app
+    "sbmlsim>=0.67.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -162,8 +164,10 @@ dependencies = [
     # 0.63.0 (`panelbundle/2`, the planner which resumes a fold only in a chain);
     # 0.62.0 is the floor of sbmlsim 0.64.0 (`panelbundle/3`, `livefigure/2`) and
     # finds the roots of a grid with a change, e.g. a pump flow of 0; 0.64.0 is the
-    # floor of sbmlsim 0.66.0 (`panelbundle/4`, `panel/2`, bands of up to 256 draws)
-    "sbmlsim-core>=0.64.0",
+    # floor of sbmlsim 0.66.0 (`panelbundle/4`, `panel/2`, bands of up to 256 draws);
+    # 0.66.1 is the floor of sbmlsim 0.67.0 (`panelbundle/5`, the population panels,
+    # the room of the tick labels of an axis)
+    "sbmlsim-core>=0.66.1",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0

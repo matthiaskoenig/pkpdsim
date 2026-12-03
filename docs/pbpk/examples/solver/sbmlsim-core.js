@@ -1,4 +1,4 @@
-// sbmlsim-core 0.64.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.66.1, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -38,6 +38,7 @@ var sbmlsimCore = (() => {
     WORKER_SOURCE: () => WORKER_SOURCE,
     attachFigure: () => attachFigure,
     blobWorkers: () => blobWorkers,
+    boxStats: () => boxStats,
     createChaos: () => createChaos,
     createCompiler: () => createCompiler,
     createInlineEndpoint: () => createInlineEndpoint,
@@ -47,6 +48,7 @@ var sbmlsimCore = (() => {
     createStats: () => createStats,
     createUncertainty: () => createUncertainty,
     formatValue: () => formatValue,
+    histogram: () => histogram,
     hydrateFigures: () => hydrateFigures,
     loadPlot: () => loadPlot,
     openPetab: () => openPetab
@@ -1289,10 +1291,13 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.64.0";
+  var CORE_VERSION = "0.66.1";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
-  var BUNDLE_CONTRACT = "panelbundle/4";
+  var BUNDLE_CONTRACT = "panelbundle/5";
   var PANEL_CONTRACT = "panel/2";
+  var POPULATION_CONTRACT = "populationpanel/1";
+  var POPULATION_RESULT_CONTRACT = "populationresult/1";
+  var MAX_POPULATION_SIMULATIONS = 4096;
   var MAX_RUN_BYTES = 64 * 1024 * 1024;
   var MAX_ID = 128;
   var MAX_KNOBS = 16;
@@ -1301,6 +1306,7 @@ var sbmlsimCore = (() => {
   var DEFAULT_LIMITS = Object.freeze({ knobs: MAX_KNOBS, grid: MAX_GRID });
   var MAX_QUEUED_SIMULATIONS = 256;
   var REQUEST_FIELDS = /* @__PURE__ */ new Set(["values", "grid", "variant", "draws"]);
+  var POPULATION_FIELDS = /* @__PURE__ */ new Set(["values", "scan", "variant"]);
   var HttpError = class extends Error {
     constructor(status, detail, headers = {}) {
       super(detail);
@@ -1460,8 +1466,9 @@ var sbmlsimCore = (() => {
     if (parts.length < 4 || parts[0] !== "api" || parts[1] !== "models") return null;
     const model = parts[2];
     if (parts.length === 4 && parts[3] === "app") return { name: "app", method: "GET", model };
-    if ((parts[3] === "maps" || parts[3] === "figures") && (parts.length === 5 || parts.length === 6)) {
-      const kind = parts[3] === "maps" ? "map" : "figure";
+    const kinds = { maps: "map", figures: "figure", populations: "population" };
+    if (Object.hasOwn(kinds, parts[3]) && (parts.length === 5 || parts.length === 6)) {
+      const kind = kinds[parts[3]];
       if (parts.length === 5) return { name: kind, method: "GET", model, panel: parts[4] };
       if (parts[5] === "simulate") return { name: `${kind}Simulate`, method: "POST", model, panel: parts[4] };
       return null;
@@ -1531,6 +1538,39 @@ var sbmlsimCore = (() => {
     }
     return { values, grid, variant, draws };
   }
+  function readPopulationBody(text2) {
+    let body;
+    try {
+      body = text2 === null || text2 === "" ? {} : JSON.parse(text2);
+    } catch {
+      throw new HttpError(422, "The body of a run of a population is no JSON.");
+    }
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
+      throw new HttpError(422, "The body of a run of a population is no JSON object.");
+    }
+    const unknown = Object.keys(body).filter((key) => !POPULATION_FIELDS.has(key));
+    if (unknown.length > 0) {
+      throw new HttpError(422, `The body of a run of a population has the unknown fields ${pyList(unknown.sort())}; its fields are ['scan', 'values', 'variant'].`);
+    }
+    const values = body.values ?? {};
+    if (typeof values !== "object" || Array.isArray(values)) throw new HttpError(422, "The field 'values' is no mapping of knob ids.");
+    const ids = Object.keys(values);
+    if (ids.length > MAX_KNOBS) throw new HttpError(422, `The field 'values' names ${ids.length} knobs, over the limit of ${MAX_KNOBS}.`);
+    for (const id of ids) {
+      if (id.length > MAX_ID) throw new HttpError(422, `A knob id of the field 'values' is longer than ${MAX_ID} characters.`);
+      const value = values[id];
+      if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) {
+        throw new HttpError(422, `The value of the knob '${id}' is no finite number or null.`);
+      }
+    }
+    const scan = body.scan;
+    if (typeof scan !== "number" || !Number.isFinite(scan)) throw new HttpError(422, "The value of the scan is no finite number.");
+    const variant = body.variant ?? "";
+    if (typeof variant !== "string" || variant.length > MAX_ID) {
+      throw new HttpError(422, `The variant is no text of at most ${MAX_ID} characters.`);
+    }
+    return { values, scan, variant };
+  }
   function checkLimits(values, grid, limits) {
     for (const [name, mapping] of [["values", values], ["grid", grid]]) {
       const n = Object.keys(mapping).length;
@@ -1588,6 +1628,38 @@ var sbmlsimCore = (() => {
         );
       }
     }
+  }
+  function populationState(id, knobs, axis, scanValues, values, scan) {
+    const byId = new Map(knobs.map((knob) => [knob.id, knob]));
+    const unknown = Object.keys(values).filter((knob) => !byId.has(knob)).sort();
+    if (unknown.length > 0) {
+      throw new HttpError(422, `${pyList(unknown)} are no knobs of the population panel '${id}', which has ${pyList([...byId.keys()].sort())}.`);
+    }
+    if (Object.hasOwn(values, axis)) {
+      throw new HttpError(422, `The knob '${axis}' of the population panel '${id}' is the knob of its scan, whose value a run takes from the value of the scan.`);
+    }
+    if (!scanValues.includes(scan)) {
+      throw new HttpError(422, `The value ${scan} of the scan of the knob '${axis}' of the population panel '${id}' is none of its values [${scanValues.join(", ")}].`);
+    }
+    for (const [knob, value] of Object.entries(values)) {
+      if (value === null && !byId.get(knob).optional) {
+        throw new HttpError(422, `The knob '${knob}' of the population panel '${id}' is not optional, so its value is never unknown (\`null\`).`);
+      }
+    }
+    for (const [knob, value] of Object.entries(values)) {
+      if (value === null) continue;
+      const taken = noValueOf(byId.get(knob), value);
+      if (taken) throw new HttpError(422, `The value ${value} of the knob '${knob}' of the panel '${id}' is ${taken}.`);
+    }
+    const numbers2 = {};
+    const known = {};
+    for (const knob of knobs) {
+      const given = Object.hasOwn(values, knob.id) ? values[knob.id] : null;
+      const has = given !== null;
+      numbers2[knob.id] = knob.id === axis ? scan : has ? given : knob.default;
+      if (knob.optional) known[knob.id] = has ? 1 : 0;
+    }
+    return { numbers: numbers2, known };
   }
   function abortable(promise, signal) {
     if (!signal) return promise;
@@ -1865,58 +1937,126 @@ var sbmlsimCore = (() => {
   function truth(value) {
     return value !== 0;
   }
-  function formConstant(value, state) {
-    if (typeof value === "number") return value;
-    const [operator, a, b] = value;
+  var REDUCING = /* @__PURE__ */ Symbol("reducing");
+  function evaluate(tree, scope) {
+    if (typeof tree === "number") return tree;
+    const [operator, a, b] = tree;
     switch (operator) {
-      case "knob": {
-        const number2 = state[a];
-        if (typeof number2 !== "number") throw new Error(`a form reads the knob ${a}, which has no value`);
-        return number2;
+      case "knob":
+        return leaf(scope.state, tree);
+      case "known":
+        return leaf(scope.known, tree);
+      case "draw":
+        return leaf(scope.draws, tree);
+      case "scalar":
+        return leaf(scope.scalars, tree);
+      case "sel": {
+        const curve = scope.curves?.[a];
+        if (curve === void 0) throw new Error(`a tree reads the selection ${a}, which its run has not`);
+        if (typeof scope.row !== "number") throw new Error(`a tree reads the selection ${a} outside of a reduction`);
+        const value = curve[scope.row];
+        return value === null ? NaN : value;
       }
       case "neg":
-        return -formConstant(a, state);
+        return -evaluate(a, scope);
       case "+":
-        return formConstant(a, state) + formConstant(b, state);
+        return evaluate(a, scope) + evaluate(b, scope);
       case "-":
-        return formConstant(a, state) - formConstant(b, state);
+        return evaluate(a, scope) - evaluate(b, scope);
       case "*":
-        return formConstant(a, state) * formConstant(b, state);
+        return evaluate(a, scope) * evaluate(b, scope);
       case "/":
-        return formConstant(a, state) / formConstant(b, state);
+        return evaluate(a, scope) / evaluate(b, scope);
       case "^":
-        return numpyPower(formConstant(a, state), formConstant(b, state));
+        return numpyPower(evaluate(a, scope), evaluate(b, scope));
       case "fn": {
         const fn = TREE_FUNCTIONS[a];
-        if (!fn) throw new Error(`a form calls the function ${a}`);
-        const args = value.slice(2).map((argument) => formConstant(argument, state));
-        return fn(...args);
+        if (!fn) throw new Error(`a tree calls the function ${a}`);
+        return fn(...tree.slice(2).map((argument) => evaluate(argument, scope)));
       }
       case "!":
-        return truth(formConstant(a, state)) ? 0 : 1;
+        return truth(evaluate(a, scope)) ? 0 : 1;
       case "&&":
-        return truth(formConstant(a, state)) && truth(formConstant(b, state)) ? 1 : 0;
+        return truth(evaluate(a, scope)) && truth(evaluate(b, scope)) ? 1 : 0;
       case "||":
-        return truth(formConstant(a, state)) || truth(formConstant(b, state)) ? 1 : 0;
+        return truth(evaluate(a, scope)) || truth(evaluate(b, scope)) ? 1 : 0;
       case "piecewise": {
-        const parts = value.slice(1);
-        if (parts.length % 2 !== 1) throw new Error(`a form has a piecewise of ${parts.length} parts`);
+        const parts = tree.slice(1);
+        if (parts.length % 2 !== 1) throw new Error(`a tree has a piecewise of ${parts.length} parts`);
         for (let k = 0; k + 1 < parts.length; k += 2) {
-          if (truth(formConstant(parts[k + 1], state))) return formConstant(parts[k], state);
+          if (truth(evaluate(parts[k + 1], scope))) return evaluate(parts[k], scope);
         }
-        return formConstant(parts[parts.length - 1], state);
+        return evaluate(parts[parts.length - 1], scope);
       }
+      case "at":
+      case "max":
+      case "min":
+      case "loglinear_intercept":
+      case "loglinear_slope":
+        return reduced(tree, scope);
       default: {
         const compare = COMPARISONS[operator];
-        if (compare) return compare(formConstant(a, state), formConstant(b, state)) ? 1 : 0;
-        throw new Error(`a form has the operator ${operator}`);
+        if (compare) return compare(evaluate(a, scope), evaluate(b, scope)) ? 1 : 0;
+        throw new Error(`a tree has the operator ${operator}`);
       }
     }
+  }
+  function leaf(values, [kind, name]) {
+    const number2 = values?.[name];
+    if (typeof number2 !== "number") throw new Error(`a tree reads the ${kind} ${name}, which has no value`);
+    return number2;
+  }
+  function reduced(tree, scope) {
+    const [operator, x, t0, t1] = tree;
+    if (scope[REDUCING]) throw new Error(`a tree has the reduction ${operator} inside of a reduction`);
+    const times = scope.times;
+    if (times === void 0) throw new Error(`a tree has the reduction ${operator}, which needs the times of its run`);
+    const inner = { ...scope, [REDUCING]: true, row: 0 };
+    const at = (row) => {
+      inner.row = row;
+      return evaluate(x, inner);
+    };
+    if (operator === "at") {
+      const row = lastRowAt(times, t0);
+      if (row < 0) throw new Error(`the time ${t0} of at is no output time of the run`);
+      return at(row);
+    }
+    if (operator === "max" || operator === "min") {
+      const larger = operator === "max";
+      let extreme = NaN;
+      for (let row = 0; row < times.length; row += 1) {
+        if (!Number.isFinite(times[row])) continue;
+        const value = at(row);
+        if (Number.isNaN(value)) continue;
+        if (Number.isNaN(extreme) || (larger ? value > extreme : value < extreme)) extreme = value;
+      }
+      return extreme + 0;
+    }
+    let n = 0;
+    let st = 0;
+    let sl = 0;
+    let stt = 0;
+    let stl = 0;
+    for (let row = 0; row < times.length; row += 1) {
+      const t = times[row];
+      if (!(t0 <= t && t <= t1)) continue;
+      const value = at(row);
+      if (!(Number.isFinite(value) && value > 0)) continue;
+      const log = Math.log(value);
+      n += 1;
+      st += t;
+      sl += log;
+      stt += t * t;
+      stl += t * log;
+    }
+    if (n < 3) return NaN;
+    const slope = (n * stl - st * sl) / (n * stt - st * st);
+    return operator === "loglinear_slope" ? slope : Math.exp((sl - slope * st) / n);
   }
   function formApplies(form, state) {
     if (!Object.entries(form.at ?? {}).every(([knob, value]) => state[knob] === value)) return false;
     const when = form.when ?? null;
-    return when === null || truth(formConstant(when, state));
+    return when === null || truth(evaluate(when, { state }));
   }
   function conditionalForm(form) {
     return Object.keys(form.at ?? {}).length > 0 || (form.when ?? null) !== null;
@@ -1928,14 +2068,15 @@ var sbmlsimCore = (() => {
       return byTime.get(time);
     };
     for (const [time, target, value] of run.changes ?? []) at(time).values.push([target, value]);
+    const scope = { state };
     for (const form of run.forms ?? []) {
       if (!formApplies(form, state)) continue;
       const change = at(form.time);
       change.forms ??= [];
       change.forms.push({
         target: form.target,
-        constant: formConstant(form.constant, state),
-        terms: form.terms.map(([selection, factor]) => [selection, formConstant(factor, state)])
+        constant: evaluate(form.constant, scope),
+        terms: form.terms.map(([selection, factor]) => [selection, evaluate(factor, scope)])
       });
     }
     for (const change of doseChanges(run, state)) at(change.time).increments.push(...change.increments);
@@ -1972,43 +2113,12 @@ var sbmlsimCore = (() => {
     if (a === -1 && (b === Infinity || b === -Infinity)) return 1;
     return a ** b;
   }
-  function treeValue(tree, curves, state, row) {
-    if (typeof tree === "number") return tree;
-    const [operator, a, b, c] = tree;
-    switch (operator) {
-      case "sel": {
-        const curve = curves[a];
-        if (curve === void 0) throw new Error(`a formula reads the selection ${a}, which its run has not`);
-        const value = curve[row];
-        return value === null ? NaN : value;
-      }
-      case "knob":
-        return formConstant(tree, state);
-      case "neg":
-        return -treeValue(a, curves, state, row);
-      case "fn": {
-        const fn = TREE_FUNCTIONS[a];
-        if (fn === void 0) throw new Error(`a formula calls the function ${a}`);
-        return c === void 0 ? fn(treeValue(b, curves, state, row)) : fn(treeValue(b, curves, state, row), treeValue(c, curves, state, row));
-      }
-      case "+":
-        return treeValue(a, curves, state, row) + treeValue(b, curves, state, row);
-      case "-":
-        return treeValue(a, curves, state, row) - treeValue(b, curves, state, row);
-      case "*":
-        return treeValue(a, curves, state, row) * treeValue(b, curves, state, row);
-      case "/":
-        return treeValue(a, curves, state, row) / treeValue(b, curves, state, row);
-      case "^":
-        return numpyPower(treeValue(a, curves, state, row), treeValue(b, curves, state, row));
-      default:
-        throw new Error(`a formula has the operator ${operator}`);
-    }
-  }
   function bindingValues(recipe, curves, state, rows) {
     const out = new Array(rows);
+    const scope = { state, curves, row: 0 };
     for (let row = 0; row < rows; row += 1) {
-      let value = treeValue(recipe.tree, curves, state, row);
+      scope.row = row;
+      let value = evaluate(recipe.tree, scope);
       if (recipe.factor !== 1) value *= recipe.factor;
       out[row] = Number.isFinite(value) ? value : null;
     }
@@ -2235,6 +2345,32 @@ var sbmlsimCore = (() => {
       }
       return answer;
     };
+    const pointsRunner = (pool, info, run, list) => async (runSignal) => {
+      const slots = simulationSlots(pool, maxQueuedSimulations);
+      const output = outputOf(run);
+      const steadyState = steadyStateOf(run);
+      return Promise.all(
+        list.map(
+          ({ preinit, changes }) => slots.run(() => {
+            const request = {
+              contract: "simulation/1",
+              start: run.start,
+              end: run.end,
+              output,
+              preinit,
+              changes,
+              steady_state: steadyState,
+              selections: info.selections,
+              settings: info.settings
+            };
+            return pool.simulate(info.poolKey, request, { signal: runSignal }).catch((error) => {
+              if (error instanceof EngineError) return null;
+              throw error;
+            });
+          }, runSignal)
+        )
+      );
+    };
     const simulate = async (bundleData, pool, model, panel, text2, signal) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { values, grid, variant, draws } = readBody(text2);
@@ -2261,34 +2397,8 @@ var sbmlsimCore = (() => {
         });
         return { preinit: preinitOf(run, knobs, state, `the panel ${panel}`), changes: changesOf(run, state) };
       });
-      const slots = simulationSlots(pool, maxQueuedSimulations);
       const output = outputOf(run);
-      const steadyState = steadyStateOf(run);
-      const runner = (list) => async (runSignal) => (
-        // an error of the engine is a point which failed, any other error fails the run; the
-        // simulations wait for a slot of the pool (`MAX_QUEUED_SIMULATIONS`) in the order of the list
-        Promise.all(
-          list.map(
-            ({ preinit, changes }) => slots.run(() => {
-              const request = {
-                contract: "simulation/1",
-                start: run.start,
-                end: run.end,
-                output,
-                preinit,
-                changes,
-                steady_state: steadyState,
-                selections: info.selections,
-                settings: info.settings
-              };
-              return pool.simulate(info.poolKey, request, { signal: runSignal }).catch((error) => {
-                if (error instanceof EngineError) return null;
-                throw error;
-              });
-            }, runSignal)
-          )
-        )
-      );
+      const runner = (list) => pointsRunner(pool, info, run, list);
       const rowsOf = (list) => {
         const out = {};
         const failedAt = [];
@@ -2625,6 +2735,128 @@ var sbmlsimCore = (() => {
         status: { ok: failed.length === 0, simulations: keys.length, failed }
       };
     };
+    const populationOf = (bundleData, model, id, variant) => {
+      const answer = answersOf(bundleData, model, variant).populations?.[id];
+      if (!answer) {
+        const within = variant === "" ? "" : ` in its variant '${variant}'`;
+        throw new HttpError(404, `'${id}' is no population panel of the model '${model}'${within}.`);
+      }
+      const declaration = answer.declaration;
+      if (declaration?.contract !== POPULATION_CONTRACT) {
+        throw new Error(`the population ${id} is declared in the contract ${declaration?.contract}, not ${POPULATION_CONTRACT}`);
+      }
+      const n = declaration.population?.n;
+      const k = (declaration.scan?.values ?? []).length;
+      if (!Number.isSafeInteger(n) || n < 1 || n > MAX_DRAWS) {
+        throw new Error(`the population ${id} declares ${n} patients, not 1 to ${MAX_DRAWS}`);
+      }
+      if (n * k > MAX_POPULATION_SIMULATIONS) {
+        throw new Error(`the population ${id} declares ${n} patients over ${k} values of its scan, ${n * k} simulations, more than ${MAX_POPULATION_SIMULATIONS}`);
+      }
+      const rows = answer.run?.scores?.values?.length;
+      if (rows !== n) throw new Error(`the run of the population ${id} carries ${rows} rows of scores, not the ${n} patients of its declaration`);
+      return answer;
+    };
+    const simulatePopulation = async (bundleData, pool, model, id, text2, signal) => {
+      const started = globalThis.performance?.now() ?? Date.now();
+      const { values, scan, variant } = readPopulationBody(text2);
+      const answer = populationOf(bundleData, model, id, variant);
+      const { declaration, run } = answer;
+      const knobs = declaration.axes ?? [];
+      const axis = declaration.scan.knob;
+      const { numbers: numbers2, known } = populationState(id, knobs, axis, declaration.scan.values, values, scan);
+      if ((run.output ?? "grid") !== "times" || !Array.isArray(run.times)) {
+        throw new Error(`the run of the population ${id} outputs ${JSON.stringify(run.output)}, not its times`);
+      }
+      const info = await abortable(modelOf(bundleData, pool, run.model), signal);
+      const base = new Map(preinitOf(run, knobs, numbers2, `the population ${id}`));
+      const flags = run.known ?? {};
+      for (const knob of Object.keys(known)) {
+        if (!Object.hasOwn(flags, knob)) throw new Error(`the run of the population ${id} has no flag of its optional knob ${knob}`);
+      }
+      for (const [knob, parameter] of Object.entries(flags)) {
+        if (typeof known[knob] !== "number") throw new Error(`the run of the population ${id} flags ${knob}, which is no optional knob`);
+        base.set(parameter, known[knob]);
+      }
+      const parameters = run.scores.parameters;
+      const changes = changesOf(run, numbers2);
+      const points = run.scores.values.map((row) => {
+        if (row.length !== parameters.length) throw new Error(`the run of the population ${id} has a row of ${row.length} scores, not ${parameters.length}`);
+        const preinit = new Map(base);
+        parameters.forEach((parameter, k) => preinit.set(parameter, row[k]));
+        return { preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), changes };
+      });
+      const runKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, points]);
+      const results = await runs.get(runKey, pointsRunner(pool, info, run, points), signal);
+      const doubled = changeTimes(run);
+      const times = run.times.flatMap((time) => doubled.has(time) ? [time, time] : [time]);
+      const n = points.length;
+      const finite2 = (value) => Number.isFinite(value) ? value : null;
+      const scalars = Object.fromEntries(run.scalars.map((spec) => [spec.id, new Array(n).fill(null)]));
+      const draws = Object.fromEntries(Object.keys(run.draws).map((name) => [name, new Array(n).fill(null)]));
+      const failed = [];
+      results.forEach((result, patient) => {
+        if (result === null) {
+          failed.push(patient);
+          return;
+        }
+        const rows = rowsOfRun(run, result);
+        if (rows.length !== times.length) throw new Error(`the run of the population ${id} has ${rows.length} rows, its times ${times.length}`);
+        const width = result.columns.length;
+        const curves = {};
+        for (const [curve, spec] of Object.entries(run.curves ?? {})) {
+          if (spec.factor !== 1 || (spec.conversion ?? null) !== null) {
+            throw new Error(`the curve ${curve} of the population ${id} is converted, not in the units of the model`);
+          }
+          const column = result.columns.indexOf(spec.selection);
+          if (column < 0) throw new Error(`the model ${run.model} does not select ${spec.selection}`);
+          curves[curve] = rows.map((r) => result.values[r * width + column]);
+        }
+        const drawn = {};
+        for (const [name, curve] of Object.entries(run.draws)) {
+          if (!curves[curve]) throw new Error(`the run of the population ${id} has no curve ${curve} of the draw ${name}`);
+          drawn[name] = curves[curve][0];
+          draws[name][patient] = finite2(drawn[name]);
+        }
+        const derived = {};
+        const scope = { state: numbers2, curves, times, known, draws: drawn, scalars: derived };
+        for (const spec of run.scalars) {
+          const value = evaluate(spec.tree, scope);
+          derived[spec.id] = value;
+          scalars[spec.id][patient] = finite2(spec.factor !== 1 ? value * spec.factor : value);
+        }
+      });
+      const resolved = {};
+      for (const knob of knobs) {
+        if (knob.id === axis) continue;
+        if (Object.hasOwn(values, knob.id)) resolved[knob.id] = values[knob.id];
+        else resolved[knob.id] = knob.optional ? null : knob.default;
+      }
+      const specHash = await sha256Hex(
+        canonicalJson({
+          contract: POPULATION_RESULT_CONTRACT,
+          model,
+          population: id,
+          variant,
+          declaration,
+          model_sha256: run.model_sha256,
+          values: resolved,
+          scan,
+          engine: ENGINE,
+          settings: hashedSettings(bundleData, run.model)
+        })
+      );
+      return {
+        contract: POPULATION_RESULT_CONTRACT,
+        spec_hash: specHash,
+        scan,
+        scalars,
+        draws,
+        units: Object.fromEntries(run.scalars.map((spec) => [spec.id, spec.unit ?? null])),
+        provenance: provenanceOf(bundleData, model, id, run, started),
+        status: { ok: failed.length === 0, patients: n, failed }
+      };
+    };
     async function endpoint(input, init = {}) {
       const { url, method, signal, body } = await readInput(input, init ?? {});
       signal?.throwIfAborted();
@@ -2646,14 +2878,15 @@ var sbmlsimCore = (() => {
           signal
         );
         if (target.model !== data.model) throw new HttpError(404, `'${target.model}' is no model of this service.`);
-        const runners = { simulate, mapSimulate: simulateMap, figureSimulate: simulateFigure };
+        const runners = { simulate, mapSimulate: simulateMap, figureSimulate: simulateFigure, populationSimulate: simulatePopulation };
         if (target.name in runners) {
           let answer2;
           try {
             answer2 = await runners[target.name](data, pool, target.model, target.panel, body, signal);
           } catch (error) {
             if (error instanceof HttpError || error === signal?.reason) throw error;
-            throw new HttpError(500, `The panel '${target.panel}' of the model '${target.model}' did not run: ${error.message}`);
+            const what = { simulate: "panel", mapSimulate: "map panel", figureSimulate: "live figure", populationSimulate: "population panel" }[target.name];
+            throw new HttpError(500, `The ${what} '${target.panel}' of the model '${target.model}' did not run: ${error.message}`);
           }
           return json(200, answer2);
         }
@@ -2662,6 +2895,9 @@ var sbmlsimCore = (() => {
           const app = answersOf(data, target.model, variant).app;
           if (app === null || app === void 0) throw new HttpError(404, `The model '${target.model}' declares no app.`);
           return json(200, app);
+        }
+        if (target.name === "population") {
+          return json(200, populationOf(data, target.model, target.panel, variant).declaration);
         }
         if (target.name === "map" || target.name === "figure") {
           return json(200, partOf(data, target.model, target.name, target.panel, variant).declaration);
@@ -5491,6 +5727,135 @@ var sbmlsimCore = (() => {
       DESIGNS: Object.freeze(constants.DESIGNS),
       QUANTILES: Object.freeze(Array.from(constants.QUANTILES))
     });
+  }
+
+  // summary.mjs
+  var WHISKERS = 1.5;
+  var DEFAULT_BINS = 20;
+  function finite(values) {
+    const kept = [];
+    for (const value of values) if (Number.isFinite(value)) kept.push(value + 0);
+    return kept;
+  }
+  function percentile2(sorted, q) {
+    if (!(q >= 0 && q <= 100)) {
+      throw new RangeError(`percentiles must be in the range [0, 100], not ${String(q)}`);
+    }
+    const n = sorted.length;
+    if (n === 0) throw new RangeError("the percentile of an empty sample");
+    const at = q / 100 * (n - 1);
+    let low;
+    let high;
+    let t;
+    if (at >= n - 1) {
+      low = n - 1;
+      high = n - 1;
+      t = at - -1;
+    } else {
+      low = Math.floor(at);
+      high = low + 1;
+      t = at - low;
+    }
+    const a = sorted[low];
+    const b = sorted[high];
+    const difference = b - a;
+    return t >= 0.5 ? b - difference * (1 - t) : a + difference * t;
+  }
+  function boxStats(values, whis = WHISKERS) {
+    const x = finite(values);
+    if (x.length === 0) return null;
+    const sorted = Float64Array.from(x).sort();
+    const q1 = percentile2(sorted, 25);
+    const median = percentile2(sorted, 50);
+    const q3 = percentile2(sorted, 75);
+    const iqr = q3 - q1;
+    const low = q1 - whis * iqr;
+    const high = q3 + whis * iqr;
+    let insideHigh = null;
+    let insideLow = null;
+    for (const v of x) {
+      if (v <= high && (insideHigh === null || v > insideHigh)) insideHigh = v;
+      if (v >= low && (insideLow === null || v < insideLow)) insideLow = v;
+    }
+    const highWhisker = insideHigh !== null && insideHigh > q3 ? insideHigh : q3;
+    const lowWhisker = insideLow !== null && insideLow < q1 ? insideLow : q1;
+    return {
+      low_whisker: lowWhisker,
+      q1,
+      median,
+      q3,
+      high_whisker: highWhisker,
+      outliers: x.filter((v) => v < lowWhisker || v > highWhisker)
+    };
+  }
+  function histogram(values, bins = DEFAULT_BINS) {
+    if (!Number.isInteger(bins) || bins < 1) {
+      throw new TypeError(`the number of bins is a positive integer, not ${String(bins)}`);
+    }
+    const x = finite(values);
+    if (x.length === 0) return null;
+    let first = x[0];
+    let last = x[0];
+    for (const v of x) {
+      if (v < first) first = v;
+      if (v > last) last = v;
+    }
+    const [lo, hi] = [first, last];
+    if (first === last) {
+      first -= 0.5;
+      last += 0.5;
+    }
+    const edges = linspace(first, last, bins);
+    if (!increasing(edges)) return widened(x, lo, hi, bins);
+    const delta = last - first;
+    const counts = new Array(bins).fill(0);
+    for (const v of x) {
+      let index = Math.trunc((v - first) / delta * bins);
+      if (index === bins) index -= 1;
+      if (v < edges[index]) index -= 1;
+      if (v >= edges[index + 1] && index !== bins - 1) index += 1;
+      counts[index] += 1;
+    }
+    return { edges, counts };
+  }
+  function linspace(first, last, bins) {
+    const delta = last - first;
+    const step = delta / bins;
+    const edges = new Array(bins + 1);
+    for (let i = 0; i < bins; i++) edges[i] = step === 0 ? i / bins * delta + first : i * step + first;
+    edges[bins] = last;
+    return edges;
+  }
+  function increasing(edges) {
+    for (let i = 0; i < edges.length; i++) {
+      if (!Number.isFinite(edges[i])) return false;
+      if (i > 0 && !(edges[i - 1] < edges[i])) return false;
+    }
+    return true;
+  }
+  function widened(x, lo, hi, bins) {
+    const low = lo - 0.5;
+    const high = hi + 0.5;
+    let edges;
+    if (Number.isFinite(high - low)) {
+      edges = linspace(low, high, bins);
+    } else {
+      edges = new Array(bins + 1);
+      for (let i = 0; i < bins; i++) edges[i] = low * ((bins - i) / bins) + high * (i / bins);
+      edges[bins] = high;
+    }
+    const counts = new Array(bins).fill(0);
+    for (const v of x) {
+      let left = 1;
+      let right = bins;
+      while (left < right) {
+        const middle = left + right >>> 1;
+        if (edges[middle] <= v) left = middle + 1;
+        else right = middle;
+      }
+      counts[left - 1] += 1;
+    }
+    return { edges, counts };
   }
 
   // inline.mjs
