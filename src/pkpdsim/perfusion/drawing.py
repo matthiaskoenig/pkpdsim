@@ -612,11 +612,13 @@ def setup_drawing(
 
 @dataclass(frozen=True)
 class _KnobSpec:
-    """A knob of a region: its id, label, target, unit, bounds and default.
+    """A knob of a region: its id, label, target, unit, bounds, default and icon.
 
     `default` reads the value of the knob from the quantities of the model,
     which `quantity(sid)` gives in the units of the model, and the units of
-    the model.
+    the model. `icon` is the icon the web app draws left of the label of the
+    knob (`sbmlsim.panel.KNOB_ICONS`), none where no icon names what the knob
+    changes.
     """
 
     region: str
@@ -626,6 +628,12 @@ class _KnobSpec:
     unit: str
     bounds: tuple[float, float]
     default: Callable[[Callable[[str], Quantity], UnitsInformation], Quantity]
+    icon: str | None
+
+
+#: the icon of the knob of the weight of an organ, by the region of the organ;
+#: a generic organ has none
+_ORGAN_ICONS: Final = {"liver": "liver", "kidney": "kidney"}
 
 
 def _nice(value: float, *, up: bool) -> float:
@@ -671,6 +679,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             "ml/min/g",
             (0.0, 5.0),
             lambda quantity, _: quantity(ids.Q_PUMP) / quantity(mass_id),
+            "pump",
         ),
         _KnobSpec(
             "heat_exchanger",
@@ -680,6 +689,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             TEMPERATURE_UNIT,
             (4.0, 40.0),
             temperature,
+            "temperature",
         ),
         _KnobSpec(
             "reservoir",
@@ -689,6 +699,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             "ml",
             (_nice(0.1 * reservoir, up=False), _nice(2.0 * reservoir, up=True)),
             own(ids.volume(ids.RESERVOIR)),
+            None,
         ),
         _KnobSpec(
             "oxygenator",
@@ -698,6 +709,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             "kPa",
             (0.0, 95.0),
             own(ids.O2_TARGET),
+            "oxygen",
         ),
         _KnobSpec(
             organ.region,
@@ -707,6 +719,7 @@ def _specs(definition: PerfusionDefinition) -> tuple[_KnobSpec, ...]:
             "g",
             (_nice(0.5 * mass, up=False), _nice(2.0 * mass, up=True)),
             own(mass_id),
+            _ORGAN_ICONS.get(organ.region),
         ),
     )
 
@@ -833,7 +846,11 @@ def setup_knobs(
       definition.
 
     The bounds are rounded to one significant digit and widened to hold the
-    value of the model.
+    value of the model. A knob names the icon of what it changes
+    (`sbmlsim.panel.KNOB_ICONS`): `pump` the flow per g, `temperature` the
+    temperature, `oxygen` the inflow pO2 and `liver` or `kidney` the weight of
+    the organ; the perfusate volume and the weight of a generic organ have
+    none, as no icon names them.
 
     Args:
         definition: the perfusion.
@@ -873,6 +890,7 @@ def _knobs(
             min=min(low, value),
             max=max(high, value),
             default=value,
+            icon=spec.icon,
         )
         knobs[spec.region] = (*knobs.get(spec.region, ()), knob)
     return knobs

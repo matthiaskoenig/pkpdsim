@@ -31,6 +31,14 @@ experiments state, so it needs nothing written by hand:
 - a page per other scan of the scan experiments of the model (their
   `scan_map`, e.g. the body weight) as a range knob over the scanned range.
 
+Every knob names the icon of what it changes (`sbmlsim.panel.KNOB_ICONS`),
+which the web app draws left of its label: `pill` a dose, `clock` the
+interval and the days of the dosing, `kidney`, `liver` and `heart` the classes
+of the diseases, `blood-flow` the ligation of a vessel of a lobe and `scalpel`
+its resection, and the knob of a scan the icon of its parameter
+(`SCAN_ICONS`, e.g. `body-weight` the body weight and `food` a meal); a scan
+of another parameter has none.
+
 Every page shows the readouts as small panels (`AppPage.size`) under the
 knobs it shares, the dose knobs on every page, and the app names the variants
 of the model (the builds of the sexes), which a reader switches between.
@@ -95,16 +103,33 @@ DOSE_TARGETS: Final = re.compile(r"^(PO|IV|SOL|IM|SC|REC|INH)DOSE_(\w+)$")
 """The parameters of a dose of a substance of a model."""
 
 LOBE_TARGETS: Final = (
-    ("g_po_", "open", "ligated"),
-    ("g_ha_", "open", "ligated"),
-    ("f_present_", "in place", "resected"),
+    ("g_po_", "open", "ligated", "blood-flow"),
+    ("g_ha_", "open", "ligated", "blood-flow"),
+    ("f_present_", "in place", "resected", "scalpel"),
 )
-"""The interventions on a lobe of the liver: the prefix of the parameter and
-the labels of its two states, in place first.
+"""The interventions on a lobe of the liver: the prefix of the parameter, the
+labels of its two states, in place first, and the icon of its knob.
 
 A lobe is portally ligated, arterially ligated or resected, which is a value
 of one parameter each (`pkpdsim.pbpk.interventions`), so each is a choice of
 the lobe page of an app of a model with lobes."""
+SCAN_ICONS: Final = (
+    (re.compile(r"^BW0?$"), "body-weight"),
+    (re.compile(r"^(\w+__)?(fed|FED)(_\w+)?$"), "food"),
+    (re.compile(r"^(\w+__)?f_renal_function$"), "kidney"),
+    (re.compile(r"^(CP_severity|f_cirrhosis)$"), "liver"),
+    (re.compile(r"^(HF_severity|f_cardiac_function)$"), "heart"),
+    (re.compile(r"^(\w+__)?cyp2d6_ac$"), "gene"),
+)
+"""The icon of the knob of a scan, by a pattern of its parameter, the first match.
+
+The body weight (`BW`, `BW0`), a meal (`FED`, `GU__fed`,
+`GU__FED_f_absorption`), the parameters of the diseases, which a scan sets
+when the model has no class map of the disease, and the CYP2D6 activity
+score of a genotype (`LI__cyp2d6_ac`). The activity of a single enzyme or
+transporter (`LI__f_cyp3a4`) names no icon: it stands for a genotype, an
+inhibition or an induction alike.
+"""
 #: the routes of the dose targets as they are shown
 ROUTE_LABELS: Final = {
     "PO": "oral",
@@ -148,6 +173,7 @@ class _Disease:
         targets: the parameters a map sets, the first a model has: the one of
             the PBPK library and the one of the older models.
         words: the words of the health of the subjects of a study which have it.
+        icon: the icon of its knob, the organ it impairs.
     """
 
     key: str
@@ -156,6 +182,7 @@ class _Disease:
     map: str
     targets: tuple[str, ...]
     words: tuple[str, ...]
+    icon: str
 
 
 #: the diseases of the models, in the order of their pages
@@ -167,6 +194,7 @@ DISEASES: Final = (
         "renal_map",
         ("f_renal_function", "KI__f_renal_function"),
         ("renal",),
+        "kidney",
     ),
     _Disease(
         "hepatic",
@@ -175,6 +203,7 @@ DISEASES: Final = (
         "cirrhosis_map",
         ("CP_severity", "f_cirrhosis"),
         ("cirrhosis", "hepatic", "hepato"),
+        "liver",
     ),
     _Disease(
         "cardiac",
@@ -183,6 +212,7 @@ DISEASES: Final = (
         "cardiac_map",
         ("HF_severity", "f_cardiac_function"),
         ("heart failure", "cardiac"),
+        "heart",
     ),
 )
 
@@ -838,6 +868,7 @@ def _dose_knobs(
                 steps=5,
                 choices=stops,
                 default=values[0] if k == 0 else 0.0,
+                icon="pill",
             )
         )
     return knobs
@@ -859,6 +890,7 @@ def _protocol_page(
         kind="choice",
         choices=tuple(Choice(label=label, value=value) for label, value in INTERVALS),
         default=24.0,
+        icon="clock",
     )
     end = min(
         float(ureg.Quantity(PROTOCOL_DAYS, "day").to(time_unit).magnitude), MAX_END
@@ -877,6 +909,7 @@ def _protocol_page(
         max=float(days_max),
         steps=days_max,
         default=float(days_max),
+        icon="clock",
     )
     simulation = PanelSimulation(
         end=end,
@@ -941,6 +974,7 @@ def _disease_knob(
         kind="choice",
         choices=tuple(choices),
         default=choices[0].value,
+        icon=disease.icon,
     )
 
 
@@ -963,7 +997,7 @@ def _lobe_knobs(sbml: Path, ids: set[str]) -> tuple[Knob, ...]:
     lobes = sorted(sid.removeprefix("g_po_") for sid in ids if sid.startswith("g_po_"))
     knobs: list[Knob] = []
     for lobe in lobes:
-        for prefix, intact, changed in LOBE_TARGETS:
+        for prefix, intact, changed, icon in LOBE_TARGETS:
             target = f"{prefix}{lobe}"
             if target not in ids:
                 continue
@@ -979,6 +1013,7 @@ def _lobe_knobs(sbml: Path, ids: set[str]) -> tuple[Knob, ...]:
                         Choice(label=changed, value=0.0),
                     ),
                     default=1.0,
+                    icon=icon,
                 )
             )
     return tuple(knobs)
@@ -1014,6 +1049,9 @@ def _scan_knob(
         max=high,
         steps=min(len(set(values)), 9),
         default=default,
+        icon=next(
+            (icon for pattern, icon in SCAN_ICONS if pattern.match(target)), None
+        ),
     )
 
 

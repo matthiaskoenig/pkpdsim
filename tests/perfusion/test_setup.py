@@ -161,6 +161,7 @@ def test_the_sidecar_holds_the_knobs_the_derived_targets_and_the_values(
             "min": payload["knobs"]["liver"][0]["min"],
             "max": payload["knobs"]["liver"][0]["max"],
             "default": payload["knobs"]["liver"][0]["default"],
+            "icon": "liver",
         }
     ]
     assert payload["weight"] == "liver_weight"

@@ -1,12 +1,14 @@
 """The technical drawing of the circuit, a control panel of the app of a perfusion model."""
 
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from pathlib import Path
 
 import libsbml
 import numpy as np
 import pytest
 from sbmlsim.panel import (
+    KNOB_ICONS,
     App,
     AppFigure,
     AppPage,
@@ -19,7 +21,7 @@ from sbmlsim.project import Project
 from sbmlsim.serve.runner import ModelRegistry, PanelRunner
 from sbmlsim.units import UnitsInformation
 
-from pkpdsim.perfusion import ids
+from pkpdsim.perfusion import PerfusionDefinition, ids
 from pkpdsim.perfusion.builder import build
 from pkpdsim.perfusion.drawing import (
     FLOW_PER_G,
@@ -269,6 +271,41 @@ def test_the_temperature_knob_in_celsius_sets_the_reading_of_the_model(
     cold = runner.run("liver", panel, {knob.id: 4.0}, {})
     assert warm.curves["f_T"][0] == pytest.approx([1.0] * 3, rel=1e-12)
     assert all(0.1 < value < 0.5 for value in cold.curves["f_T"][0])
+
+
+@pytest.mark.parametrize(
+    ("definition", "organ", "icon"),
+    [
+        (liver_definition, "liver", "liver"),
+        (kidney_definition, "kidney", "kidney"),
+        (generic_definition, "organ", None),
+    ],
+)
+def test_every_setup_knob_names_the_icon_of_what_it_changes(
+    definition: Callable[[], PerfusionDefinition],
+    organ: str,
+    icon: str | None,
+    tmp_path: Path,
+) -> None:
+    """The pump, the heat exchanger, the oxygenator and the organ name an icon.
+
+    The perfusate volume has none, nor the weight of a generic organ: no icon of
+    `KNOB_ICONS` names them.
+    """
+    path = build(definition(), tmp_path)
+    icons = {
+        knob.id: knob.icon
+        for group in setup_knobs(definition(), path).values()
+        for knob in group
+    }
+    assert icons == {
+        FLOW_PER_G: "pump",
+        "temperature": "temperature",
+        "perfusate_volume": None,
+        "inflow_po2": "oxygen",
+        f"{organ}_weight": icon,
+    }
+    assert {icon for icon in icons.values() if icon is not None} <= set(KNOB_ICONS)
 
 
 def test_the_reservoir_knob_of_a_kidney_sets_the_volume_at_the_start(

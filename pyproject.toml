@@ -136,8 +136,9 @@ dependencies = [
     # it in the licenses of an app and writes `panel/2` and `panelbundle/4`;
     # 0.66.2 releases the first version of a model repository without a DOI;
     # 0.67.0 writes `panelbundle/5` with the population panels and ships sbmlsim-web
-    # 0.12.0 in the web app; 0.67.1 ships sbmlsim-web 0.12.4
-    "sbmlsim>=0.67.1",
+    # 0.12.0 in the web app; 0.67.1 ships sbmlsim-web 0.12.4; 0.68.0 draws the icon
+    # of a knob (`Knob.icon`) and ships sbmlsim-web 0.13.0
+    "sbmlsim>=0.68.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -187,7 +188,9 @@ dependencies = [
     "pillow>=13.0.0",
     # the outlines of the layers of a body traced on its raster (`pkpdsim.pbpk.visual.body`)
     "contourpy>=1.4.0",
-    "python-libsbml>=5.21.2",
+    # read and written directly by the builders of the models; 5.22.0 is the release
+    # of the develop line of libsbml with its bug fixes
+    "python-libsbml>=5.22.0",
     # the live table of the steps of a pipeline (`pkpdsim.pipeline`) and the
     # console of `pkpdsim-verify`
     "rich>=15.0.0",
