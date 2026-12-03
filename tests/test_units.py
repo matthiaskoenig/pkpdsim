@@ -21,7 +21,7 @@ from types import ModuleType
 import libsbml
 import pint
 import pytest
-from sbmlsim.units import Units as SbmlsimUnits
+from sbmlsim.units import UnitsInformation
 from sbmlutils.factory import UnitDefinition, Units
 
 import pkpdsim
@@ -107,7 +107,9 @@ def _problem(udef: UnitDefinition) -> str | None:
     sbml = udef.create_sbml(doc.createModel())
     if sbml is None:
         return f"the unit definition '{udef.sid}' writes no SBML"
-    defined = UREG.parse_expression(SbmlsimUnits.udef_to_str(sbml)).to_base_units()
+    # the expression sbmlsim reads of the unit definition of a model
+    expression = UnitsInformation.from_sbml_doc(doc, ureg=UREG).unit_ids[sbml.getId()]
+    defined = UREG.parse_expression(expression).to_base_units()
     expected = known.to_base_units()
     if defined.dimensionality != expected.dimensionality:
         return (

@@ -342,7 +342,56 @@ liver_weight: M_li [g] 3 to 20, 7.229
 {'Q_pump': 'flow_per_g * liver_weight * 0.001'}
 ```
 
-A model package builds its app at import, and `setup_figure` reads the constants of the flat model and draws the circuit, which a package should not do at every import, nor import its definition for it (whose module may import the package, for its adopted fits). So the factory writes the drawing and its knobs next to the model, `create_archive(..., setup=True)` (or `write_setup(definition, model_sbml)` alone): the drawing `<sid>_setup.svg` and its sidecar `<sid>_setup.json` (`SETUP_FORMAT`, `pkpdsim-setup/1`), which holds the regions of the drawing, the knobs of every region with their targets, units, ranges and defaults, the derived pump flow, the id of the knob of the weight and the knob whose value a region prints; both are entries of the archive beside the figures. `read_setup_figure(sidecar, title=..., credit=..., knobs=...)` (`pkpdsim.perfusion.setup`) builds the same `SetupFigure` from the two files: it parses JSON and imports nothing but `sbmlsim.panel`, which the panels of the package import anyway, no definition, no SBML and no units of the model. The knobs of a model (`knobs=`, by the region) are appended to the knobs of their region, as `setup_figure` appends them; a region the drawing does not have and the id of a knob of the drawing are refused by both. The knobs read the units of their targets only, not those of the whole model: on the flat model of the machine perfusion of pkdb_models (2014 reactions) `setup_figure` and `write_setup` take 0.2 s each (12.6 s before, deriving the units of every kinetic law), and the reader 1 ms once `sbmlsim.panel` is imported.
+The elements of the drawing follow the knobs of its regions, with the bindings of drawings of sbmlsim (`data-bind`, `sbmlsim.panel_drawing`, see the page Interactive panels of the sbmlsim documentation), which the web app applies by the style of the elements whenever a knob of the page changes, no script in the drawing: the housing of the heat exchanger is filled on a ramp over the temperature, blue at 1 °C to red at 37 °C; the inflow tubing from the oxygenator to the organ is stroked on a ramp over the pO2 of the inflow, the dark red of venous blood at 0 kPa to the bright red of arterial blood at 80 kPa; the rotor of the roller pump turns with the flow per g, one turn in four seconds at 1 ml/min/g, faster with more flow, stopped at 0 and for a reader who asks for reduced motion; and the perfusate fills the reservoir up to its volume, empty at 0 and full at the upper end of its knob. A ramp has a variant for a dark scheme of the page. The knobs of a model which the drawing does not have follow it by `SetupBindings` (`setup_figure(..., bindings=...)` and `read_setup_figure(..., bindings=...)`): the knob of the heme of an oxygen carrier in mM tints the perfusate of the reservoir red, from transparent at 0 to opaque at 10 mM, about the heme of whole blood (`CARRIER_SPAN`), and the choice knob of a protocol of medium changes shows the mark of fresh perfusate poured into the reservoir at its choices with changes. The drawing is drawn at the values of the definition, the defaults of its knobs, and the tint and the mark at the defaults of the knobs of the model, which is what it shows as a file and before a page applies the state of its knobs.
+
+```python
+from pkpdsim.perfusion import SetupBindings
+from sbmlsim.panel import Choice, Knob
+from sbmlsim.panel_drawing import drawing_bindings
+
+carrier = Knob(
+    id="carrier",
+    label="oxygen carrier",
+    target="Hb_T",
+    unit="mM",
+    min=0.0,
+    max=10.0,
+    default=0.0,
+)
+medium = Knob(
+    id="medium_changes",
+    label="medium changes",
+    kind="choice",
+    choices=(
+        Choice(label="none", value=0.0),
+        Choice(label="at 3 h", value=1.0),
+        Choice(label="at 2 and 4 h", value=2.0),
+    ),
+    default=0.0,
+)
+bound = setup_figure(
+    definition,
+    path,
+    title="Perfusion circuit",
+    knobs={"oxygenator": (carrier,), "reservoir": (medium,)},
+    bindings=SetupBindings(carrier="carrier", medium="medium_changes", changes=(1, 2)),
+)
+for binding in drawing_bindings(bound.figure.svg):
+    print(f"{binding.element}: {binding.knob}, {binding.effect}")
+```
+
+```text
+tubing-2: inflow_po2, data-bind-stroke
+tubing-3: inflow_po2, data-bind-stroke
+tubing-4: inflow_po2, data-bind-stroke
+reservoir-contents: perfusate_volume, data-bind-level
+reservoir-carrier: carrier, data-bind-opacity
+reservoir-medium: medium_changes, data-bind-show
+pump-rotor: flow_per_g, data-bind-speed
+heat_exchanger-housing: temperature, data-bind-fill
+```
+
+A model package builds its app at import, and `setup_figure` reads the constants of the flat model and draws the circuit, which a package should not do at every import, nor import its definition for it (whose module may import the package, for its adopted fits). So the factory writes the drawing and its knobs next to the model, `create_archive(..., setup=True)` (or `write_setup(definition, model_sbml)` alone): the drawing `<sid>_setup.svg` and its sidecar `<sid>_setup.json` (`SETUP_FORMAT`, `pkpdsim-setup/1`), which holds the regions of the drawing, the knobs of every region with their targets, units, ranges and defaults, the derived pump flow, the id of the knob of the weight and the knob whose value a region prints; both are entries of the archive beside the figures. `read_setup_figure(sidecar, title=..., credit=..., knobs=...)` (`pkpdsim.perfusion.setup`) builds the same `SetupFigure` from the two files: it parses JSON and imports nothing but `sbmlsim.panel`, which the panels of the package import anyway, no definition, no SBML and no units of the model. The knobs of a model (`knobs=`, by the region) are appended to the knobs of their region, as `setup_figure` appends them; a region the drawing does not have and the id of a knob of the drawing are refused by both. On the flat model of the machine perfusion of pkdb_models (2014 reactions) `setup_figure` and `write_setup` take 0.2 s each, and the reader 1 ms once `sbmlsim.panel` is imported.
 
 ```python
 from pkpdsim.perfusion import read_setup_figure, write_setup

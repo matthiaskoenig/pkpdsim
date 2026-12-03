@@ -26,11 +26,36 @@ colours of their own, which both schemes keep legible. `write_setup` writes
 the drawing and its knobs next to the model, the files from which
 `pkpdsim.perfusion.setup.read_setup_figure` reads the figure of `setup_figure`
 cheaply, at the import of a model package.
+
+The elements of the drawing follow the knobs of its regions
+(`sbmlsim.panel_drawing`, which sbmlsim-web applies by the style of the
+element whenever a knob of the page changes, no script in the drawing):
+
+- the housing of the heat exchanger, `heat_exchanger-housing`, is filled on a
+  ramp over the temperature, blue at 1 °C to red at 37 °C;
+- the inflow tubing from the oxygenator to the organ, `tubing-2` to
+  `tubing-4`, is stroked on a ramp over the pO2 of the inflow, the dark red of
+  venous blood at 0 kPa to the bright red of arterial blood at 80 kPa;
+- the rotor of the roller pump, `pump-rotor`, turns with the flow per g, one
+  turn in four seconds at 1 ml/min/g, faster with more flow and stopped at 0;
+- the perfusate in the reservoir, `reservoir-contents`, is filled up to the
+  perfusate volume, from empty at 0 to full at the upper end of its knob.
+
+The knobs of a model which elements follow are named by
+`pkpdsim.perfusion.setup.SetupBindings`: the tint of the perfusate by an
+oxygen carrier, `reservoir-carrier`, and the mark of a medium change above the
+reservoir, `reservoir-medium`, which the drawing draws transparent and hidden.
+A ramp of a colour has a variant for a dark scheme of the page. The drawing
+is drawn at the values of the definition, the defaults of its knobs, which is
+what it shows as a file (the documentation, the archive) and before a page
+applies the state of its knobs.
 """
 
 import contextlib
+import itertools
 import json
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -47,12 +72,16 @@ from sbmlsim_core.chart import CURRENT_COLOR
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
 from pkpdsim.perfusion.setup import (
+    CARRIER_ELEMENT,
     FLOW_PER_G,
+    MEDIUM_ELEMENT,
     SETUP_VALUES,
     TEMPERATURE_UNIT,
+    SetupBindings,
     SetupFigure,
     append_knobs,
     assemble_setup,
+    bind_element,
     setup_files,
     setup_payload,
 )
@@ -62,6 +91,7 @@ __all__ = [
     "PHONE_WIDTH",
     "SETUP_VALUES",
     "TEMPERATURE_UNIT",
+    "SetupBindings",
     "SetupFigure",
     "setup_derived",
     "setup_drawing",
@@ -113,6 +143,37 @@ _ORGAN: Final = "#a8553a"
 """The colour of the organ."""
 _EXCRETION: Final = {"bile": "#3f9142", "urine": "#c99a16"}
 """The colour of the bile and of the urine."""
+_CARRIER: Final = "#a3171f"
+"""The colour of the tint of the perfusate by an oxygen carrier, the red of
+blood, opaque at the heme of whole blood (`setup.CARRIER_SPAN`)."""
+
+Stops = tuple[tuple[float, str], ...]
+"""The stops of a colour ramp: the values of a knob, ascending, and their colours."""
+
+_TEMPERATURE_RAMP: Final[Stops] = ((1.0, "#3a78c9"), (37.0, "#d1462f"))
+"""The fill of the heat exchanger over the temperature (°C): blue at 1 °C to red
+at 37 °C."""
+_TEMPERATURE_RAMP_DARK: Final[Stops] = ((1.0, "#6fa8f0"), (37.0, "#ff7b63"))
+"""The fill of the heat exchanger on a dark scheme."""
+_HEAT_TINT: Final = 0.35
+"""The opacity of the fill of the heat exchanger, which shows its colour."""
+_OXYGEN_RAMP: Final[Stops] = ((0.0, "#6b1d2a"), (80.0, "#e0242e"))
+"""The stroke of the inflow tubing over the pO2 of the inflow (kPa): the dark red of
+venous blood at 0 kPa to the bright red of arterial blood at 80 kPa."""
+_OXYGEN_RAMP_DARK: Final[Stops] = ((0.0, "#b0505e"), (80.0, "#ff5a5a"))
+"""The stroke of the inflow tubing on a dark scheme, lighter, so the venous end
+reads on a dark page."""
+_INFLOW_TUBE: Final = 2.0
+"""The width of the inflow tubing, wider than the tubing of the ink, so its colour
+reads."""
+_ROTATION: Final = (1.0, 4.0)
+"""The flow per g (ml/min/g) and the seconds of a turn of the rotor of the pump at
+it: the period is inversely proportional to the flow."""
+_INFLOW_TUBING: Final = ("tubing-2", "tubing-3", "tubing-4")
+"""The tubing from the oxygenator to the organ, at the pO2 of the inflow."""
+_CONTENTS: Final = "reservoir-contents"
+"""The id of the group of the perfusate and its tint, filled up to the perfusate
+volume."""
 
 _F: Final = 104.0
 """The height of the forward tubing, from the reservoir to the organ."""
@@ -122,8 +183,6 @@ _LABELS: Final = 135.0
 """The height of the labels of the parts on the forward tubing."""
 _RESERVOIR: Final = (20.0, 50.0, 44.0, 70.0)
 """The vessel of the reservoir: left, top, width and height."""
-_LEVEL: Final = 66.0
-"""The level of the perfusate in the reservoir."""
 _PUMP: Final = (118.5, 15.0)
 """The centre x and the radius of the pump."""
 _OXYGENATOR: Final = (173.0, 36.0, 36.0)
@@ -168,6 +227,109 @@ def _organ(definition: PerfusionDefinition) -> _Organ:
     if isinstance(organ, KidneyOrgan):
         return _Organ("kidney", "urine")
     return _Organ("organ", None)
+
+
+@dataclass(frozen=True)
+class _State:
+    """The values of the knobs at which the drawing is drawn, their defaults."""
+
+    temperature: float
+    """The temperature (°C)."""
+    po2: float
+    """The pO2 of the inflow (kPa)."""
+    volume: float
+    """The perfusate volume (ml)."""
+    volume_max: float
+    """The upper end of the knob of the perfusate volume (ml), a full reservoir."""
+
+
+def _state(definition: PerfusionDefinition) -> _State:
+    """Get the values of the knobs of the drawing in the definition, their defaults.
+
+    The model of a definition holds the values of the definition, which the
+    knobs read from it (`setup_knobs`).
+    """
+    reservoir = definition.circuit.reservoir.value
+    (volume,) = (spec for spec in _specs(definition) if spec.region == "reservoir")
+    return _State(
+        temperature=definition.temperature.value,
+        po2=definition.perfusate.o2_target_kpa.value,
+        volume=reservoir,
+        volume_max=max(volume.bounds[1], reservoir),
+    )
+
+
+def _linear(channel: float) -> float:
+    """Get the linear value of a channel of sRGB."""
+    if channel <= 0.04045:
+        return channel / 12.92
+    return ((channel + 0.055) / 1.055) ** 2.4
+
+
+def _encoded(channel: float) -> float:
+    """Get the channel of sRGB of a linear value, clamped to the gamut."""
+    channel = min(1.0, max(0.0, channel))
+    if channel <= 0.0031308:
+        return 12.92 * channel
+    return 1.055 * channel ** (1.0 / 2.4) - 0.055
+
+
+def _oklab(colour: str) -> tuple[float, float, float]:
+    """Get the OKLab of a colour `#rrggbb` (Ottosson 2020)."""
+    r, g, b = (_linear(int(colour[i : i + 2], 16) / 255.0) for i in (1, 3, 5))
+    lms = (
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+    )
+    l_, m_, s_ = (math.copysign(abs(c) ** (1.0 / 3.0), c) for c in lms)
+    return (
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    )
+
+
+def _srgb(lab: tuple[float, float, float]) -> str:
+    """Get the colour `#rrggbb` of an OKLab."""
+    lightness, a, b = lab
+    l_ = lightness + 0.3963377774 * a + 0.2158037573 * b
+    m_ = lightness - 0.1055613458 * a - 0.0638541728 * b
+    s_ = lightness - 0.0894841775 * a - 1.2914855480 * b
+    l3, m3, s3 = l_**3, m_**3, s_**3
+    rgb = (
+        4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+        -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+        -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3,
+    )
+    return "#" + "".join(f"{round(_encoded(c) * 255.0):02x}" for c in rgb)
+
+
+def _ramp_colour(stops: Stops, value: float) -> str:
+    """Get the colour of a value on a ramp, as sbmlsim-web draws it.
+
+    The colour between the two stops around the value mixed in OKLab, and the
+    colour of the first or the last stop outside of them
+    (`sbmlsim.panel_drawing`), so the drawing is drawn at the default of a
+    knob as a page draws it.
+    """
+    (first, low_colour), (last, high_colour) = stops[0], stops[-1]
+    if value <= first:
+        return low_colour
+    if value >= last:
+        return high_colour
+    index = next(i for i, (at, _) in enumerate(stops) if at >= value)
+    (low, low_colour), (high, high_colour) = stops[index - 1], stops[index]
+    share = (value - low) / (high - low)
+    (l1, a1, b1), (l2, a2, b2) = _oklab(low_colour), _oklab(high_colour)
+    return _srgb(
+        (l1 + share * (l2 - l1), a1 + share * (a2 - a1), b1 + share * (b2 - b1))
+    )
+
+
+def _stops(stops: Stops) -> str:
+    """Write the stops of a ramp as the value of a binding, `value:colour;...`."""
+    return ";".join(f"{value:g}:{colour}" for value, colour in stops)
 
 
 def setup_regions(definition: PerfusionDefinition) -> tuple[str, ...]:
@@ -385,8 +547,25 @@ def _entry(ring: Sequence[Point], y: float) -> float:
     return min(crossings)
 
 
-def _draw(sketch: _Sketch, organ: _Organ) -> None:
-    """Draw the circuit: the tubing first, then the parts over its ends."""
+def _rotor(center: Point, angle: float) -> list[Point]:
+    """Get the rotor of a roller pump: two rollers on a bar through the centre.
+
+    One open line around the first roller, through the centre to the second
+    and around it, symmetric about the centre, so the centre of its box is
+    the centre of the pump, around which it turns (`data-bind-speed`).
+    """
+    distance, radius = 8.5, 3.0
+    ux, uy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    first = (center[0] + distance * ux, center[1] + distance * uy)
+    second = (center[0] - distance * ux, center[1] - distance * uy)
+    return [
+        *_arc(first, radius, angle + 180.0, angle + 540.0, 41),
+        *_arc(second, radius, angle, angle + 360.0, 41),
+    ]
+
+
+def _draw(sketch: _Sketch, organ: _Organ, state: _State) -> None:
+    """Draw the circuit at the defaults of its knobs: the tubing first, then the parts."""
     left, top, width, height = _RESERVOIR
     right = left + width
     pump_x, pump_r = _PUMP
@@ -422,31 +601,53 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
         # below the labels of the parts, which reach down to the reservoir
         _middle(returns[2], (_LEFT, _LABELS + 12.0)),
     ]
+    oxygen = _ramp_colour(_OXYGEN_RAMP, state.po2)
     for k, (a, b) in enumerate(runs):
-        sketch.line(f"tubing-{k}", [a, b])
+        if f"tubing-{k}" in _INFLOW_TUBING:
+            # the perfusate at the pO2 of the inflow, from the oxygenator on
+            sketch.line(f"tubing-{k}", [a, b], color=oxygen, width=_INFLOW_TUBE)
+        else:
+            sketch.line(f"tubing-{k}", [a, b])
     sketch.line("tubing-return", returns)
     sketch.shape("tubing-arrows", heads, opacity=1.0, width=0.6)
 
-    # the reservoir: a vessel with the perfusate below its level
+    # the reservoir: a vessel with the perfusate, which fills the vessel up to
+    # the perfusate volume (the group `_CONTENTS` of `_bound`), and its tint by
+    # an oxygen carrier, transparent without one
+    vessel = _rounded(left, top, width, height, 7.0)
     sketch.shape(
-        "reservoir-vessel", [_rounded(left, top, width, height, 7.0)], opacity=0.0
+        "reservoir-perfusate", [vessel], fill=_PERFUSATE, opacity=0.22, line=False
     )
-    level = [p for p in _rounded(left, top, width, height, 7.0) if p[1] >= _LEVEL]
+    sketch.shape(CARRIER_ELEMENT, [vessel], fill=_CARRIER, opacity=0.0, line=False)
+    sketch.shape("reservoir-vessel", [vessel], opacity=0.0)
+    # the mark of a medium change, fresh perfusate poured into the reservoir,
+    # hidden without a protocol of changes; inside the vessel, below the value
+    # an app prints above the reservoir, in the ink, which reads on the
+    # perfusate and on its tint
+    x = left + width / 2.0
     sketch.shape(
-        "reservoir-perfusate",
-        [[(left, _LEVEL), (right, _LEVEL), *level]],
-        fill=_PERFUSATE,
-        opacity=0.22,
+        MEDIUM_ELEMENT,
+        [
+            [
+                (x - 2.0, top + 5.0),
+                (x + 2.0, top + 5.0),
+                (x + 2.0, top + 14.0),
+                (x + 5.5, top + 14.0),
+                (x, top + 22.0),
+                (x - 5.5, top + 14.0),
+                (x - 2.0, top + 14.0),
+            ]
+        ],
+        opacity=1.0,
         line=False,
     )
-    sketch.line("reservoir-level", [(left, _LEVEL), (right, _LEVEL)], width=0.8)
     # a pixel right of the middle of the vessel, away from the return tubing
     sketch.text("reservoir-label", (left + width / 2.0 + 1.0, _LABELS), "reservoir")
 
-    # the pump: a circle with the triangle of its direction
+    # the roller pump: a casing with its rotor, which turns with the flow
     center = (pump_x, _F)
-    triangle = _arc(center, pump_r, 0.0, 240.0, 3)
-    sketch.shape("pump-casing", [_circle(center, pump_r), triangle])
+    sketch.shape("pump-casing", [_circle(center, pump_r)])
+    sketch.line("pump-rotor", _rotor(center, -45.0), width=_LINE)
     sketch.text("pump-label", (pump_x, _LABELS), "pump")
 
     # the oxygenator: a housing with its membrane and the gas flowing in
@@ -485,6 +686,8 @@ def _draw(sketch: _Sketch, organ: _Organ) -> None:
     sketch.shape(
         "heat_exchanger-housing",
         [_rounded(heat_left, heat_top, heat_width, heat_height, 4.0)],
+        fill=_ramp_colour(_TEMPERATURE_RAMP, state.temperature),
+        opacity=_HEAT_TINT,
     )
     turns = 4
     coil = [
@@ -577,7 +780,7 @@ def _hidden(length: float) -> ChartAxis:
     )
 
 
-def _chart(organ: _Organ, regions: Sequence[str]) -> Chart:
+def _chart(organ: _Organ, regions: Sequence[str], state: _State) -> Chart:
     """Get the chart of the drawing at one pixel a unit, a group per part.
 
     A chart of `drawing=True` has no paper and no title and is cropped to its
@@ -586,8 +789,105 @@ def _chart(organ: _Organ, regions: Sequence[str]) -> Chart:
     """
     chart = Chart(_WIDTH, _HEIGHT, thinning=None, drawing=True)
     plot = chart.plot(x=_hidden(_WIDTH), y=_hidden(_HEIGHT), legend=False)
-    _draw(_Sketch(plot, regions), organ)
+    _draw(_Sketch(plot, regions), organ, state)
     return chart
+
+
+def _element(svg: str, element: str) -> tuple[int, int]:
+    """Get the span of the group of an element of the chart in its SVG.
+
+    The renderer writes an element as `<g class="sbmlsim-element ..."
+    data-element="<element>">` around one group of its marks, its paths or
+    its text.
+    """
+    found = list(
+        re.finditer(
+            rf'<g class="sbmlsim-element[^"]*" data-element="{re.escape(element)}">'
+            r"<g [^>]*>.*?</g></g>",
+            svg,
+        )
+    )
+    if len(found) != 1:
+        raise ValueError(f"The drawing has {len(found)} elements '{element}', not one.")
+    return found[0].span()
+
+
+def _identify(svg: str, element: str) -> str:
+    """Give the first path of an element of the chart its id, the element id.
+
+    The first path of a polygon is its fill, of a line the line itself.
+    """
+    start, end = _element(svg, element)
+    path = svg.index("<path ", start, end)
+    return f'{svg[: path + 5]} id="{element}"{svg[path + 5 :]}'
+
+
+def _wrap(svg: str, elements: Sequence[str], id: str) -> str:
+    """Wrap consecutive elements of the chart into a group of an id."""
+    spans = [_element(svg, element) for element in elements]
+    for (_, end), (start, _) in itertools.pairwise(spans):
+        if end != start:
+            raise ValueError(f"The elements {list(elements)} are not consecutive.")
+    start, end = spans[0][0], spans[-1][1]
+    return f'{svg[:start]}<g id="{id}">{svg[start:end]}</g>{svg[end:]}'
+
+
+def _bound(svg: str, state: _State) -> str:
+    """Bind the elements of the drawing to the knobs of its regions, see the module.
+
+    The perfusate and its tint are one group, filled up to the perfusate
+    volume, which the drawing shows at its default as a clip of the group, as
+    sbmlsim-web clips it (`clip-path: inset(...)`); the tint and the mark of a
+    medium change get their ids, which `pkpdsim.perfusion.setup.SetupBindings`
+    binds.
+    """
+    bound = (
+        *_INFLOW_TUBING,
+        "heat_exchanger-housing",
+        "pump-rotor",
+        CARRIER_ELEMENT,
+        MEDIUM_ELEMENT,
+    )
+    for element in bound:
+        svg = _identify(svg, element)
+    svg = _wrap(svg, ("reservoir-perfusate", CARRIER_ELEMENT), _CONTENTS)
+    for element in _INFLOW_TUBING:
+        svg = bind_element(
+            svg,
+            element,
+            {
+                "data-bind": "inflow_po2",
+                "data-bind-stroke": _stops(_OXYGEN_RAMP),
+                "data-bind-stroke-dark": _stops(_OXYGEN_RAMP_DARK),
+            },
+        )
+    svg = bind_element(
+        svg,
+        "heat_exchanger-housing",
+        {
+            "data-bind": "temperature",
+            "data-bind-fill": _stops(_TEMPERATURE_RAMP),
+            "data-bind-fill-dark": _stops(_TEMPERATURE_RAMP_DARK),
+        },
+    )
+    value, seconds = _ROTATION
+    svg = bind_element(
+        svg,
+        "pump-rotor",
+        {"data-bind": FLOW_PER_G, "data-bind-speed": f"{value:g}:{seconds:g}"},
+    )
+    share = min(1.0, max(0.0, state.volume / state.volume_max))
+    top = round((1.0 - share) * 100.0, 2)
+    svg = bind_element(
+        svg,
+        _CONTENTS,
+        {
+            "style": f"clip-path: inset({top:g}% 0 0 0)",
+            "data-bind": "perfusate_volume",
+            "data-bind-level": f"0:{state.volume_max:g}",
+        },
+    )
+    return bind_element(svg, MEDIUM_ELEMENT, {"display": "none"})
 
 
 def setup_drawing(
@@ -603,10 +903,13 @@ def setup_drawing(
     Returns:
         The figure of the drawing (`AppFigure.svg`), whose parts are the
         groups of the region ids of `setup_regions`, and no panels or knobs
-        of its regions, see `setup_figure`.
+        of its regions, see `setup_figure`. Its elements follow the knobs
+        of `setup_knobs` (see the module), which every page that shows the
+        drawing owns, and it is drawn at their values in the definition.
     """
     organ = _organ(definition)
-    svg = _chart(organ, setup_regions(definition)).svg()
+    state = _state(definition)
+    svg = _bound(_chart(organ, setup_regions(definition), state).svg(), state)
     return AppFigure(svg=svg, title=title, credit=credit, panels={})
 
 
@@ -735,10 +1038,10 @@ def _constants(
     which an assignment rule or an initial assignment computes has no initial
     value of its own, so no knob sets it.
 
-    Only the units of the targets are read, with the unit ids of the model
-    they declare, not the units of every entity of the model
-    (`UnitsInformation.from_sbml`, which derives the unit of every kinetic
-    law and takes seconds on a model of thousands of reactions).
+    The units are those sbmlsim reads of the model
+    (`UnitsInformation.from_sbml`, which derives the unit of a kinetic law
+    only when it is read, 0.05 s on the flat model of the machine perfusion
+    of pkdb_models of 2014 reactions).
 
     Args:
         model_sbml: the flat model.
@@ -757,7 +1060,6 @@ def _constants(
     if model is None:
         raise ValueError(f"'{model_sbml}' is no SBML model.")
     values: dict[str, float] = {}
-    declared: dict[str, str] = {}
     for target in targets:
         element = model.getElementBySId(target)
         if isinstance(element, libsbml.Parameter):
@@ -783,16 +1085,7 @@ def _constants(
                 f"so a knob in the unit of an experimenter cannot set it."
             )
         values[target] = value
-        declared[target] = element.getUnits()
-    registry = UnitsInformation({}).ureg
-    unit_ids = UnitsInformation.model_uid_dict(model, registry)
-    units = UnitsInformation(
-        {sid: unit_ids.get(uid, uid) for sid, uid in declared.items()},
-        registry,
-        unit_ids=unit_ids,
-        declared=declared,
-    )
-    return values, units
+    return values, UnitsInformation.from_sbml(model_sbml)
 
 
 def _settable(definition: PerfusionDefinition) -> tuple[str, ...]:
@@ -929,6 +1222,7 @@ def setup_figure(
     title: str = "Setup",
     credit: str = "",
     knobs: Mapping[str, Sequence[Knob]] | None = None,
+    bindings: SetupBindings | None = None,
 ) -> SetupFigure:
     """Get the drawing of a circuit as a control panel, the figure of an app.
 
@@ -949,15 +1243,19 @@ def setup_figure(
             `pkpdsim.perfusion.setup.append_knobs`, as `read_setup_figure`
             appends them), e.g. a carrier of oxygen of an extension of its
             model at the `oxygenator` or the donor of the organ at the organ.
+        bindings: the knobs of the model which elements of the drawing
+            follow, the oxygen carrier and the medium changes
+            (`pkpdsim.perfusion.setup.SetupBindings`), none without.
 
     Returns:
         The figure, the knobs of all regions and the derived targets.
 
     Raises:
         ValueError: for a knob of a region the drawing does not have, for a
-            knob of the model whose id a knob of the drawing has, and for a
+            knob of the model whose id a knob of the drawing has, for a
             quantity the knobs set which is no parameter or compartment of the
-            model or which is computed.
+            model or which is computed, and for bindings of knobs which are no
+            knobs of the regions or of other kinds.
     """
     values, units = _constants(model_sbml, _settable(definition))
     return assemble_setup(
@@ -969,6 +1267,7 @@ def setup_figure(
         SETUP_VALUES,
         title=title,
         credit=credit,
+        bindings=bindings,
     )
 
 

@@ -261,7 +261,9 @@ def test_importing_the_library_imports_no_simulator() -> None:
     distributions of a population which `sbmlsim.panel` imports since sbmlsim
     0.67.0 (`sbmlsim.population`, `sbmlsim.population.distributions` and
     `sbmlsim.population.symbols`, pydantic and the standard library only, not
-    its compiler), the reader of the domain contract
+    its compiler), the reader of the bindings of a drawing to the knobs, which
+    `sbmlsim.panel` imports since sbmlsim 0.69.0 (`sbmlsim.panel_drawing`, the
+    standard library only), the reader of the domain contract
     `sbmlsim.domains`, which `pkpdsim.sbml.domains` re-exports (#245), and
     `sbmlsim.engine`, with which `import sbmlsim`
     checks the installed libroadrunner since sbmlsim 0.22.0 and which imports
@@ -278,7 +280,8 @@ def test_importing_the_library_imports_no_simulator() -> None:
         "and m not in {'sbmlsim', 'sbmlsim.distrib', 'sbmlsim.domains', "
         "'sbmlsim.units', "
         "'sbmlsim.engine', 'sbmlsim.release', 'sbmlsim.release.archive', "
-        "'sbmlsim.panel', 'sbmlsim.panel_sbml', 'sbmlsim.population', "
+        "'sbmlsim.panel', 'sbmlsim.panel_drawing', 'sbmlsim.panel_sbml', "
+        "'sbmlsim.population', "
         "'sbmlsim.population.distributions', 'sbmlsim.population.symbols'}) "
         "or m in {'pkpdsim.experiment', 'pkpdsim.pbpk.experiment'})); "
         "from pkpdsim.pbpk import REFERENCE_GFR, PBPKSimulationExperiment, "
