@@ -144,7 +144,7 @@ dependencies = [
     # of a drawing to the knobs (`sbmlsim.panel_drawing`), ships sbmlsim-web 0.14.0,
     # which applies them, and loads a model without a document of libsbml
     # (`UnitsInformation.from_sbml` derives the unit of a kinetic law when it is read)
-    "sbmlsim>=0.69.5",
+    "sbmlsim>=0.69.6",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -174,7 +174,7 @@ dependencies = [
     # floor of sbmlsim 0.66.0 (`panelbundle/4`, `panel/2`, bands of up to 256 draws);
     # 0.66.1 is the floor of sbmlsim 0.67.0 (`panelbundle/5`, the population panels,
     # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0
-    "sbmlsim-core>=0.69.1",
+    "sbmlsim-core>=0.69.2",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
