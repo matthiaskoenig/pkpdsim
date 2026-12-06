@@ -204,7 +204,8 @@ def _export(path: Path, output: Path, species: Species) -> str:
     compiled = sbmlsim_core.compile_sbml(sbml)
     (output / "model.wasm").write_bytes(compiled.wasm)
     (output / "model.json").write_text(
-        json.dumps(compiled.description, separators=(",", ":"), allow_nan=False) + "\n",
+        json.dumps(compiled.wasm_description, separators=(",", ":"), allow_nan=False)
+        + "\n",
         encoding="utf-8",
         newline="\n",
     )

@@ -305,7 +305,8 @@ def export_browser_model(path: Path, output: Path, *, runtime: bool = True) -> N
     compiled = sbmlsim_core.compile_sbml(sbml)
     (output / "model.wasm").write_bytes(compiled.wasm)
     (output / "model.json").write_text(
-        json.dumps(compiled.description, separators=(",", ":"), allow_nan=False) + "\n",
+        json.dumps(compiled.wasm_description, separators=(",", ":"), allow_nan=False)
+        + "\n",
         encoding="utf-8",
         newline="\n",
     )
