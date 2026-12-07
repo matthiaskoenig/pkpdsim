@@ -159,7 +159,8 @@ def test_simulation_protects_an_existing_study_directory(
     if dedicated_data:
         assert "input" in out.err
     else:
-        assert "give another output" in out.out
+        # rich wraps the message at the width of the terminal
+        assert "give another output" in " ".join(out.out.split())
     assert _snapshot(study) == before
 
 
