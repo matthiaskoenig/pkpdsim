@@ -674,11 +674,16 @@ class LumenBuilder(StandardBuilder):
         )
         self._rule(
             age,
-            f"piecewise({w} / ({pool}), ({pool}) > 1e-18 mmole, 0 min)",
+            f"{w} / (({pool}) + 1e-18 mmole)",
             U.min,
             f"mean time since the dose of the undissolved drug {sid} [min]",
             "The time since the dose of a Weibull dissolution: exact for one "
-            "dose, the amount-weighted mean of doses which overlap.",
+            "dose, the amount-weighted mean of doses which overlap. The "
+            "undissolved amount is guarded by 1e-18 mmole, so the age goes to "
+            "0 with the amount instead of jumping to 0 when the last of it "
+            "dissolves: CVODE stalls at such a jump and the integration of a "
+            "model with a Weibull dissolution then fails for some parameter "
+            "sets (pkdb_models, the lenvatinib model).",
             kind="dissolution",
         )
 

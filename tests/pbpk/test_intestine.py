@@ -458,6 +458,41 @@ def test_weibull_dissolution(shape: float, tmp_path: Path) -> None:
     assert undissolved() / (10.0 / mr) == pytest.approx(expected, abs=1e-4)
 
 
+def test_the_age_of_a_weibull_dissolution_goes_to_0_with_the_solid(
+    tmp_path: Path,
+) -> None:
+    """The mean age is `W_dis/(A + 1e-18 mmole)`, so it goes to 0 with the solid.
+
+    The age was a piecewise which jumped to 0 below 1e-18 mmole of the
+    undissolved amount. CVODE stalls at that jump, so the integration of a
+    model with a Weibull dissolution failed for some parameter sets (the
+    lenvatinib model of pkdb_models, a dose every 12 hr for 28 days, 0.45 hr
+    after a dose, where the solid of the dose before it runs out).
+    """
+    lag, t50 = 20.0, 40.0
+    route = Route.oral(S, WeibullDissolution(t50=t50, shape=0.8, lag=lag))
+    r = _build(tmp_path, _definition("weibullage", routes=[route]))
+    age = _gu(ids.dissolution_age(S))
+    mr = r[ids.mr(S)]
+    solids = [_gu(ids.solid(S, seg)) for seg in ids.GUT_SEGMENTS[1:]]
+
+    def undissolved() -> float:
+        return r[ids.po_dose(S)] / mr + sum(r[a] for a in solids)
+
+    # the age is the time since the dose while the dose is undissolved
+    r[ids.po_dose(S)] = 10.0
+    r.simulate(0, lag, 10)
+    assert r[age] == pytest.approx(lag, rel=1e-4)
+
+    # the solid is gone, below the 1e-18 mmole the piecewise switched at, and
+    # the age is still the quotient of two small numbers, not a jump to 0
+    r.simulate(lag, 200 * t50, 400)
+    assert undissolved() < 1e-18
+    assert r[age] > 0.0
+    assert math.isfinite(r[age])
+    assert math.isfinite(r[_gu(ids.dissolution_rate(S))])
+
+
 def test_dose_dependent_dissolution(tmp_path: Path) -> None:
     """The dissolution saturates with the undissolved dose: a large dose dissolves slower."""
     route = Route.oral(S, DoseDependentDissolution(k=2.0, dose50=50.0))
