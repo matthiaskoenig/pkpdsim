@@ -144,8 +144,9 @@ dependencies = [
     # of a drawing to the knobs (`sbmlsim.panel_drawing`), ships sbmlsim-web 0.14.0,
     # which applies them, and loads a model without a document of libsbml
     # (`UnitsInformation.from_sbml` derives the unit of a kinetic law when it is read);
-    # 0.72.0 runs the analyses on Slurm (`sbmlsim.run.slurm`, `--slurm`)
-    "sbmlsim>=0.72.0",
+    # 0.72.0 runs the analyses on Slurm (`sbmlsim.run.slurm`, `--slurm`); 0.72.1
+    # gives the numerical checks of `run_credibility` the steps they need
+    "sbmlsim>=0.72.1",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
