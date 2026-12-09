@@ -28,6 +28,7 @@ def main() -> None:
     p.add_argument("--exit", type=int, default=0)
     p.add_argument("--child", action="store_true")
     p.add_argument("--ignore-interrupt", action="store_true")
+    p.add_argument("--slurm-job", default=None)
     args = p.parse_args()
     if args.ignore_interrupt:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -37,6 +38,10 @@ def main() -> None:
         "cores": args.cores,
         "start": time.time(),
     }
+    if args.slurm_job:
+        jobs_file = os.environ["SBMLSIM_SLURM_JOBS_FILE"]
+        with open(jobs_file, "a", encoding="utf-8") as handle:
+            handle.write(f"{args.slurm_job}\n")
     if args.child:
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         record["child"] = child.pid

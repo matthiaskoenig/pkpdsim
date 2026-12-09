@@ -410,6 +410,33 @@ def test_the_cpu_time_of_steps_side_by_side_is_their_own(tmp_path: Path) -> None
     assert idle.cpu < 0.5
 
 
+def test_the_cpu_time_of_the_slurm_jobs_of_a_step_is_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Slurm runs on posix, the fake sacct is a script of bash")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    sacct = bin_dir / "sacct"
+    sacct.write_text(
+        "#!/bin/bash\n"
+        '[ "$4" = "JobID,TotalCPU" ] && [ "$6" = "77" ] && '
+        'printf "77_0|01:00.000\\n77_0.batch|01:00.000\\n77_1.batch|00:30.000\\n"\n',
+        encoding="utf-8",
+    )
+    sacct.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    results, _ = run(
+        tmp_path,
+        [fake("cluster", "--slurm-job", "77"), fake("local")],
+    )
+    cluster, local = results
+    assert cluster.slurm_cpu == pytest.approx(90.0)
+    assert local.slurm_cpu == 0.0
+    assert cluster.row()["slurm_cpu_s"] == 90.0
+    assert "slurm_cpu_s" in (tmp_path / "run" / "timings.tsv").read_text()
+
+
 def test_an_interrupt_stops_the_processes_of_the_running_steps(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

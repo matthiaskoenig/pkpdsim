@@ -199,6 +199,8 @@ from sbmlsim.run.profiling import (
     record_exit_code,
     run_profiled,
 )
+from sbmlsim.run.slurm import submit_command
+from sbmlsim.run.slurm_settings import load_slurm_settings
 from sbmlsim.utils import paths_text
 from sbmlutils.console import console
 
@@ -224,6 +226,8 @@ class Action(StrEnum):
 #: of the arguments and sets as `SBMLSIM_PROGRESS`, as `--profile` of
 #: `sbmlsim.run.profiling` is taken out of them
 PROGRESS_OPTION = "--progress"
+#: the option which submits a command as a job of Slurm, see `main`
+SLURM_OPTION = "--slurm"
 
 #: the renderings of the progress and the variable they are set in, the `NAMES`
 #: and the `ENV_NAME` of `sbmlsim.progress`; named here, so that a command runs
@@ -2963,7 +2967,7 @@ def command_parser(command: Command) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog=command.name,
         usage=(
-            f"{command.name} PACKAGE [{PROFILE_OPTION}] "
+            f"{command.name} PACKAGE [{PROFILE_OPTION}] [{SLURM_OPTION}] "
             f"[{PROGRESS_OPTION} MODE] [options]"
         ),
         description=command.description,
@@ -2981,6 +2985,14 @@ def command_parser(command: Command) -> argparse.ArgumentParser:
         help="run the command under the sampling profiler of python 3.15 and "
         "write its flame graph and statistics into profiling/ of the results "
         "of the model (`sbmlsim.run.profiling`)",
+    )
+    p.add_argument(
+        SLURM_OPTION,
+        action="store_true",
+        help="submit the command as a job of Slurm whose analyses run as jobs "
+        "of Slurm (`sbmlsim.run.slurm`, the settings of "
+        "~/.config/sbmlsim/slurm.toml or $SBMLSIM_SLURM_CONFIG); the logs are "
+        "in slurm/ of the results of the model",
     )
     p.add_argument(
         PROGRESS_OPTION,
@@ -3037,6 +3049,39 @@ def _progress_setting(args: Sequence[str]) -> list[str]:
     return rest
 
 
+def _submit_to_slurm(
+    p: argparse.ArgumentParser,
+    model: PKPDModel,
+    name: str,
+    package: str,
+    rest: list[str],
+) -> None:
+    """Submit a command as a job of Slurm whose analyses run on Slurm.
+
+    The job, the driver, runs the command with `SBMLSIM_EXECUTOR=slurm`
+    (`sbmlsim.run.slurm.submit_command`), so every analysis the command runs
+    with `execute`, and every step of a pipeline, is submitted from it as jobs
+    of Slurm, while the rest of the command (the reports, the figures, the
+    adoption) runs in the driver. The log of the driver is in `slurm/` of the
+    results of the model.
+    """
+    argv = [sys.executable, "-m", "pkpdsim.cli", name, package, *rest]
+    log_dir = model.results_dir / "slurm"
+    try:
+        job = submit_command(
+            argv,
+            load_slurm_settings(),
+            name=f"pkpdsim-{name}-{model.name}",
+            log_dir=log_dir,
+        )
+    except ConfigurationError as err:
+        p.error(str(err))
+    sys.stdout.write(
+        f"submitted {name} of {model.name} as the job {job} of Slurm, its log "
+        f"in {log_dir}\n"
+    )
+
+
 def main(name: str, argv: Sequence[str] | None = None) -> None:
     """Run a command with the model package as the first argument.
 
@@ -3068,6 +3113,15 @@ def main(name: str, argv: Sequence[str] | None = None) -> None:
         p.error(str(err))
     if command.fits and not model.fits:
         p.error(f"the model '{model.name}' ({package}) has no fit definitions")
+    if SLURM_OPTION in rest:
+        if PROFILE_OPTION in rest:
+            p.error(
+                f"{SLURM_OPTION} and {PROFILE_OPTION} do not go together: profile "
+                "the command on one machine"
+            )
+        rest = [arg for arg in rest if arg != SLURM_OPTION]
+        _submit_to_slurm(p, model, name, package, rest)
+        return
     if PROFILE_OPTION in rest:
         rest = [arg for arg in rest if arg != PROFILE_OPTION]
         if not profiler_available():
