@@ -59,6 +59,13 @@ FIT_FILES = {
     "report.typ",
     "report_standalone.tex",
 }
+# the spec of every figure of the report beside its page, which the page loads
+# (sbmlsim 0.72.0)
+FIT_FILES |= {
+    name.removesuffix(".json") + ".spec.js"
+    for name in FIT_FILES
+    if name.startswith("plots/") and name.endswith(".json")
+}
 
 #: the records of a run of a kind of the run layer
 RUN_FILES = {"run.json", "spec.json", "summary.json", "progress.jsonl"}

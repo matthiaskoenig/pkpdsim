@@ -45,8 +45,8 @@ dependencies = [
     # initial assignment, a rule or a deletion; 0.20.0 requires python-libsbml
     # 5.22.0, drops the workarounds of the libsbml defects it fixes, writes
     # `fbc:strict` on a model definition and the distrib uncertainty type
-    # `coefficientOfVariation`)
-    "sbmlutils>=0.20.0",
+    # `coefficientOfVariation`; 0.21.0 is the latest release)
+    "sbmlutils>=0.21.0",
     # the PBPKO terms of the annotations of a library model (`pkpdsim.pbpk.annotation`);
     # its `pymetadata.omex` also writes the COMBINE archive of a model, which
     # pkpdsim reaches through `sbmlsim.release.archive`. 0.9.0 reads and writes
@@ -143,8 +143,9 @@ dependencies = [
     # of a knob (`Knob.icon`) and ships sbmlsim-web 0.13.0; 0.69.0 reads the bindings
     # of a drawing to the knobs (`sbmlsim.panel_drawing`), ships sbmlsim-web 0.14.0,
     # which applies them, and loads a model without a document of libsbml
-    # (`UnitsInformation.from_sbml` derives the unit of a kinetic law when it is read)
-    "sbmlsim>=0.71.1",
+    # (`UnitsInformation.from_sbml` derives the unit of a kinetic law when it is read);
+    # 0.72.0 runs the analyses on Slurm (`sbmlsim.run.slurm`, `--slurm`)
+    "sbmlsim>=0.72.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -173,8 +174,9 @@ dependencies = [
     # finds the roots of a grid with a change, e.g. a pump flow of 0; 0.64.0 is the
     # floor of sbmlsim 0.66.0 (`panelbundle/4`, `panel/2`, bands of up to 256 draws);
     # 0.66.1 is the floor of sbmlsim 0.67.0 (`panelbundle/5`, the population panels,
-    # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0
-    "sbmlsim-core>=0.71.0",
+    # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0;
+    # 0.75.0 is the floor of sbmlsim 0.72.0
+    "sbmlsim-core>=0.75.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
