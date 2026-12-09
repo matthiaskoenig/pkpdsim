@@ -111,7 +111,7 @@ def test_the_help_without_a_model_names_the_package(
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
     assert out.startswith(
-        f"usage: {name} PACKAGE [--profile] [--progress MODE] [options]"
+        f"usage: {name} PACKAGE [--profile] [--slurm] [--progress MODE] [options]"
     )
     assert f"{name} PACKAGE --help" in out
 
@@ -148,7 +148,7 @@ def test_a_command_without_a_model_is_a_usage_error(
     assert exit_info.value.code == 2
     err = capsys.readouterr().err
     assert err.startswith(
-        f"usage: {name} PACKAGE [--profile] [--progress MODE] [options]"
+        f"usage: {name} PACKAGE [--profile] [--slurm] [--progress MODE] [options]"
     )
     assert message in err
 

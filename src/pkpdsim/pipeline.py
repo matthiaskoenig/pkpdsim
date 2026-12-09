@@ -88,6 +88,8 @@ from typing import IO
 from rich.live import Live
 from rich.table import Table
 from sbmlsim.cgroup import available_cpus
+from sbmlsim.run import ConfigurationError
+from sbmlsim.run.slurm import JOBS_FILE_VARIABLE, cpu_seconds
 from sbmlutils.console import console
 
 __all__ = [
@@ -312,6 +314,8 @@ class StepResult:
         start: the seconds from the start of the run to the start of the step.
         wall: the seconds it ran.
         cpu: the CPU seconds of its process and of every process it started.
+        slurm_cpu: the CPU seconds of the jobs of Slurm it submitted, from
+            `sacct` (`sbmlsim.run.slurm.cpu_seconds`).
         peak_rss: the peak of the resident bytes of its processes, sampled.
         progress: the last line of progress of its output.
     """
@@ -325,6 +329,7 @@ class StepResult:
     start: float = 0.0
     wall: float = 0.0
     cpu: float = 0.0
+    slurm_cpu: float = 0.0
     peak_rss: int = 0
     progress: str = ""
     _started: float = field(default=0.0, repr=False)
@@ -338,6 +343,11 @@ class StepResult:
     def ran(self) -> bool:
         """Whether the step started."""
         return self.status not in ("pending", "skipped")
+
+    @property
+    def jobs_file(self) -> Path:
+        """The file the ids of the jobs of Slurm the step submits are kept in."""
+        return self.log.with_suffix(".slurm-jobs")
 
     def elapsed(self) -> float:
         """Get the seconds the step ran, so far for a running step."""
@@ -355,6 +365,7 @@ class StepResult:
             "start_s": round(self.start, 1) if self.ran else None,
             "wall_s": round(self.wall, 1),
             "cpu_s": round(self.cpu, 1),
+            "slurm_cpu_s": round(self.slurm_cpu, 1),
             "cores_given": self.given_cores,
             "cores": round(self.cores, 2),
             "peak_rss_gb": round(self.peak_rss / 1024**3, 2),
@@ -719,6 +730,7 @@ class _Process:
         result = self.result
         result.wall = time.monotonic() - result._started
         result.cpu = max(cpu, self.tree.cpu_seconds)
+        result.slurm_cpu = _slurm_cpu(result.jobs_file)
         result.peak_rss = self.tree.peak_rss
         result.exit_code = self.popen.returncode
         result.status = "ok" if self.popen.returncode == 0 else "failed"
@@ -741,6 +753,22 @@ class _Process:
             pass
 
 
+def _slurm_cpu(jobs_file: Path) -> float:
+    """Get the CPU seconds of the jobs of Slurm whose ids a step kept, 0 for none.
+
+    A step whose analyses ran on Slurm (`SBMLSIM_EXECUTOR=slurm`) spent their
+    CPU time on the nodes of the cluster, which the usage of its processes
+    does not show; `sacct` does. A host without `sacct` counts none.
+    """
+    if not jobs_file.exists():
+        return 0.0
+    jobs = jobs_file.read_text(encoding="utf-8").split()
+    try:
+        return cpu_seconds(jobs)
+    except ConfigurationError:
+        return 0.0
+
+
 def _start(result: StepResult, env: Mapping[str, str], begin: float) -> _Process:
     """Start the process of a step.
 
@@ -757,7 +785,11 @@ def _start(result: StepResult, env: Mapping[str, str], begin: float) -> _Process
         result.argv,
         stdout=stream,
         stderr=subprocess.STDOUT,
-        env={**env, "PYTHON_CPU_COUNT": str(result.given_cores)},
+        env={
+            **env,
+            "PYTHON_CPU_COUNT": str(result.given_cores),
+            JOBS_FILE_VARIABLE: str(result.jobs_file),
+        },
         start_new_session=hasattr(os, "killpg"),
     )
     return _Process(result, popen, stream, _TreeUsage(popen.pid))
