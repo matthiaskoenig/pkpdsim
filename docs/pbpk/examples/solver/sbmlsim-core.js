@@ -1,4 +1,4 @@
-// sbmlsim-core 0.75.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.77.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1354,7 +1354,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.75.0";
+  var CORE_VERSION = "0.77.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/5";
   var PANEL_CONTRACT = "panel/2";
@@ -5019,8 +5019,9 @@ var sbmlsimCore = (() => {
     /**
      * Evaluates the problem at a point (the nominal values without one), from the simulations of
      * `simulations` at that point when given, else from its own: `llh`, `chi2`, `logPrior`,
-     * `logPriors` (by parameter), `unnormLogPosterior`, `simulated` and `sigma` (per measurement,
-     * `Float64Array`s), `failures` (`[{ simulation, message }]`) and `simulationTable`, the text
+     * `logPriors` (by parameter), `unnormLogPosterior`, `simulated`, `sigma` and
+     * `logLikelihoods` (per measurement, `Float64Array`s), `failures`
+     * (`[{ simulation, message }]`) and `simulationTable`, the text
      * of the simulation table of PEtab. A simulation which failed gives `NaN` for its
      * measurements, and so a log-likelihood of `NaN`.
      */
@@ -5047,6 +5048,7 @@ var sbmlsimCore = (() => {
         unnormLogPosterior: number(answer.unnorm_log_posterior),
         simulated: numbers(answer.simulated),
         sigma: numbers(answer.sigma),
+        logLikelihoods: numbers(answer.log_likelihoods),
         failures: answer.failures.map(([simulation, message]) => ({ simulation, message })),
         simulationTable: answer.simulation_table
       };

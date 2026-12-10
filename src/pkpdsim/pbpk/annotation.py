@@ -518,7 +518,7 @@ KINDS: dict[str, Kind] = {
     "intracellular": Kind(
         _C,
         "COMPARTMENT",
-        organ="{}_INTRACELLULAR_SPACE_COMPARTMENT",
+        organ="{}_INTRACELLULAR_COMPARTMENT",
         terms=((BQB.IS, "go/GO:0005622"),),  # intracellular anatomical structure
         requested="intracellular space compartment",
         per_organ=False,

@@ -78,7 +78,7 @@ from pkpdsim.sbml.domains import (
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.values import Value
 
-from .conftest import cardiac_pd
+from .conftest import cardiac_pd, reference_definition
 
 DOCS = Path(__file__).parents[2] / "docs" / "pbpk" / "annotation.md"
 """The documentation of the annotation, with the terms requested upstream."""
@@ -482,6 +482,44 @@ def test_compartment_terms_resolved() -> None:
         assert compartments[key], key
     for organ, place in ORGANS.items():
         assert any(r.startswith("uberon/") for _, r in place.terms), organ
+
+
+def test_every_organ_specific_name_of_a_kind_is_a_term() -> None:
+    """The name of the organ-specific term of a kind is a PBPKO term for one place at least.
+
+    A kind falls back to its broader term at a place for which PBPKO has no
+    term of the name, so a name which PBPKO renamed would fall back at every
+    place without an error (`LIVER_INTRACELLULAR_SPACE_COMPARTMENT`, which
+    PBPKO of pymetadata 0.10.0 calls `LIVER_INTRACELLULAR_COMPARTMENT`).
+    """
+    tokens = [
+        token
+        for place in (*ORGANS.values(), *POOLS.values(), *SEGMENTS.values())
+        for token in place.tokens
+    ]
+    unresolved = [
+        (key, kind.organ)
+        for key, kind in KINDS.items()
+        if kind.organ is not None
+        and not any(hasattr(PBPKO, kind.organ.format(token)) for token in tokens)
+    ]
+    assert not unresolved, unresolved
+
+
+def test_the_intracellular_space_of_the_liver_is_its_pbpko_term(
+    tmp_path: Path,
+) -> None:
+    """The intracellular space of the liver is the liver intracellular compartment.
+
+    It is `PBPKO:02011`, not the broader compartment term of the kind.
+    """
+    built = build(reference_definition(), tmp_path)
+    model = libsbml.readSBMLFromFile(str(built.flat_path)).getModel()
+    compartment = model.getCompartment("LI__Vic")
+    assert compartment is not None
+    resources = _resources(compartment)
+    assert "https://bioregistry.io/PBPKO:02011" in resources, resources
+    assert _url("PBPKO_00446") not in resources, resources
 
 
 def test_clearance_per_volume_is_no_clearance(built: BuildResult) -> None:
