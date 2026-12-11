@@ -46,6 +46,9 @@ jobs:
     name: test (${{ matrix.os }}, share ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      # the number of shares of the platform, see the comment of the matrix
+      SPLITS: ${{ (matrix.os == 'windows-latest' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request')) && 8 || 4 }}
     strategy:
       fail-fast: false
       matrix:
@@ -95,6 +98,20 @@ jobs:
         python-version: ${{ matrix.python-version }}
         sync: --extra dev --no-editable
         save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && matrix.group == 1 }}
+    - name: Restore the cache of the PBPK builds
+      # the validated composed and flat models of the builds of the share
+      # (`PKPDSIM_TEST_BUILD_CACHE`, tests/conftest.py), from the newest run on
+      # develop of the platform and share: validation and flattening were
+      # most of the time of a build. An entry is keyed by its composed model,
+      # the versions of pkpdsim, sbmlutils and libsbml and the options of the
+      # validation, and kept in a folder per fingerprint of the flattening
+      # code, which the session prunes; a test of the validation or the
+      # flattening is marked `uncached_build`
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0  # zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ runner.temp }}/pbpk-builds
+        key: pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-${{ github.run_id }}
+        restore-keys: pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-
     - name: Test
       # in parallel on every core (`addopts` of pyproject.toml), only the share
       # of the job; the slowest tests are listed at the end of the log. The
@@ -108,14 +125,22 @@ jobs:
       # repository, without the configuration of pyproject.toml
       shell: bash
       env:
-        # the number of shares of the platform, see the comment of the matrix
-        SPLITS: ${{ (matrix.os == 'windows-latest' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request')) && 8 || 4 }}
         GROUP: ${{ matrix.group }}
+        PKPDSIM_TEST_BUILD_CACHE: ${{ runner.temp }}/pbpk-builds
       run: |
         cp .test_durations "$RUNNER_TEMP/test_durations.json"
         uv run --no-sync pytest --durations=15 --splits "$SPLITS" --group "$GROUP" \
           --splitting-algorithm least_duration \
           --durations-path="$RUNNER_TEMP/test_durations.json" --store-durations --clean-durations
+    - name: Save the cache of the PBPK builds
+      # a push to develop only, every run an entry of its own, which the next
+      # pull request restores (the cache of a repository holds 10 GB, an entry
+      # of every pull request would evict the ones of develop)
+      if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0  # zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ runner.temp }}/pbpk-builds
+        key: pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-${{ github.run_id }}
     - name: Measure the load time of a PBPK model (first share)
       # the load time is measured in a serial run of its own, CPU time
       # inflates among the parallel workers (the test skips itself there);

@@ -21,17 +21,21 @@ once per module which uses it.
 
 PBPK builds use the production cache of validated composed and flat models.
 The session shares one cache directory across workers (`flat_model_cache`),
-so repeated models exercise the same reuse as a model factory. A test which
-checks validation or flattening is marked `uncached_build` and disables the
-cache for its duration.
+so repeated models exercise the same reuse as a model factory; with
+`PKPDSIM_TEST_BUILD_CACHE` the cache outlives the session (continuous
+integration, tox). A test which checks validation or flattening is marked
+`uncached_build` and disables the cache for its duration.
 
 The tests of the release share git repositories (`git_env`, `source_repo_model`,
 `remote_and_clone`, `release_settings`, see `release_git`).
 """
 
 import importlib
+import inspect
+import os
 import shutil
 from contextlib import suppress
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +51,9 @@ from sbmlsim.release.settings import ReleaseSettings
 
 from pkpdsim.cli import fit_command
 from pkpdsim.model import PKPDModel
+from pkpdsim.pbpk import builder
+from pkpdsim.sbml import cache as sbml_cache
+from pkpdsim.sbml import flatten
 from pkpdsim_sexes import MODEL_BASE_PATH as SEXES_BASE_PATH
 from pkpdsim_sexes.factory import create_sexes_models
 from pkpdsim_toy import MODEL, MODEL_BASE_PATH
@@ -59,7 +66,7 @@ RELEASE_DATA = Path(__file__).parent / "data" / "release"
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Load the registry of identifiers.org and create the toy models."""
+    """Load the registry of identifiers.org, create the toy models, prune the cache."""
     if hasattr(config, "workerinput"):
         # a worker of pytest-xdist, the controller has prepared the session
         return
@@ -70,19 +77,58 @@ def pytest_configure(config: pytest.Config) -> None:
     create_toy_models(MODEL_BASE_PATH)
     create_toy_models(CREDIBILITY_BASE_PATH)
     create_sexes_models(SEXES_BASE_PATH)
+    prune_build_cache()
+
+
+def prune_build_cache() -> None:
+    """Remove the entries of a lasting build cache made by other flattening code."""
+    configured = os.environ.get("PKPDSIM_TEST_BUILD_CACHE")
+    if not configured or not (root := Path(configured).expanduser()).is_dir():
+        return
+    current = flattening_fingerprint()
+    for folder in root.iterdir():
+        if folder.name != current:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+#: the modules which turn a composed model into its flat model; the key of an
+#: entry of the build cache covers the composed model, the versions and the
+#: options of the validation, not this code of the working tree
+FLATTENING_MODULES = (builder, flatten, sbml_cache)
+
+
+def flattening_fingerprint() -> str:
+    """Fingerprint the code of the flattening, the folder of a lasting cache."""
+    digest = sha256()
+    for module in FLATTENING_MODULES:
+        digest.update(Path(inspect.getfile(module)).read_bytes())
+    return digest.hexdigest()[:16]
 
 
 @pytest.fixture(scope="session", autouse=True)
 def flat_model_cache(
     pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[Path]:
-    """Share the production build cache across the workers of this session."""
-    base = tmp_path_factory.getbasetemp()
-    if hasattr(pytestconfig, "workerinput"):
-        # the folder of a worker of pytest-xdist lies in the one of the session
-        base = base.parent
-    folder = base / "flat_models"
-    folder.mkdir(exist_ok=True)
+    """Share the production build cache across the workers of this session.
+
+    `PKPDSIM_TEST_BUILD_CACHE` names a folder which outlives the session: the
+    one continuous integration restores from a run before, the one of tox (see
+    docs/development.md). Its entries are kept in a folder per fingerprint of
+    the flattening code (`flattening_fingerprint`), since the key of an entry
+    does not cover a change of that code between two runs; the controller of
+    the session removes the folders of other fingerprints (`pytest_configure`).
+    Without it the cache starts empty in the temporary folder of the session.
+    """
+    configured = os.environ.get("PKPDSIM_TEST_BUILD_CACHE")
+    if configured:
+        folder = Path(configured).expanduser() / flattening_fingerprint()
+    else:
+        base = tmp_path_factory.getbasetemp()
+        if hasattr(pytestconfig, "workerinput"):
+            # the folder of a worker of pytest-xdist lies in the one of the session
+            base = base.parent
+        folder = base / "flat_models"
+    folder.mkdir(parents=True, exist_ok=True)
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("PKPDSIM_BUILD_CACHE", str(folder))
         yield folder

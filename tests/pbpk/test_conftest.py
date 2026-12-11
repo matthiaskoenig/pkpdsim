@@ -39,14 +39,15 @@ def test_total_amount() -> None:
 def test_a_cached_flat_model_is_the_flattened_one(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    flat_model_cache: Path,
 ) -> None:
     """A build of a comp model which was flattened before takes its flat model.
 
     The definition has creators, so the comp model has the dates of the model
-    history, which the key of the cache leaves out; an id of its own keeps it
-    apart from the builds of the other tests.
+    history, which the key of the cache leaves out. The cache is a folder of
+    the test alone: the one of the session may outlive it
+    (`PKPDSIM_TEST_BUILD_CACHE`) and hold the pair from a run before.
     """
+    monkeypatch.setenv("PKPDSIM_BUILD_CACHE", str(tmp_path / "cache"))
     d = definition(
         sid="cached",
         creators=[Creator("Doe", "Jane", "jane@example.org", "Example")],
