@@ -111,7 +111,11 @@ jobs:
       with:
         path: ${{ runner.temp }}/pbpk-builds
         key: pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-${{ github.run_id }}
-        restore-keys: pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-
+        # the share of macos of a pull request is not one of develop, it takes
+        # the newest entry of the platform
+        restore-keys: |
+          pbpk-builds-${{ matrix.os }}-${{ env.SPLITS }}-${{ matrix.group }}-
+          pbpk-builds-${{ matrix.os }}-
     - name: Test
       # in parallel on every core (`addopts` of pyproject.toml), only the share
       # of the job; the slowest tests are listed at the end of the log. The
