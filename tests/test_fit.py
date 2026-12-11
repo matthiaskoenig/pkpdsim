@@ -5,11 +5,12 @@ import dataclasses
 
 import pytest
 from sbmlsim.experiment import ExperimentRunner
-from sbmlsim.fit import FitMapping, FitSettings
+from sbmlsim.fit import ErrorModel, FitMapping, FitSettings
 from sbmlsim.fit.objects import MappingMetaData
 from sbmlsim.fit.options import (
     DataAtChangeType,
     LossFunctionType,
+    ObjectiveType,
     ResidualType,
     WeightingCurvesType,
     WeightingPointsType,
@@ -17,6 +18,7 @@ from sbmlsim.fit.options import (
 from sbmlsim.model.tolerances import AbsoluteTolerance
 
 from pkpdsim.fit import (
+    PK_ERROR_MODEL,
     check_sampling_sites,
     default_fit_settings,
     mapping_metadata,
@@ -35,15 +37,31 @@ from pkpdsim_toy.experiments.decay import ToyDecay
 
 
 def test_the_default_settings_are_those_of_the_models() -> None:
-    """The settings 40 models of pkdb_models share apart from the tolerances."""
+    """The settings the models of pkdb_models share apart from the tolerances."""
     tolerance = AbsoluteTolerance(amount=1e-12, concentration=1e-12, other=1e-6)
-    assert default_fit_settings(absolute_tolerance=tolerance) == FitSettings(
+    least_squares = FitSettings(
         residual=ResidualType.NORMALIZED,
         loss_function=LossFunctionType.LINEAR,
         weighting_curves=(WeightingCurvesType.MAPPING, WeightingCurvesType.POINTS),
         weighting_points=WeightingPointsType.ERROR_WEIGHTING,
         relative_tolerance=1e-6,
         absolute_tolerance=tolerance,
+    )
+    # the likelihood with the log-normal error model of the pharmacokinetics
+    assert default_fit_settings(absolute_tolerance=tolerance) == dataclasses.replace(
+        least_squares,
+        objective=ObjectiveType.LIKELIHOOD,
+        error_model=ErrorModel(kind="log", on_nonpositive="exclude"),
+    )
+    assert PK_ERROR_MODEL.excludes_nonpositive
+    # least squares on request, without an error model
+    assert (
+        default_fit_settings(tolerance, objective=ObjectiveType.LEAST_SQUARES)
+        == least_squares
+    )
+    assert (
+        default_fit_settings(tolerance, objective=ObjectiveType.POSTERIOR).error_model
+        is PK_ERROR_MODEL
     )
     assert (
         default_fit_settings(1e-6, relative_tolerance=1e-8).relative_tolerance == 1e-8

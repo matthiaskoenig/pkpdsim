@@ -1,7 +1,9 @@
 """The fit settings, the metadata check and the sampling sites of the models.
 
 The models of pkdb_models share their fit settings apart from the integrator
-tolerances (`default_fit_settings`). Every `mapping_collections.py` checks the
+tolerances (`default_fit_settings`): the likelihood with the log-normal error
+model of the pharmacokinetics (`PK_ERROR_MODEL`) by default, a fit of least
+squares on request. Every `mapping_collections.py` checks the
 type of the metadata of a mapping (`mapping_metadata`) and selects the training
 data by the values of the metadata (`metadata_filter`, the filter of
 `sbmlsim.fit.filters` for `PKPDMappingMetaData`). The other filters, the
@@ -16,13 +18,14 @@ from __future__ import annotations
 from collections.abc import Collection, Hashable, Iterable, Mapping
 from typing import TYPE_CHECKING, overload
 
-from sbmlsim.fit import FitMapping, FitSettings, filters
+from sbmlsim.fit import ErrorModel, FitMapping, FitSettings, filters
 from sbmlsim.fit.filters import MetadataFilter, observable_id
 from sbmlsim.fit.helpers import FitMappings
 from sbmlsim.fit.objects import MappingMetaData
 from sbmlsim.fit.options import (
     DataAtChangeType,
     LossFunctionType,
+    ObjectiveType,
     ResidualType,
     WeightingCurvesType,
     WeightingPointsType,
@@ -34,28 +37,55 @@ if TYPE_CHECKING:
     from sbmlsim.model.tolerances import AbsoluteTolerance
 
 
+#: the error model of the fits of the pharmacokinetics: a log-normal noise per
+#: observed quantity (sbmlsim#921), whose relative SD `s_g` the fit estimates
+#: next to the SD of the data. Concentrations and amounts span orders of
+#: magnitude, which a relative error of the logarithm describes in every unit.
+#: The rows of the data which are not positive are left out with a log line
+#: (`on_nonpositive="exclude"`): a predose value of 0 or a value below the limit
+#: of quantification which was entered as 0 has no logarithm, the data only says
+#: that the value is below a limit
+PK_ERROR_MODEL = ErrorModel(kind="log", on_nonpositive="exclude")
+
+
 def default_fit_settings(
     absolute_tolerance: float | AbsoluteTolerance,
     relative_tolerance: float = 1e-6,
+    objective: ObjectiveType = ObjectiveType.LIKELIHOOD,
 ) -> FitSettings:
     """Get the settings of the fits of a model.
 
-    Normalized residuals with a linear loss; the curves are weighted by the
-    weights of their mappings and by their number of points, the points by their
-    errors (a mapping without errors is weighted with a CV of 0.5); a data
-    point at the time of a change after the start is compared with the state
-    before the change (`data_at_change`), sbmlsim's default, written out so that
-    a change of the default does not change the fits.
+    The likelihood with the error model of the pharmacokinetics
+    (`PK_ERROR_MODEL`) by default: the noise of a point is its SD and a
+    log-normal noise of its observed quantity which the fit estimates, the
+    weights do not enter. `ObjectiveType.LEAST_SQUARES` is the weighted least
+    squares, e.g. of data which is not positive (a change of a baseline):
+    normalized residuals with a linear loss, the curves weighted by the weights
+    of their mappings and by their number of points, the points by their errors
+    (a mapping without errors is weighted with a CV of 0.5). Either compares a
+    data point at the time of a change after the start with the state before
+    the change (`data_at_change`), sbmlsim's default, written out so that a
+    change of the default does not change the fits. The residuals and the
+    weights of the metrics are the same for either, but the likelihood leaves
+    the rows of data <= 0 out of the cost and the metrics, which least squares
+    keeps.
 
     Args:
         absolute_tolerance: the absolute tolerance of the integrator, one value or
             an `AbsoluteTolerance` per kind and state.
         relative_tolerance: the relative tolerance of the integrator.
+        objective: the objective of the fit, the likelihood (the default) or the
+            posterior with the error model `PK_ERROR_MODEL`, or the least squares
+            without one.
 
     Returns:
         The settings, stored with the result of a fit and read back by its report.
     """
     return FitSettings(
+        objective=objective,
+        error_model=None
+        if objective is ObjectiveType.LEAST_SQUARES
+        else PK_ERROR_MODEL,
         residual=ResidualType.NORMALIZED,
         loss_function=LossFunctionType.LINEAR,
         weighting_curves=(

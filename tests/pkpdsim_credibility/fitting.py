@@ -4,6 +4,7 @@ from sbmlsim.fit import FitMappingCollection, FitParameter
 from sbmlsim.fit.cli import FitDefinition
 from sbmlsim.fit.filters import NamedMappings, named_filter
 from sbmlsim.fit.helpers import select_mappings
+from sbmlsim.fit.options import ObjectiveType
 
 from pkpdsim.fit import default_fit_settings
 from pkpdsim_credibility import MODEL
@@ -53,6 +54,11 @@ FIT_DEFINITIONS: dict[str, FitDefinition] = {
         ],
         base_path=TOY_PATH,
         data_path=DATA_PATHS,
-        settings=default_fit_settings(absolute_tolerance=1e-8),
+        # least squares: the data of zeros (`ZERO`) is evidence of the fold
+        # errors which are not evaluable, which the log-normal noise of the
+        # default leaves out of the problem
+        settings=default_fit_settings(
+            absolute_tolerance=1e-8, objective=ObjectiveType.LEAST_SQUARES
+        ),
     ),
 }
