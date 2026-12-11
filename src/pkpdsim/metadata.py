@@ -181,7 +181,8 @@ class Health(StrEnum):
     NR = "not reported"
     ALCOHOLISM = "alcoholism"  # alcohol use disorder, drinking or abstinent
     BILIARY_OBSTRUCTION = "biliary obstruction"
-    # adults with a cancer which has no member of its own (HCC, NSCLC, CML)
+    # adults with a cancer which has no member of its own (HCC, NSCLC, CML,
+    # DTC)
     CANCER = "cancer"
     CARDIAC_IMPAIRMENT = "cardiac impairment"
     CARDIAC_RENAL_IMPAIRMENT = "cardiac renal impairment"
@@ -191,6 +192,9 @@ class Health(StrEnum):
     CML = "chronic myelogenous leukemia"
     CYSTIC_FIBROSIS = "cystic fibrosis"
     DIABETES = "diabetes mellitus"
+    # radioiodine-refractory differentiated (papillary or follicular)
+    # thyroid cancer
+    DTC = "differentiated thyroid cancer"
     DUODENAL_ULCER = "duodenal ulcer"
     EPILEPSY = "epilepsy"
     HCC = "hepatocellular carcinoma"
