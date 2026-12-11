@@ -245,8 +245,16 @@ def test_the_progress_is_taken_out_of_the_arguments_and_set(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """`--progress MODE` sets the environment variable and reaches no parser."""
-    monkeypatch.delenv(PROGRESS_ENV, raising=False)
+    """`--progress MODE` sets the environment variable and reaches no parser.
+
+    `main` sets the variable of the process; `setenv` records the value before
+    the test, so that the teardown restores it (`delenv` of a variable which
+    is not set records nothing), and the mode does not reach the commands of
+    the next tests of the worker, e.g. the `--progress log` of the command of
+    a job of Slurm.
+    """
+    monkeypatch.setenv(PROGRESS_ENV, "none")
+    monkeypatch.delenv(PROGRESS_ENV)
     with pytest.raises(SystemExit) as exit_info:
         MAINS["run_simulation"](args)
     assert exit_info.value.code == 0
