@@ -61,7 +61,17 @@ segment:
 - `WeibullDissolution(t50, shape, lag)`: the fraction dissolved
   `F = 1 - exp(-ln2*((t - lag)/t50)^shape)` after the lag time, applied as
   its hazard `kdis = ln2*shape/t50*((t - lag)/t50)^(shape - 1)` on the
-  undissolved amount, with the time since the dose `t` the mean age of the
+  undissolved amount. The onset at the end of the lag time is smoothed over
+  a window of `w = WEIBULL_ONSET*t50` (2 % of the time of half dissolution)
+  centred on the lag time: the time since the lag time `t - lag` is replaced
+  by a function `g` which is 0 before the window, `t - lag` after it and
+  between them the polynomial whose derivative is the smoothstep
+  `10u^3 - 15u^4 + 6u^5` of the position `u` in the window, so the hazard
+  `ln2*shape/t50*(g/t50)^(shape - 1)*g'` is twice continuously
+  differentiable, without the jump from 0 (or the pole for `shape < 1`) at
+  the end of the lag time, which the integrator stalled at (a shape above
+  1/4). After the window the undissolved fraction is the exact Weibull
+  function, before it nothing dissolves. The time since the dose `t` is the mean age of the
   undissolved drug (`age_dis_<s>`, the state `W_dis_<s>` of the
   age-weighted amount divided by the undissolved amount): exact for one
   dose; doses which overlap share one clock, the amount-weighted mean age:
@@ -105,10 +115,12 @@ from pkpdsim.sbml.values import Formula, Q, check_literals
 __all__ = [
     "DEPOT",
     "ORAL",
+    "WEIBULL_ONSET",
     "Depot",
     "DoseDependentDissolution",
     "FirstOrderDissolution",
     "Formulation",
+    "OnsetRule",
     "Route",
     "WeibullDissolution",
     "depot_site",
@@ -118,6 +130,7 @@ __all__ = [
     "is_enteric",
     "is_weibull",
     "route_objects",
+    "weibull_onset",
 ]
 
 
@@ -197,6 +210,17 @@ ORAL = frozenset({"oral", "oral_solution"})
 
 DEPOT = frozenset({"im", "sc", "rectal", "inhaled"})
 """The routes into a depot at the site of the administration."""
+
+WEIBULL_ONSET = 0.02
+"""The window of the onset of a Weibull dissolution, a fraction of its `t50`.
+
+The hazard of the Weibull dissolution jumps from 0 at the end of the lag time
+(to a pole for a shape below 1), which CVODE stalls at; it is smoothed over a
+window of this width centred on the lag time, see `dissolution_rate`. The
+cumulative hazard is the one of the Weibull function of the smoothed time, so
+the undissolved fraction is exact after the window and only its onset is
+spread over the window. The hazard stays finite for a shape above 1/4.
+"""
 
 
 @dataclass(frozen=True)
@@ -602,11 +626,74 @@ def dissolution_rate(route: Route, undissolved: str, age: str) -> tuple[str, boo
         d50 = ids.dissolution_dose50(s)
         return f"{k} * {d50} / ({d50} + {undissolved})", True
     t50, shape = ids.dissolution_t50(s), ids.dissolution_shape(s)
-    lag = ids.dissolution_lag(s)
-    # the offset keeps the hazard finite at the end of the lag time (shape < 1)
-    x = f"(({age} - {lag}) / {t50} + 1e-9 dimensionless)"
-    hazard = f"{math.log(2)!r} dimensionless * {shape} / {t50} * {x}^({shape} - 1 dimensionless)"
-    return f"piecewise(0 per_min, {age} <= {lag}, {hazard})", True
+    u, tau = ids.dissolution_onset(s), ids.dissolution_time(s)
+    hazard = (
+        f"{math.log(2)!r} dimensionless * {shape} / {t50} * "
+        f"({tau} / {t50})^({shape} - 1 dimensionless) * {ids.dissolution_onset_factor(s)}"
+    )
+    return f"piecewise(0 per_min, {u} <= 0 dimensionless, {hazard})", True
+
+
+class OnsetRule(NamedTuple):
+    """An assignment rule of the onset of a Weibull dissolution, see `weibull_onset`."""
+
+    pid: str
+    formula: str
+    unit: UnitDefinition
+    name: str
+    text: str
+
+
+def weibull_onset(route: Route, age: str) -> list[OnsetRule]:
+    """Get the rules of the smoothed onset of a Weibull dissolution at the end of its lag time.
+
+    The position `u` in the window `w = WEIBULL_ONSET*t50` centred on the
+    lag time, the smoothed time since the lag time `tau = g(age - lag)` (0
+    before the window, `age - lag` after it, between them `w*u^4*(5/2 - 3u +
+    u^2)`, whose derivative is the smoothstep `10u^3 - 15u^4 + 6u^5`) and that
+    derivative, the factor of the hazard (0 before, 1 after the window).
+
+    Args:
+        route: an oral route with a Weibull dissolution.
+        age: the mean time since the dose of the undissolved drug (min), id.
+    """
+    s = route.substance
+    t50, lag = ids.dissolution_t50(s), ids.dissolution_lag(s)
+    u, tau = ids.dissolution_onset(s), ids.dissolution_time(s)
+    w = f"({WEIBULL_ONSET!r} dimensionless * {t50})"
+    return [
+        OnsetRule(
+            u,
+            f"({age} - {lag}) / {w} + 0.5 dimensionless",
+            U.dimensionless,
+            f"onset of the dissolution {s} [-]",
+            "The position in the window of the onset of the Weibull "
+            f"dissolution, {WEIBULL_ONSET:g}*t50 centred on the lag time: 0 at "
+            "its start, 1 at its end.",
+        ),
+        OnsetRule(
+            tau,
+            f"piecewise(0 min, {u} <= 0 dimensionless, "
+            f"{w} * {u}^4 * (2.5 dimensionless - 3 dimensionless * {u} + {u}^2), "
+            f"{u} < 1 dimensionless, {age} - {lag})",
+            U.min,
+            f"time since the lag time of the dissolution {s} [min]",
+            "The time since the lag time of the Weibull dissolution, smoothed "
+            "over its onset window: 0 before it, the time since the lag time "
+            "after it, so the hazard has no jump at the end of the lag time.",
+        ),
+        OnsetRule(
+            ids.dissolution_onset_factor(s),
+            f"piecewise(0 dimensionless, {u} <= 0 dimensionless, "
+            f"{u}^3 * (10 dimensionless - 15 dimensionless * {u} + "
+            f"6 dimensionless * {u}^2), {u} < 1 dimensionless, 1 dimensionless)",
+            U.dimensionless,
+            f"onset factor of the dissolution {s} [-]",
+            "The derivative of the smoothed time since the lag time, the "
+            "factor of the Weibull hazard in the onset window: 0 before, 1 "
+            "after it.",
+        ),
+    ]
 
 
 def route_objects(route: Route, substance: Substance) -> list[Sbase]:

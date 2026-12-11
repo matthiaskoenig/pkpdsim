@@ -133,11 +133,14 @@ __all__ = [
     "dissolution_dose50",
     "dissolution_fed_factor",
     "dissolution_lag",
+    "dissolution_onset",
+    "dissolution_onset_factor",
     "dissolution_rate",
     "dissolution_reaction",
     "dissolution_release_factor",
     "dissolution_shape",
     "dissolution_t50",
+    "dissolution_time",
     "dose_reaction",
     "ec50",
     "efflux_rate",
@@ -1530,6 +1533,33 @@ def dissolution_rate(s: str) -> str:
 def dissolution_age(s: str) -> str:
     """The local id of the mean age of the undissolved dose (min), `age_dis_<s>`."""
     return f"age_dis_{s}"
+
+
+def dissolution_onset(s: str) -> str:
+    """The local id of the position in the onset window of a Weibull dissolution, `u_dis_<s>`.
+
+    Dimensionless, 0 at the start and 1 at the end of the window
+    `WEIBULL_ONSET*t50` centred on the lag time (`pkpdsim.pbpk.routes`).
+    """
+    return f"u_dis_{s}"
+
+
+def dissolution_time(s: str) -> str:
+    """The local id of the smoothed time since the lag time (min), `tau_dis_<s>`.
+
+    0 before the onset window of a Weibull dissolution, the time since the
+    lag time after it (`pkpdsim.pbpk.routes`).
+    """
+    return f"tau_dis_{s}"
+
+
+def dissolution_onset_factor(s: str) -> str:
+    """The local id of the derivative of the smoothed time, `fon_dis_<s>`.
+
+    The factor of the hazard of a Weibull dissolution in its onset window,
+    0 before and 1 after it (`pkpdsim.pbpk.routes`).
+    """
+    return f"fon_dis_{s}"
 
 
 def dissolution_clock(s: str) -> str:
