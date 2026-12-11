@@ -69,6 +69,31 @@ def test_fit_adopt_command(
         )
 
 
+def test_a_dry_run_of_an_adoption_checks_the_fit_and_adopts_nothing(
+    toy_fit: Path,
+    tmp_path: Path,
+    as_model: Callable[[PKPDModel], PKPDModel],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    model = as_model(MODEL.replace(fits_dir=tmp_path / "fits"))
+    args = ["--adopt", toy_fit.name, "--output_dir", str(toy_fit.parent)]
+    assert fit_command(model, [*args, "--dry-run"]) == {}
+    assert not (tmp_path / "fits").exists()
+    assert not (toy_fit / "adopt").exists()
+    assert "would be adopted" in capsys.readouterr().out
+    # a fit adopted already is refused, as by the adoption
+    fit_command(model, args)
+    with pytest.raises(SystemExit):
+        fit_command(model, [*args, "--dry-run"])
+
+
+def test_a_dry_run_is_one_of_an_adoption(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        fit_command(MODEL, ["--dry-run"])
+    assert exit_info.value.code == 2
+    assert "--dry-run" in capsys.readouterr().err
+
+
 def test_the_check_of_the_fit_parameters(
     fits_dir: Path, toy_fit: Path, toy_with_uncertainty: Path
 ) -> None:

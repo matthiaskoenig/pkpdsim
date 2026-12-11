@@ -16,6 +16,7 @@ import pytest
 import sbmlsim_core
 from pbpk.conftest import individual
 from sbmlsim.plot.chart import Chart
+from sbmlsim_core.chart import column_values
 from sbmlutils.factory import create_model
 
 from pkpdsim.zonation import ids, observers
@@ -99,9 +100,13 @@ def _markers(plot: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _numbers(values: Sequence[float | None]) -> np.ndarray:
-    """The numbers of an array of the spec, a gap (`null`) NaN."""
-    return np.array([np.nan if v is None else v for v in values], dtype=float)
+def _numbers(values: Sequence[float | None] | dict[str, str]) -> np.ndarray:
+    """The numbers of a column of the spec, a gap (`null`) NaN.
+
+    sbmlsim-core 0.78.0 writes a long column as the base64 of its doubles,
+    `{"f64": "<base64>"}`, which `column_values` reads as well as a list.
+    """
+    return column_values(values)
 
 
 def _x(element: dict[str, Any]) -> np.ndarray:

@@ -1,4 +1,4 @@
-// sbmlsim-core 0.77.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.82.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT AND BSD-3-Clause AND LGPL-2.1-or-later, see LICENSE and THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -27,10 +27,13 @@ var sbmlsimCore = (() => {
     ChaosError: () => ChaosError,
     CompileError: () => CompileError,
     ENGINE: () => ENGINE,
+    FIT_PLOTS: () => FIT_PLOTS,
     FigureHandle: () => FigureHandle,
     PetabError: () => PetabError,
     Plot: () => Plot,
     PlotError: () => PlotError,
+    RESULTS_CONTRACT: () => RESULTS_CONTRACT,
+    ResultsError: () => ResultsError,
     SamplingError: () => SamplingError,
     SensitivityError: () => SensitivityError,
     StatsError: () => StatsError,
@@ -41,6 +44,7 @@ var sbmlsimCore = (() => {
     boxStats: () => boxStats,
     createChaos: () => createChaos,
     createCompiler: () => createCompiler,
+    createFitPlots: () => createFitPlots,
     createInlineEndpoint: () => createInlineEndpoint,
     createPool: () => createPool,
     createRuntime: () => createRuntime,
@@ -53,8 +57,660 @@ var sbmlsimCore = (() => {
     histogram: () => histogram,
     hydrateFigures: () => hydrateFigures,
     loadPlot: () => loadPlot,
-    openPetab: () => openPetab
+    loadResults: () => loadResults,
+    openPetab: () => openPetab,
+    saveResults: () => saveResults
   });
+
+  // compile.mjs
+  var WORD = 4;
+  var Buffers = class {
+    /** The exports of the module: `memory`, `allocate` and `deallocate`. */
+    #exports;
+    /** The name of the module in a message. */
+    #name;
+    /** The buffers to free, `[pointer, length]`. */
+    #owned = [];
+    /**
+     * @param {{memory: WebAssembly.Memory, allocate: (length: number) => number,
+     *   deallocate: (pointer: number, length: number) => void}} exports the exports of the module
+     * @param {string} name the name of the module, e.g. `compiler.wasm`
+     */
+    constructor(exports, name) {
+      this.#exports = exports;
+      this.#name = name;
+    }
+    /** The bytes of the memory of the module, read again for every view: the memory grows. */
+    #memory() {
+      return this.#exports.memory.buffer;
+    }
+    /**
+     * A new buffer of `length` bytes, freed with the others; 0 for a length of 0.
+     *
+     * @param {number} length the length in bytes
+     * @returns {number} the address of the buffer
+     * @throws {Error} when the module cannot allocate the buffer
+     */
+    allocate(length) {
+      if (length === 0) return 0;
+      const pointer = this.#exports.allocate(length) >>> 0;
+      if (pointer === 0) {
+        throw new Error(`${this.#name} could not allocate ${length} bytes`);
+      }
+      this.#owned.push([pointer, length]);
+      return pointer;
+    }
+    /**
+     * Copies bytes into a new buffer, freed with the others.
+     *
+     * @param {ArrayBufferView|ArrayBuffer} bytes the bytes: of a typed array its bytes, not its
+     *   elements (a `Float64Array` of 2 values is 16 bytes)
+     * @returns {[number, number]} the address and the length of the buffer, `[0, 0]` for no bytes
+     */
+    put(bytes) {
+      const source = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+      const pointer = this.allocate(source.length);
+      if (source.length > 0) new Uint8Array(this.#memory(), pointer, source.length).set(source);
+      return [pointer, source.length];
+    }
+    /**
+     * Takes a buffer the module gave to the caller, so it is freed with the others; the null
+     * pointer and a length of 0 are no buffer.
+     *
+     * @param {number} pointer the address of the buffer
+     * @param {number} length its length in bytes
+     */
+    adopt(pointer, length) {
+      if (pointer !== 0 && length !== 0) this.#owned.push([pointer >>> 0, length]);
+    }
+    /**
+     * The buffers of a result, which a call wrote as pairs of words (the address and the length of
+     * each) to `out`: the buffers are freed with the others, their bytes are copied.
+     *
+     * @param {number} out the address of the words, a buffer of `allocate` of `2 * pairs` words
+     * @param {number} pairs the number of the buffers
+     * @returns {Uint8Array[]} the bytes of each buffer, empty for a buffer the call left empty
+     */
+    results(out, pairs) {
+      const words = this.words(out, 2 * pairs);
+      const buffers = [];
+      for (let k = 0; k < words.length; k += 2) buffers.push([words[k], words[k + 1]]);
+      for (const [pointer, length] of buffers) this.adopt(pointer, length);
+      return buffers.map(
+        ([pointer, length]) => pointer === 0 || length === 0 ? new Uint8Array(0) : new Uint8Array(this.#memory(), pointer, length).slice()
+      );
+    }
+    /**
+     * The words of `wasm32` at an address, little-endian at any alignment.
+     *
+     * @param {number} pointer the address of the first word
+     * @param {number} count the number of the words
+     * @returns {number[]} the words, unsigned
+     */
+    words(pointer, count) {
+      const view = new DataView(this.#memory(), pointer, WORD * count);
+      return Array.from({ length: count }, (_, k) => view.getUint32(WORD * k, true));
+    }
+    /**
+     * Frees every buffer, the last first; a buffer is freed once, whatever a free throws.
+     *
+     * @returns {unknown} the first error a free threw, `undefined` when none did
+     */
+    free() {
+      let failure;
+      for (const [pointer, length] of this.#owned.splice(0).reverse()) {
+        try {
+          this.#exports.deallocate(pointer, length);
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      return failure;
+    }
+  };
+  function withBuffers(exports, name, body) {
+    const buffers = new Buffers(exports, name);
+    let result;
+    try {
+      result = body(buffers);
+    } catch (error) {
+      buffers.free();
+      throw error;
+    }
+    const failure = buffers.free();
+    if (failure !== void 0) throw failure;
+    return result;
+  }
+  var COMPILER_EXPORTS = ["allocate", "compile", "compile_kernel", "deallocate", "memory"];
+  var JACOBIAN = {
+    auto: "auto",
+    "difference-quotient": "difference_quotient",
+    analytic: "analytic"
+  };
+  function drivenIds(driven) {
+    if (!Array.isArray(driven) || driven.some((id) => typeof id !== "string")) {
+      throw new TypeError("driven must be an array of the SBML ids of species");
+    }
+    return driven;
+  }
+  var CompileError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "CompileError";
+    }
+  };
+  async function moduleOf(source) {
+    const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+    const exports = new Set(WebAssembly.Module.exports(module).map((entry) => entry.name));
+    const missing = COMPILER_EXPORTS.filter((name) => !exports.has(name));
+    if (missing.length > 0) {
+      throw new Error(`compiler.wasm does not export ${missing.join(", ")}`);
+    }
+    if (WebAssembly.Module.imports(module).length > 0) {
+      throw new Error("compiler.wasm imports from its host, which this host does not provide");
+    }
+    return module;
+  }
+  var Compiler = class {
+    /**
+     * @param {WebAssembly.Module} module the compiled `compiler.wasm`
+     * @param {WebAssembly.Instance} instance its instance
+     */
+    constructor(module, instance) {
+      this.module = module;
+      this.exports = instance.exports;
+    }
+    /**
+     * Compiles an SBML Level 3 Version 2 document.
+     *
+     * @param {string} sbml the text of the document
+     * @param {{optimize?: boolean, jacobian?: "auto"|"difference-quotient"|"analytic",
+     *   parameterJacobian?: boolean, driven?: string[]}} options
+     *   `optimize` runs the optimizer of the compiler (the default, the results are the same
+     *   without it), `jacobian` is the source of the state Jacobian,
+     *   `parameterJacobian: false` omits analytic parameter derivatives and their constants, and
+     *   `driven` are the ids of the species to drive (each follows the path
+     *   `X__value + X__slope * (time - driven__t_ref)` of three parameters, with the accumulator
+     *   state `X__exchange`; `description.driven` lists them)
+     * @returns {{wasm: Uint8Array, description: object}} `model.wasm` and `model.json`
+     * @throws {CompileError} for a document the compiler refuses
+     */
+    compile(sbml, { optimize = true, jacobian = "auto", parameterJacobian = true, driven = [] } = {}) {
+      if (typeof sbml !== "string") {
+        throw new TypeError("the document of a compilation is text");
+      }
+      const choice = JACOBIAN[jacobian];
+      if (choice === void 0) {
+        throw new TypeError(`the Jacobian ${jacobian} is none of ${Object.keys(JACOBIAN)}`);
+      }
+      if (typeof optimize !== "boolean") {
+        throw new TypeError("optimize must be a boolean");
+      }
+      if (typeof parameterJacobian !== "boolean") {
+        throw new TypeError("parameterJacobian must be a boolean");
+      }
+      const options = {
+        optimize,
+        jacobian: choice,
+        parameter_jacobian: parameterJacobian,
+        driven: drivenIds(driven)
+      };
+      return this.run(sbml, options, this.exports.compile);
+    }
+    /**
+     * Compiles an SBML Level 3 Version 2 document into a batched kernel (`kernel/2`): the model
+     * with its RODAS4 integrator in one module, which `kernel.mjs` instantiates and which advances
+     * many points (the cells of a tissue) per call. The bytes and the description are those of
+     * `sbmlsim-core compile --kernel` (with `--driven`).
+     *
+     * @param {string} sbml the text of the document
+     * @param {{driven?: string[]}} options `driven` are the ids of the species to drive, whose
+     *   paths the caller writes into the parameters of every point before an advance
+     *   (`description.model.driven` and `description.model.t_ref` give their indices)
+     * @returns {{wasm: Uint8Array, description: object}} `kernel.wasm` and `kernel.json`
+     * @throws {CompileError} for a document the compiler refuses, e.g. a model with events
+     */
+    compileKernel(sbml, { driven = [] } = {}) {
+      if (typeof sbml !== "string") {
+        throw new TypeError("the document of a compilation is text");
+      }
+      return this.run(sbml, { driven: drivenIds(driven) }, this.exports.compile_kernel);
+    }
+    /**
+     * Runs a compilation of the module: the document and the JSON of the options into buffers,
+     * `call(input, length, options, optionsLength, words)` of a function which writes its result
+     * to four words (the description or the message, and the module), the result out of the
+     * memory and every buffer freed.
+     *
+     * @param {string} sbml the text of the document
+     * @param {object} options the options of the compilation, as the interface reads their JSON
+     * @param {(input: number, length: number, options: number, optionsLength: number,
+     *   words: number) => number} call the compilation, 1 for a document it compiled
+     * @returns {{wasm: Uint8Array, description: object}} the module and the description
+     * @throws {CompileError} for a document the compiler refuses
+     */
+    run(sbml, options, call) {
+      const encoder2 = new TextEncoder();
+      const document_ = encoder2.encode(sbml);
+      const config = encoder2.encode(JSON.stringify(options));
+      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(document_);
+        const settings = buffers.put(config);
+        const words = buffers.allocate(4 * 4);
+        const status = call(...input, ...settings, words);
+        const [text2, wasm] = buffers.results(words, 2);
+        if (status !== 1) {
+          throw new CompileError(
+            new TextDecoder().decode(text2) || "the compiler refused the document"
+          );
+        }
+        return { wasm, description: JSON.parse(new TextDecoder().decode(text2)) };
+      });
+    }
+    /**
+     * Generate standalone ODE code or a document, without a server or simulation runtime.
+     * @param {string|BufferSource} sbml source text or bytes
+     * @param {"python"|"diffrax"|"julia"|"r"|"markdown"|"latex"|"typst"} format
+     * @param {{simulator?:boolean,standalone?:boolean,symbols?:"id"|"name",source?:string,
+     * documents?:Record<string,string>,location?:string,maxExpandedElements?:number}} options
+     * @returns {{filename:string,content:string}}
+     */
+    exportOde(sbml, format, {
+      simulator = true,
+      standalone = true,
+      symbols = "id",
+      source,
+      documents = {},
+      location = "./model.xml",
+      maxExpandedElements = 1e4
+    } = {}) {
+      if (typeof this.exports.export_ode !== "function") {
+        throw new Error("compiler.wasm does not support ODE exports");
+      }
+      if (typeof simulator !== "boolean" || typeof standalone !== "boolean") {
+        throw new TypeError("simulator and standalone must be booleans");
+      }
+      if (!Number.isSafeInteger(maxExpandedElements) || maxExpandedElements < 0) {
+        throw new TypeError("maxExpandedElements must be a non-negative integer");
+      }
+      if (typeof sbml !== "string" && !ArrayBuffer.isView(sbml) && !(sbml instanceof ArrayBuffer)) {
+        throw new TypeError("SBML source must be text or a BufferSource");
+      }
+      if (typeof format !== "string" || typeof location !== "string" || source !== void 0 && typeof source !== "string") {
+        throw new TypeError("format, location and source must be strings");
+      }
+      if (!documents || typeof documents !== "object" || Array.isArray(documents) || Object.values(documents).some((value) => typeof value !== "string")) {
+        throw new TypeError("documents must map source locations to XML strings");
+      }
+      const encoder2 = new TextEncoder();
+      const bytes = typeof sbml === "string" ? encoder2.encode(sbml) : ArrayBuffer.isView(sbml) ? new Uint8Array(sbml.buffer, sbml.byteOffset, sbml.byteLength) : new Uint8Array(sbml);
+      const config = encoder2.encode(JSON.stringify({
+        format,
+        location,
+        documents,
+        max_expanded_elements: maxExpandedElements,
+        render: { simulator, standalone, symbols, source }
+      }));
+      if (bytes.byteLength > 100 * 1024 * 1024 || config.byteLength > 100 * 1024 * 1024) {
+        throw new RangeError("The source or options exceed 100 MB");
+      }
+      const { export_ode } = this.exports;
+      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(bytes);
+        const options = buffers.put(config);
+        const words = buffers.allocate(4 * 4);
+        const status = export_ode(...input, ...options, words);
+        const [answer] = buffers.results(words, 2);
+        const text2 = new TextDecoder().decode(answer);
+        if (status !== 1) throw new CompileError(text2 || "The source export failed");
+        return JSON.parse(text2);
+      });
+    }
+  };
+  async function createCompiler({ compiler }) {
+    if (!compiler) {
+      throw new TypeError("createCompiler needs compiler.wasm");
+    }
+    const module = await moduleOf(compiler);
+    const instance = await WebAssembly.instantiate(module, {});
+    return new Compiler(module, instance);
+  }
+
+  // calls.mjs
+  var LITTLE_ENDIAN = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
+  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
+  var U64_MAX = 2n ** 64n - 1n;
+  function snake(name) {
+    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  }
+  function camel(name) {
+    return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+  }
+  var Request = class {
+    /**
+     * @param {string} name the function, for a message
+     * @param {object} [options]
+     * @param {boolean} [options.bigints] whether an array may hold `BigInt`s, converted to doubles
+     *   (the statistics refuse them, as they did before 0.46.0)
+     */
+    constructor(name, { bigints = true } = {}) {
+      this.name = name;
+      this.bigints = bigints;
+      this.chunks = [];
+      this.length = 0;
+    }
+    /** The values as `{at, shape}` of the request, in the order numpy ravels them. */
+    doubles(value, what) {
+      const shape = [];
+      const flat = [];
+      const ragged = () => new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
+      const walk = (item, depth) => {
+        if (typeof item === "number" || typeof item === "boolean") {
+          if (depth !== shape.length) throw ragged();
+          flat.push(Number(item));
+          return;
+        }
+        const isView = ArrayBuffer.isView(item) && !(item instanceof DataView);
+        if (!isView && !Array.isArray(item)) {
+          throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
+        }
+        if (depth === shape.length) {
+          if (flat.length > 0) throw ragged();
+          shape.push(item.length);
+        } else if (depth > shape.length || shape[depth] !== item.length) {
+          throw ragged();
+        }
+        if (isView && typeof item[0] !== "bigint") {
+          if (depth !== shape.length - 1) throw ragged();
+          for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
+          return;
+        }
+        for (const element of item) {
+          walk(this.bigints && typeof element === "bigint" ? Number(element) : element, depth + 1);
+        }
+      };
+      walk(value, 0);
+      return this.push(Float64Array.from(flat), shape);
+    }
+    /** A vector of numbers alone, as `{at, shape}`; `what` is the whole subject of a message. */
+    vector(values, what) {
+      const isView = ArrayBuffer.isView(values) && !(values instanceof DataView);
+      if (!isView && !Array.isArray(values)) throw new TypeError(`${what} is an array of numbers`);
+      const flat = Float64Array.from(values, (x) => {
+        if (typeof x !== "number") throw new TypeError(`${what} is an array of numbers`);
+        return x;
+      });
+      return this.push(flat, [flat.length]);
+    }
+    /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
+    number(value, what) {
+      if (typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError(`${this.name}(): ${what} is a number`);
+      }
+      return this.push(Float64Array.of(Number(value)), []);
+    }
+    /** Adds values of a shape: their `{at, shape}`. */
+    push(values, shape) {
+      const at = this.length;
+      this.chunks.push(values);
+      this.length += values.length;
+      return { at, shape };
+    }
+    /** An integer as its digits, of `i64` (`u64` of a seed). */
+    integer(value, what, max = I64[1]) {
+      let big;
+      if (typeof value === "bigint") {
+        big = value;
+      } else if (Number.isSafeInteger(value)) {
+        big = BigInt(value);
+      } else {
+        throw new TypeError(`${this.name}(): ${what} is an integer`);
+      }
+      if (big < I64[0] || big > max) {
+        throw new RangeError(`${this.name}(): ${what} ${big} is past the integers it takes`);
+      }
+      return big.toString();
+    }
+    /** The bytes of the values, the little-endian bytes of their doubles. */
+    bytes() {
+      const values = new Float64Array(this.length);
+      let at = 0;
+      for (const chunk of this.chunks) {
+        values.set(chunk, at);
+        at += chunk.length;
+      }
+      if (!LITTLE_ENDIAN) {
+        const view = new DataView(values.buffer);
+        for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
+      }
+      return new Uint8Array(values.buffer);
+    }
+  };
+  var KINDS = Object.freeze({
+    /** numbers of any shape */
+    array: (request, value, what) => request.doubles(value, what),
+    number: (request, value, what) => request.number(value, what),
+    integer: (request, value, what) => request.integer(value, what),
+    seed: (request, value, what) => request.integer(value, what, U64_MAX),
+    boolean: (request, value, what) => {
+      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
+      return value;
+    },
+    text: (request, value, what) => {
+      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
+      return value;
+    },
+    /** texts, each as `String` writes it (`str` of python) */
+    strings: (request, value, what) => {
+      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
+        throw new TypeError(`${request.name}(): ${what} is an array of strings`);
+      }
+      return Array.from(value, String);
+    }
+  });
+  function toJson(value) {
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "number") {
+      if (Number.isNaN(value)) return "nan";
+      if (value === Infinity) return "inf";
+      if (value === -Infinity) return "-inf";
+      return value;
+    }
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, toJson);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toJson(item)]));
+    }
+    return value === void 0 ? null : value;
+  }
+  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });
+  function double(value) {
+    return typeof value === "string" && Object.hasOwn(NON_FINITE, value) ? NON_FINITE[value] : value;
+  }
+  function drawSeed() {
+    const [high, low] = globalThis.crypto.getRandomValues(new Uint32Array(2));
+    return (high & 2097151) * 2 ** 32 + low;
+  }
+  function seedDigits(seed, what) {
+    if (seed === void 0 || seed === null) return void 0;
+    const valid = typeof seed === "bigint" ? seed >= 0n && seed <= U64_MAX : Number.isSafeInteger(seed) && seed >= 0;
+    if (!valid) {
+      throw new RangeError(`${what} is an integer of [0, 2^64), a bigint past 2^53, not ${String(seed)}`);
+    }
+    return seed.toString();
+  }
+  var U64_MASK = (1n << 64n) - 1n;
+  function mix64(value) {
+    let z = value & U64_MASK;
+    z = (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n & U64_MASK;
+    z = (z ^ z >> 27n) * 0x94d049bb133111ebn & U64_MASK;
+    return z ^ z >> 31n;
+  }
+  function childSeed(seed, index) {
+    const digits = seedDigits(seed, "the seed of a run");
+    if (digits === void 0) throw new RangeError("the seed of a run is an integer of [0, 2^64), not none");
+    const parent = BigInt(digits);
+    const valid = typeof index === "bigint" ? index >= 0n : Number.isSafeInteger(index) && index >= 0;
+    if (!valid) throw new RangeError(`the index of a simulation is a whole number, not ${String(index)}`);
+    const at = BigInt(index);
+    if (at === 0n) return parent;
+    return mix64(parent + mix64(at * 0x9e3779b97f4a7c15n));
+  }
+  function withSeed(text2, digits) {
+    if (digits === void 0) return text2;
+    return text2 === "{}" ? `{"seed":${digits}}` : `${text2.slice(0, -1)},"seed":${digits}}`;
+  }
+  var BIG_SEED = /("seed"\s*:\s*)([0-9]{16,})(?=\s*[,}\]])/g;
+  function u64Mark() {
+    const bits = Array.from(
+      globalThis.crypto.getRandomValues(new Uint32Array(2)),
+      (word) => word.toString(16).padStart(8, "0")
+    ).join("");
+    return { text: `u64:${bits}:`, json: `\\u0001u64:${bits}:` };
+  }
+  function integerOf(digits) {
+    const value = Number(digits);
+    return Number.isSafeInteger(value) ? value : BigInt(digits);
+  }
+  function parseJson(text2) {
+    BIG_SEED.lastIndex = 0;
+    if (!BIG_SEED.test(text2)) return JSON.parse(text2);
+    const mark = u64Mark();
+    return JSON.parse(
+      text2.replace(BIG_SEED, (_, field, digits) => `${field}"${mark.json}${digits}"`),
+      (_key, value) => typeof value === "string" && value.startsWith(mark.text) ? integerOf(value.slice(mark.text.length)) : value
+    );
+  }
+  function stringifyJson(value, replacer) {
+    let mark;
+    const text2 = JSON.stringify(value, function replace(key, item) {
+      const replaced = replacer === void 0 ? item : replacer.call(this, key, item);
+      if (typeof replaced !== "bigint") return replaced;
+      mark ??= u64Mark();
+      return `${mark.text}${replaced}`;
+    });
+    if (mark === void 0) return text2;
+    return text2.replaceAll(new RegExp(`"\\${mark.json}(-?[0-9]+)"`, "g"), "$1");
+  }
+  function toDoubles(bytes) {
+    if (LITTLE_ENDIAN) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
+  }
+  function isDoubles(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
+  }
+  function shaped(values, at, shape) {
+    if (shape.length === 0) return values[at];
+    if (shape.length === 1) return values.slice(at, at + shape[0]);
+    const [rows, ...rest] = shape;
+    const size = rest.reduce((product2, n) => product2 * n, 1);
+    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
+  }
+  function decode(value, values, key, item, name = "") {
+    if (Array.isArray(value)) return value.map((element) => decode(element, values, key, item));
+    if (isDoubles(value)) return shaped(values, value.at, value.shape);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([k, element]) => [key(k), decode(element, values, key, item, k)])
+      );
+    }
+    return item(name, value);
+  }
+  function createCall({ compiler, call, feature, ErrorClass, key = camel, item = (_, value) => value }) {
+    const exports = compiler?.exports;
+    const missing = ["allocate", "deallocate", "memory", call].filter((name) => exports?.[name] === void 0);
+    if (missing.length > 0) {
+      throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature ${feature}`);
+    }
+    return (request, json2) => {
+      const text2 = new TextEncoder().encode(JSON.stringify(json2));
+      const bytes = request.bytes();
+      const { status, answer, doubles: doubles2 } = withBuffers(exports, "compiler.wasm", (buffers) => {
+        const input = buffers.put(text2);
+        const values = buffers.put(bytes);
+        const out = buffers.allocate(16);
+        const status2 = exports[call](...input, ...values, out);
+        const [answer2, doubles3] = buffers.results(out, 2);
+        return { status: status2, answer: answer2, doubles: doubles3 };
+      });
+      const parsed = JSON.parse(new TextDecoder().decode(answer));
+      if (status !== 1) {
+        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
+        throw new ErrorClass(parsed.kind, parsed.message);
+      }
+      return decode(parsed, toDoubles(doubles2), key, item);
+    };
+  }
+  function isOptions(value) {
+    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  function createCalls({ compiler, call, feature, ErrorClass, functions, kinds = {}, bigints = true }) {
+    const run = createCall({ compiler, call, feature, ErrorClass });
+    const all = { ...KINDS, ...kinds };
+    const module = {};
+    for (const [name, [positional, options = {}]] of Object.entries(functions)) {
+      const parameters = positional.map((parameter) => parameter.split(":"));
+      const jsName = camel(name);
+      const fn = (...args) => {
+        const request = new Request(jsName, { bigints });
+        let given = {};
+        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
+          given = args.pop() ?? {};
+        }
+        if (args.length !== parameters.length) {
+          throw new TypeError(
+            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
+          );
+        }
+        const json2 = { function: name };
+        parameters.forEach(([parameter, kind], k) => {
+          json2[parameter] = all[kind](request, args[k], parameter);
+        });
+        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
+        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
+        for (const [option, spec] of Object.entries(options)) {
+          const required = spec.endsWith("!");
+          const kind = required ? spec.slice(0, -1) : spec;
+          const value = given[option];
+          if (value === void 0 || value === null) {
+            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
+            continue;
+          }
+          json2[snake(option)] = all[kind](request, value, option);
+        }
+        return run(request, json2);
+      };
+      Object.defineProperty(fn, "name", { value: jsName });
+      module[jsName] = fn;
+    }
+    const constants = run(new Request("constants"), { function: "constants" });
+    return Object.assign(module, constants);
+  }
+  function bytesOf(arrays) {
+    const n = arrays.reduce((sum, values) => sum + values.length, 0);
+    const all = new Float64Array(n);
+    let at = 0;
+    for (const values of arrays) {
+      all.set(values, at);
+      at += values.length;
+    }
+    if (!LITTLE_ENDIAN) {
+      const view = new DataView(all.buffer);
+      for (let k = 0; k < n; k += 1) view.setFloat64(8 * k, all[k], true);
+    }
+    return new Uint8Array(all.buffer);
+  }
+  function encodeResults(simulated) {
+    const tables = [];
+    const results = simulated.map((result) => {
+      if (result.error !== void 0) {
+        return result.kind === void 0 ? { error: String(result.error) } : { error: String(result.error), kind: result.kind };
+      }
+      tables.push(result.values);
+      return { columns: result.columns, n_rows: result.nRows };
+    });
+    return { results, bytes: bytesOf(tables) };
+  }
 
   // stepper.mjs
   var STEPPER_EXPORTS = [
@@ -95,7 +751,7 @@ var sbmlsimCore = (() => {
       (state) => state.kind?.species?.stores_concentration ? `[${state.id}]` : state.id
     );
   }
-  function createStepper(instance, { settings = {}, changes = {} } = {}) {
+  function createStepper(instance, { settings = {}, changes = {}, seed } = {}) {
     if (!STEPPER_EXPORTS.every((name) => typeof instance.exports[name] === "function")) {
       throw new UnsupportedError("this engine has no steppers");
     }
@@ -108,7 +764,8 @@ var sbmlsimCore = (() => {
         throw new TypeError(`the change of ${id} is ${value}, no finite number`);
       }
     }
-    const code = instance.call(instance.exports.engine_stepper_new, JSON.stringify({ settings, changes: pairs }));
+    const input = withSeed(JSON.stringify({ settings, changes: pairs }), seedDigits(seed, "the seed of a stepper"));
+    const code = instance.call(instance.exports.engine_stepper_new, input);
     const { header, values } = instance.valuesOutput(code, "engine_stepper_new");
     const shared = {
       instance,
@@ -328,7 +985,7 @@ var sbmlsimCore = (() => {
     "current_time"
   ];
   var STATS_COUNTS = 24;
-  var LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+  var LITTLE_ENDIAN2 = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
   var EngineError = class extends Error {
     constructor(kind, message, { flag, time } = {}) {
       super(`${kind}: ${message}`);
@@ -543,7 +1200,7 @@ var sbmlsimCore = (() => {
     if (!memory) throw new Error("model.wasm does not import env.memory");
   }
   function jsonText(value) {
-    return typeof value === "string" ? value : JSON.stringify(value);
+    return typeof value === "string" ? value : stringifyJson(value);
   }
   async function createRuntime({
     engine,
@@ -745,7 +1402,7 @@ var sbmlsimCore = (() => {
       }
       if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");
       if (this.plans.size >= 32) throw new EngineError("request", "prepared request limit reached (32)");
-      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? JSON.parse(request) : request, varying }));
+      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? parseJson(request) : request, varying }));
       const output = this.output();
       if (code !== 0) throw output.error ?? new EngineError("internal", "engine_prepare failed without an error");
       const { prepared: handle, n_values: nValues } = output.header;
@@ -900,13 +1557,13 @@ var sbmlsimCore = (() => {
       const read = {
         available: len - start,
         doubles(n) {
-          if (LITTLE_ENDIAN) return new Float64Array(buffer, ptr + start, n).slice();
+          if (LITTLE_ENDIAN2) return new Float64Array(buffer, ptr + start, n).slice();
           const values = new Float64Array(n);
           for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);
           return values;
         },
         view(n) {
-          if (!LITTLE_ENDIAN) {
+          if (!LITTLE_ENDIAN2) {
             throw new EngineError("unsupported", "the memory of the engine is little endian, this host is not, so its values are read with a copy");
           }
           return new Float64Array(buffer, ptr + start, n);
@@ -916,7 +1573,7 @@ var sbmlsimCore = (() => {
             throw new EngineError("request", `the array of ${target.length} values does not hold the ${n} values of the result`);
           }
           const values = target.length === n ? target : target.subarray(0, n);
-          if (LITTLE_ENDIAN) values.set(new Float64Array(buffer, ptr + start, n));
+          if (LITTLE_ENDIAN2) values.set(new Float64Array(buffer, ptr + start, n));
           else for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);
           return values;
         }
@@ -932,6 +1589,125 @@ var sbmlsimCore = (() => {
     return mapped;
   }
 
+  // noise.mjs
+  var NOISE_KINDS = ["additive", "proportional", "combined", "log"];
+  var ROLES = { additive: ["a"], proportional: ["b"], combined: ["a", "b"], log: ["s"] };
+  var INV_SQRT_2PI = 0.3989422804014327;
+  async function createNoiseMath(mathlib) {
+    const instance = mathlib instanceof WebAssembly.Module ? await WebAssembly.instantiate(mathlib, {}) : (await WebAssembly.instantiate(mathlib, {})).instance;
+    const e = instance.exports;
+    return { exp: e.math_exp, log: e.math_log, cdf: e.math_normal_cdf, ppf: e.math_normal_ppf };
+  }
+  function checkNoise(noise) {
+    const roles = ROLES[noise?.kind];
+    if (roles === void 0) {
+      throw new Error(`The kind of an error model is one of ${JSON.stringify(NOISE_KINDS)}, not '${noise?.kind}'.`);
+    }
+    for (const role of roles) {
+      const value = noise[role];
+      if (!(typeof value === "number" && Number.isFinite(value) && value >= 0)) {
+        throw new Error(`The parameter '${role}' of an error model is finite and not negative, not ${value}.`);
+      }
+    }
+  }
+  function hypot(x, y) {
+    const ax = Math.abs(x);
+    const ay = Math.abs(y);
+    const large = ax >= ay ? ax : ay;
+    const small = ax >= ay ? ay : ax;
+    if (large === 0) return 0;
+    const r = small / large;
+    return large * Math.sqrt(1 + r * r);
+  }
+  function member(noise, f, math) {
+    if (typeof f !== "number" || !Number.isFinite(f)) return null;
+    switch (noise.kind) {
+      case "additive":
+        return [f, noise.a];
+      case "proportional":
+        return [f, noise.b * Math.abs(f)];
+      case "combined":
+        return [f, hypot(noise.a, noise.b * f)];
+      default:
+        return f > 0 ? [math.log(f), noise.s] : null;
+    }
+  }
+  function mixtureAt(members, z, math) {
+    let cdf = 0;
+    let pdf = 0;
+    for (const [location, scale] of members) {
+      if (scale > 0) {
+        const u = (z - location) / scale;
+        cdf += math.cdf(u);
+        pdf += math.exp(-0.5 * u * u) * INV_SQRT_2PI / scale;
+      } else if (z >= location) {
+        cdf += 1;
+      }
+    }
+    const n = members.length;
+    return [cdf / n, pdf / n];
+  }
+  function mixtureQuantile(members, q, math) {
+    if (members.length === 0) return NaN;
+    const zq = math.ppf(q);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const [location, scale] of members) {
+      const quantile = location + scale * zq;
+      if (quantile < lo) lo = quantile;
+      if (quantile > hi) hi = quantile;
+    }
+    if (lo >= hi) return lo;
+    const tolerance = 4 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi));
+    let step = hi - lo;
+    let z = lo + 0.5 * (hi - lo);
+    for (let k = 0; k < 200; k += 1) {
+      const [cdf, pdf] = mixtureAt(members, z, math);
+      const g = cdf - q;
+      if (g === 0) return z;
+      if (g < 0) lo = z;
+      else hi = z;
+      if (hi - lo <= tolerance) return hi;
+      const newton = z - g / pdf;
+      let next = lo + 0.5 * (hi - lo);
+      if (pdf > 0 && newton > lo && newton < hi && Math.abs(newton - z) <= 0.5 * step) {
+        next = newton;
+        if (Math.abs(newton - z) < tolerance) {
+          const towards = g < 0 ? z + tolerance : z - tolerance;
+          if (towards > lo && towards < hi) next = towards;
+        }
+      }
+      step = Math.abs(next - z);
+      z = next;
+    }
+    return hi;
+  }
+  function predictionBand(noise, rows, probabilities, math) {
+    checkNoise(noise);
+    for (const q of probabilities) {
+      if (!(q > 0 && q < 1)) throw new Error(`The probability of a quantile of a prediction band is in (0, 1), not ${q}.`);
+    }
+    const times = rows.length === 0 ? 0 : rows[0].length;
+    if (rows.some((row) => row.length !== times)) {
+      throw new Error(`The rows of the draws of a prediction band have other lengths than ${times}.`);
+    }
+    const band = probabilities.map(() => new Array(times));
+    const members = [];
+    for (let t = 0; t < times; t += 1) {
+      members.length = 0;
+      for (const row of rows) {
+        const one = member(noise, row[t], math);
+        if (one !== null) members.push(one);
+      }
+      probabilities.forEach((q, k) => {
+        const root = mixtureQuantile(members, q, math);
+        const value = noise.kind === "log" ? math.exp(root) : root;
+        band[k][t] = Number.isNaN(value) ? null : value;
+      });
+    }
+    return band;
+  }
+
   // pool.mjs
   var poolPlanStates = /* @__PURE__ */ new WeakMap();
   var preparedJob = /* @__PURE__ */ Symbol("prepared job");
@@ -945,6 +1721,13 @@ var sbmlsimCore = (() => {
     }
     close() {
       poolPlanStates.get(this).close();
+    }
+  };
+  var DeadlineError = class extends Error {
+    constructor(deadlineMs) {
+      super(`worker deadline exceeded (${deadlineMs} ms)`);
+      this.name = "TimeoutError";
+      this.deadlineMs = deadlineMs;
     }
   };
   var WORKER_URL = new URL("./worker.mjs", "https://sbmlsim-core.invalid/");
@@ -996,6 +1779,68 @@ var sbmlsimCore = (() => {
     const error = new Error(fields.message);
     if (fields.name) error.name = fields.name;
     return error;
+  }
+  var Slots = class {
+    constructor(capacity) {
+      this.capacity = capacity;
+      this.taken = 0;
+      this.waiting = [];
+    }
+    acquire(signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (this.taken < this.capacity && this.waiting.length === 0) {
+        this.taken += 1;
+        return Promise.resolve(this.releaser());
+      }
+      return new Promise((resolve, reject) => {
+        const waiter = { resolve, reject, signal, onAbort: null };
+        if (signal) {
+          waiter.onAbort = () => {
+            const at = this.waiting.indexOf(waiter);
+            if (at >= 0) this.waiting.splice(at, 1);
+            reject(signal.reason);
+          };
+          signal.addEventListener("abort", waiter.onAbort, { once: true });
+        }
+        this.waiting.push(waiter);
+      });
+    }
+    /** The function which gives one slot back, once. */
+    releaser() {
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        this.taken -= 1;
+        while (this.taken < this.capacity && this.waiting.length > 0) {
+          const waiter = this.waiting.shift();
+          if (waiter.signal) waiter.signal.removeEventListener("abort", waiter.onAbort);
+          this.taken += 1;
+          waiter.resolve(this.releaser());
+        }
+      };
+    }
+    /** Runs `task()` in a slot, which is given back when its promise settles. */
+    async run(task, signal) {
+      const release = await this.acquire(signal);
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    }
+  };
+  var poolSlots = /* @__PURE__ */ new WeakMap();
+  function simulationSlots(pool, capacity) {
+    const bound = Math.min(capacity, Number.isSafeInteger(pool.maxQueuedJobs) ? pool.maxQueuedJobs : capacity);
+    let slots = poolSlots.get(pool);
+    if (!slots) {
+      slots = new Slots(bound);
+      poolSlots.set(pool, slots);
+    } else if (bound < slots.capacity) {
+      slots.capacity = bound;
+    }
+    return slots;
   }
   async function createPool({
     engine,
@@ -1149,11 +1994,7 @@ var sbmlsimCore = (() => {
           try {
             slot ??= spawn();
             slot.job = job;
-            if (job.deadlineMs > 0) job.timer = setTimeout(() => {
-              const error = new Error(`worker deadline exceeded (${job.deadlineMs} ms)`);
-              error.name = "TimeoutError";
-              retire(slot, error);
-            }, job.deadlineMs);
+            if (job.deadlineMs > 0) job.timer = setTimeout(() => retire(slot, new DeadlineError(job.deadlineMs)), job.deadlineMs);
             if (!slot.models.has(job.key)) {
               if (slot.models.size >= maxWorkerModels) {
                 const oldest = slot.models.values().next().value;
@@ -1245,7 +2086,7 @@ var sbmlsimCore = (() => {
         if (closed) throw new Error("the pool is closed");
         if (!models.has(key)) throw new Error(`the pool has no model ${key}`);
         if (plans.size >= 32) throw new Error("prepared request limit reached (32)");
-        const text2 = typeof request === "string" ? request : JSON.stringify(request);
+        const text2 = typeof request === "string" ? request : stringifyJson(request);
         const bytes = checkTextSize(text2, maxRequestBytes, "request");
         const varyingText = JSON.stringify(varying);
         const varyingBytes = checkTextSize(varyingText, maxRequestBytes, "varying");
@@ -1303,7 +2144,7 @@ var sbmlsimCore = (() => {
           if (queue.size >= maxQueuedJobs) throw new Error(`pool queue limit reached (${maxQueuedJobs})`);
           signal?.throwIfAborted();
           const prepared = request?.[preparedJob];
-          const text2 = prepared ? "" : typeof request === "string" ? request : JSON.stringify(request, (_key, value) => {
+          const text2 = prepared ? "" : typeof request === "string" ? request : stringifyJson(request, (_key, value) => {
             if (typeof value === "function" || typeof value === "symbol") {
               throw new DOMException("request values could not be cloned", "DataCloneError");
             }
@@ -1354,9 +2195,9 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.77.0";
+  var CORE_VERSION = "0.82.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
-  var BUNDLE_CONTRACT = "panelbundle/5";
+  var BUNDLE_CONTRACT = "panelbundle/8";
   var PANEL_CONTRACT = "panel/2";
   var POPULATION_CONTRACT = "populationpanel/1";
   var POPULATION_RESULT_CONTRACT = "populationresult/1";
@@ -1377,8 +2218,16 @@ var sbmlsimCore = (() => {
       this.headers = headers;
     }
   };
+  function bodyJson(body) {
+    try {
+      return JSON.stringify(body);
+    } catch (error) {
+      if (error instanceof TypeError) return stringifyJson(body);
+      throw error;
+    }
+  }
   function json(status, body, headers = {}) {
-    return new Response(JSON.stringify(body), {
+    return new Response(bodyJson(body), {
       status,
       headers: { "content-type": "application/json", ...headers }
     });
@@ -1398,6 +2247,7 @@ var sbmlsimCore = (() => {
     return [low, ...inner, high];
   }
   function canonicalJson(value) {
+    if (typeof value === "bigint") return value.toString();
     if (value === null || typeof value !== "object") {
       return JSON.stringify(value ?? null).replace(
         /[\u0080-￿]/g,
@@ -1547,11 +2397,23 @@ var sbmlsimCore = (() => {
     const request = typeof input === "object" && input !== null && typeof input.method === "string" && !(input instanceof URL) ? input : null;
     const url = String(request ? request.url : input);
     const method = String(init.method ?? request?.method ?? "GET").toUpperCase();
+    const headers = new Headers(init.headers ?? request?.headers ?? void 0);
     const signal = init.signal ?? request?.signal ?? void 0;
     let body = init.body ?? null;
     if (body === null && request && method !== "GET" && method !== "HEAD") body = await request.text();
     else if (body !== null && typeof body !== "string") body = await new Response(body).text();
-    return { url, method, signal, body };
+    return { url, method, headers, signal, body };
+  }
+  var DEADLINE_HEADER = "X-Sbmlsim-Deadline-Ms";
+  var MAX_DEADLINE_MS = 2147483647;
+  function deadlineOf(headers, fallback) {
+    const text2 = headers.get(DEADLINE_HEADER);
+    if (text2 === null) return fallback;
+    const value = /^\s*\d{1,10}\s*$/.test(text2) ? Number(text2) : NaN;
+    if (!(value <= MAX_DEADLINE_MS)) {
+      throw new HttpError(422, `The header ${DEADLINE_HEADER} '${text2}' is no whole number of milliseconds from 0 to ${MAX_DEADLINE_MS}.`);
+    }
+    return value;
   }
   function readBody(text2) {
     let body;
@@ -1751,67 +2613,28 @@ var sbmlsimCore = (() => {
     }
     return points;
   }
-  var Slots = class {
-    constructor(capacity) {
-      this.capacity = capacity;
-      this.taken = 0;
-      this.waiting = [];
-    }
-    acquire(signal) {
-      if (signal?.aborted) return Promise.reject(signal.reason);
-      if (this.taken < this.capacity && this.waiting.length === 0) {
-        this.taken += 1;
-        return Promise.resolve(this.releaser());
-      }
-      return new Promise((resolve, reject) => {
-        const waiter = { resolve, reject, signal, onAbort: null };
-        if (signal) {
-          waiter.onAbort = () => {
-            const at = this.waiting.indexOf(waiter);
-            if (at >= 0) this.waiting.splice(at, 1);
-            reject(signal.reason);
-          };
-          signal.addEventListener("abort", waiter.onAbort, { once: true });
-        }
-        this.waiting.push(waiter);
-      });
-    }
-    /** The function which gives one slot back, once. */
-    releaser() {
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        this.taken -= 1;
-        while (this.taken < this.capacity && this.waiting.length > 0) {
-          const waiter = this.waiting.shift();
-          if (waiter.signal) waiter.signal.removeEventListener("abort", waiter.onAbort);
-          this.taken += 1;
-          waiter.resolve(this.releaser());
-        }
-      };
-    }
-    /** Runs `task()` in a slot, which is given back when its promise settles. */
-    async run(task, signal) {
-      const release = await this.acquire(signal);
-      try {
-        return await task();
-      } finally {
-        release();
-      }
-    }
-  };
-  var poolSlots = /* @__PURE__ */ new WeakMap();
-  function simulationSlots(pool, capacity) {
-    const bound = Math.min(capacity, Number.isSafeInteger(pool.maxQueuedJobs) ? pool.maxQueuedJobs : capacity);
-    let slots = poolSlots.get(pool);
-    if (!slots) {
-      slots = new Slots(bound);
-      poolSlots.set(pool, slots);
-    } else if (bound < slots.capacity) {
-      slots.capacity = bound;
-    }
-    return slots;
+  function failedPoint(error) {
+    return error instanceof EngineError || error instanceof DeadlineError;
+  }
+  function runSeed(run, id) {
+    const seed = run.seed ?? null;
+    if (seed === null) return null;
+    const valid = typeof seed === "bigint" ? seed >= 0n && seed < 2n ** 64n : Number.isSafeInteger(seed) && seed >= 0;
+    if (!valid) throw new Error(`the run of ${id} has the seed ${String(seed)}, not an integer of [0, 2^64)`);
+    return BigInt(seed);
+  }
+  function pointSeed(seed, index) {
+    return seed === null ? null : childSeed(seed, index).toString();
+  }
+  function checkSeed(info, seed, id) {
+    if (seed !== null || info.draws.length === 0) return;
+    throw new HttpError(
+      422,
+      `The panel '${id}' runs a model which draws ${info.draws.join(", ")} of distrib in its initial assignments, which every simulation draws from its seed: the panel declares no seed, give it one, \`PanelSimulation(seed=...)\` or the attribute \`seed\` of its \`simulation\`.`
+    );
+  }
+  function seeded(request, seed) {
+    return seed === null || seed === void 0 ? request : { ...request, seed: BigInt(seed) };
   }
   var Runs = class {
     constructor(maxBytes, maxEntries, maxInflight) {
@@ -2290,6 +3113,42 @@ var sbmlsimCore = (() => {
     const high = Math.ceil(at);
     return sorted[low] + (at - low) * (sorted[high] - sorted[low]);
   }
+  function checkNoises(bundleData) {
+    for (const [variant, answers] of Object.entries(bundleData.answers)) {
+      for (const [id, entry] of Object.entries(answers?.panels ?? {})) {
+        const noise = entry?.run?.uncertainty?.noise;
+        if (noise === void 0) continue;
+        if (noise === null || typeof noise !== "object" || Array.isArray(noise)) {
+          throw new Error(`the noise of the uncertainty of the panel ${id} of the variant '${variant}' is no object`);
+        }
+        const curveIds = (entry.declaration?.curves ?? []).map((curve) => curve.id);
+        for (const [curve, one] of Object.entries(noise)) {
+          if (!curveIds.includes(curve)) {
+            throw new Error(`the noise of the uncertainty of the panel ${id} names the curve ${curve}, which the panel has not`);
+          }
+          if ((entry.run.curves?.[curve]?.conversion ?? null) !== null) {
+            throw new Error(`the noise of the uncertainty of the panel ${id} is of the curve ${curve}, which converts its values`);
+          }
+          checkNoise(one);
+        }
+      }
+    }
+  }
+  function checkVariant(bundleData) {
+    const { answers, variant } = bundleData;
+    if (answers === null || typeof answers !== "object" || Array.isArray(answers)) {
+      throw new Error("the bundle has no answers");
+    }
+    if (typeof variant !== "string" || variant === "") {
+      throw new Error("the bundle names no variant whose answers a request without a variant gets");
+    }
+    if (!Object.hasOwn(answers, variant)) {
+      throw new Error(`the variant '${variant}' of the bundle has no answers; its variants are ${pyList(Object.keys(answers).sort())}`);
+    }
+    if (Object.hasOwn(answers, "")) {
+      throw new Error(`the bundle has answers of the key "", which a request without a variant gets from its variant '${variant}'`);
+    }
+  }
   function createPanelEndpoint(options) {
     const {
       bundle,
@@ -2305,6 +3164,7 @@ var sbmlsimCore = (() => {
       maxRunEntries = 128,
       maxInflightRuns = 32,
       maxQueuedSimulations = MAX_QUEUED_SIMULATIONS,
+      deadlineMs,
       onError = (failure) => globalThis.console?.error(`sbmlsim-core panel endpoint: ${failure.status} ${failure.detail}`)
     } = options;
     if (onError !== null && typeof onError !== "function") throw new Error("onError must be a function or null");
@@ -2313,8 +3173,12 @@ var sbmlsimCore = (() => {
     for (const [name, value] of Object.entries({ maxRunBytes, maxRunEntries, maxInflightRuns, maxQueuedSimulations })) {
       if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive safe integer`);
     }
+    if (deadlineMs !== void 0 && !(Number.isInteger(deadlineMs) && deadlineMs >= 0 && deadlineMs <= MAX_DEADLINE_MS)) {
+      throw new Error(`deadlineMs must be a whole number from 0 to ${MAX_DEADLINE_MS}`);
+    }
     const runs = new Runs(maxRunBytes, maxRunEntries, maxInflightRuns);
     const models = /* @__PURE__ */ new Map();
+    const compiledModels = /* @__PURE__ */ new Map();
     let loading = null;
     let ownPool = null;
     let closed = false;
@@ -2324,15 +3188,27 @@ var sbmlsimCore = (() => {
       return new Uint8Array(await response.arrayBuffer());
     };
     const runtimeModule = async (source) => source instanceof WebAssembly.Module || ArrayBuffer.isView(source) || source instanceof ArrayBuffer ? source : bytesOf3(new URL(String(source), globalThis.location?.href));
+    let noiseMath = null;
+    const noiseMathOf = () => {
+      if (!noiseMath) {
+        noiseMath = runtimeModule(runtime.mathlib).then(createNoiseMath);
+        noiseMath.catch(() => {
+          noiseMath = null;
+        });
+      }
+      return noiseMath;
+    };
     const loaded = () => {
       if (!loading) {
         loading = (async () => {
           const response = await load2(bundleUrl);
           if (!response.ok) throw new Error(`${bundleUrl} answers ${response.status}`);
-          const data = await response.json();
+          const data = parseJson(await response.text());
           if (data?.contract !== BUNDLE_CONTRACT) {
             throw new Error(`the bundle is of the contract ${data?.contract}, not ${BUNDLE_CONTRACT}`);
           }
+          checkVariant(data);
+          checkNoises(data);
           let pool = givenPool;
           if (!pool) {
             const [engine, mathlib] = await Promise.all([runtimeModule(runtime.engine), runtimeModule(runtime.mathlib)]);
@@ -2349,18 +3225,36 @@ var sbmlsimCore = (() => {
       }
       return loading;
     };
+    const compiledOf = (pool, compiled) => {
+      const dir = new URL(`${String(compiled).replace(/\/+$/, "")}/`, bundleUrl);
+      let model = compiledModels.get(dir.href);
+      if (!model) {
+        model = (async () => {
+          const [wasm, text2] = await Promise.all([
+            bytesOf3(new URL("model.wasm", dir)),
+            bytesOf3(new URL("model.json", dir)).then((bytes) => new TextDecoder().decode(bytes))
+          ]);
+          const description = JSON.parse(text2);
+          const poolKey = dir.href;
+          if (!pool.hasModel(poolKey)) {
+            await pool.addModel(poolKey, wasm, text2).catch((error) => {
+              if (!pool.hasModel(poolKey)) throw error;
+            });
+          }
+          return { poolKey, description };
+        })();
+        model.catch(() => compiledModels.delete(dir.href));
+        compiledModels.set(dir.href, model);
+      }
+      return model;
+    };
     const modelOf = (bundleData, pool, key) => {
       let model = models.get(key);
       if (!model) {
         model = (async () => {
           const entry = bundleData.models?.[key];
           if (!entry) throw new Error(`the bundle has no model ${key}`);
-          const dir = String(entry.compiled).replace(/\/+$/, "");
-          const [wasm, text2] = await Promise.all([
-            bytesOf3(new URL(`${dir}/model.wasm`, bundleUrl)),
-            bytesOf3(new URL(`${dir}/model.json`, bundleUrl)).then((bytes) => new TextDecoder().decode(bytes))
-          ]);
-          const description = JSON.parse(text2);
+          const { poolKey, description } = await compiledOf(pool, entry.compiled);
           const settings = { ...entry.settings };
           const tolerances = entry.absolute_tolerances ?? {};
           if (Object.keys(tolerances).length > 0) {
@@ -2375,13 +3269,7 @@ var sbmlsimCore = (() => {
               })
             };
           }
-          const poolKey = `${bundleUrl.href}#${key}`;
-          if (!pool.hasModel(poolKey)) {
-            await pool.addModel(poolKey, wasm, text2).catch((error) => {
-              if (!pool.hasModel(poolKey)) throw error;
-            });
-          }
-          return { poolKey, selections: entry.selections, settings };
+          return { poolKey, selections: entry.selections, settings, draws: description.draws ?? [] };
         })();
         model.catch(() => models.delete(key));
         models.set(key, model);
@@ -2390,12 +3278,12 @@ var sbmlsimCore = (() => {
     };
     const answersOf = (bundleData, model, variant) => {
       if (variant.length > MAX_ID) throw new HttpError(422, `The variant is no text of at most ${MAX_ID} characters.`);
-      const answers = bundleData.answers?.[variant];
-      if (!answers) {
-        const variants = Object.keys(bundleData.answers ?? {}).filter((name) => name !== "").sort();
+      const key = variant === "" ? bundleData.variant : variant;
+      if (!Object.hasOwn(bundleData.answers, key)) {
+        const variants = Object.keys(bundleData.answers).sort();
         throw new HttpError(422, `The model '${model}' has no variant '${variant}'; its variants are ${pyList(variants)}.`);
       }
-      return answers;
+      return bundleData.answers[key];
     };
     const panelOf = (bundleData, model, panel, variant) => {
       const answer = answersOf(bundleData, model, variant).panels?.[panel];
@@ -2408,33 +3296,36 @@ var sbmlsimCore = (() => {
       }
       return answer;
     };
-    const pointsRunner = (pool, info, run, list) => async (runSignal) => {
+    const pointsRunner = (pool, info, run, list, jobs) => async (runSignal) => {
       const slots = simulationSlots(pool, maxQueuedSimulations);
       const output = outputOf(run);
       const steadyState = steadyStateOf(run);
       return Promise.all(
         list.map(
-          ({ preinit, changes }) => slots.run(() => {
-            const request = {
-              contract: "simulation/1",
-              start: run.start,
-              end: run.end,
-              output,
-              preinit,
-              changes,
-              steady_state: steadyState,
-              selections: info.selections,
-              settings: info.settings
-            };
-            return pool.simulate(info.poolKey, request, { signal: runSignal }).catch((error) => {
-              if (error instanceof EngineError) return null;
+          ({ preinit, changes, seed }) => slots.run(() => {
+            const request = seeded(
+              {
+                contract: "simulation/1",
+                start: run.start,
+                end: run.end,
+                output,
+                preinit,
+                changes,
+                steady_state: steadyState,
+                selections: info.selections,
+                settings: info.settings
+              },
+              seed
+            );
+            return pool.simulate(info.poolKey, request, { ...jobs, signal: runSignal }).catch((error) => {
+              if (failedPoint(error)) return null;
               throw error;
             });
           }, runSignal)
         )
       );
     };
-    const simulate = async (bundleData, pool, model, panel, text2, signal) => {
+    const simulate = async (bundleData, pool, model, panel, text2, signal, jobs) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { values, grid, variant, draws } = readBody(text2);
       const answer = panelOf(bundleData, model, panel, variant);
@@ -2445,6 +3336,8 @@ var sbmlsimCore = (() => {
       checkKnobs(panel, knobs, values, grid, run);
       const asked = resolveDraws(panel, run.uncertainty, draws);
       const info = await abortable(modelOf(bundleData, pool, run.model), signal);
+      const seed = runSeed(run, `the panel ${panel}`);
+      checkSeed(info, seed, panel);
       const axes = knobs.filter((knob) => knob.id in grid).map((knob) => ({
         id: knob.id,
         label: knob.label,
@@ -2453,15 +3346,19 @@ var sbmlsimCore = (() => {
       }));
       const fixed = {};
       for (const knob of knobs) if (!(knob.id in grid)) fixed[knob.id] = values[knob.id] ?? knob.default;
-      const points = product(axes).map((point) => {
+      const points = product(axes).map((point, g) => {
         const state = { ...fixed };
         axes.forEach((axis, i) => {
           state[axis.id] = point[i];
         });
-        return { preinit: preinitOf(run, knobs, state, `the panel ${panel}`), changes: changesOf(run, state) };
+        return {
+          preinit: preinitOf(run, knobs, state, `the panel ${panel}`),
+          changes: changesOf(run, state),
+          seed: pointSeed(seed, g)
+        };
       });
       const output = outputOf(run);
-      const runner = (list) => pointsRunner(pool, info, run, list);
+      const runner = (list) => pointsRunner(pool, info, run, list, jobs);
       const rowsOf = (list) => {
         const out = {};
         const failedAt = [];
@@ -2505,11 +3402,17 @@ var sbmlsimCore = (() => {
         const low = (1 - level) / 2;
         const high = (1 + level) / 2;
         const curveIds = (declaration.curves ?? []).map((curve) => curve.id);
-        const ofPoint = async (point) => {
-          const drawPoints = vectors.map((vector) => {
+        const noise = run.uncertainty.noise ?? {};
+        const math = Object.keys(noise).length > 0 ? await noiseMathOf() : null;
+        const ofPoint = async (point, g) => {
+          const drawPoints = vectors.map((vector, d) => {
             const preinit = new Map(point.preinit);
             parameters.forEach((id, k) => preinit.set(id, vector[k]));
-            return { preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), changes: point.changes };
+            return {
+              preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
+              changes: point.changes,
+              seed: pointSeed(seed, g * asked + d)
+            };
           });
           const drawKey = JSON.stringify([run.model, run.start, run.end, run.points, output, run.steady_state, drawPoints]);
           const drawn = rowsOf(await runs.get(drawKey, runner(drawPoints), signal));
@@ -2524,16 +3427,26 @@ var sbmlsimCore = (() => {
             }
             band2[id] = ends;
           }
-          return { band: band2, failed: drawn.failed, curves: points.length === 1 ? drawn.curves : null };
+          const prediction2 = {};
+          for (const id of Object.keys(noise)) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            const [lower, upper] = predictionBand(noise[id], drawn.curves[id], [low, high], math);
+            prediction2[id] = { low: lower, high: upper };
+          }
+          return { band: band2, prediction: prediction2, failed: drawn.failed, curves: points.length === 1 ? drawn.curves : null };
         };
         const perPoint = await Promise.all(points.map(ofPoint));
         const band = {};
         for (const id of curveIds) band[id] = perPoint.map((one) => one.band[id]);
+        const prediction = {};
+        for (const id of Object.keys(noise)) prediction[id] = perPoint.map((one) => one.prediction[id]);
         return {
           draws: asked,
           fit: run.uncertainty.fit ?? "",
           level,
           band,
+          noise,
+          prediction,
           ...points.length === 1 ? { curves: perPoint[0].curves } : {},
           // the index of a failed draw in the draws of every point one after another
           failed: perPoint.flatMap((one, p) => one.failed.map((d) => p * asked + d))
@@ -2584,10 +3497,12 @@ var sbmlsimCore = (() => {
       }
       return answer;
     };
-    const runState = async (bundleData, pool, id, run, knobs, values, signal) => {
+    const runState = async (bundleData, pool, id, run, knobs, values, signal, jobs, index = 0) => {
       const info = await abortable(modelOf(bundleData, pool, run.model), signal);
+      const seed = runSeed(run, id);
+      checkSeed(info, seed, id);
       const state = stateOf(knobs, values);
-      const point = { preinit: preinitOf(run, knobs, state, id), changes: changesOf(run, state) };
+      const point = { preinit: preinitOf(run, knobs, state, id), changes: changesOf(run, state), seed: pointSeed(seed, index) };
       const key = JSON.stringify([run.model, run.start ?? 0, run.end, run.points, outputOf(run), run.steady_state, [point]]);
       const slots = simulationSlots(pool, maxQueuedSimulations);
       const [result] = await runs.get(
@@ -2595,24 +3510,27 @@ var sbmlsimCore = (() => {
         (runSignal) => slots.run(
           () => pool.simulate(
             info.poolKey,
-            {
-              contract: "simulation/1",
-              start: run.start ?? 0,
-              end: run.end,
-              output: outputOf(run),
-              preinit: point.preinit,
-              changes: point.changes,
-              steady_state: steadyStateOf(run),
-              selections: info.selections,
-              settings: info.settings
-            },
-            { signal: runSignal }
+            seeded(
+              {
+                contract: "simulation/1",
+                start: run.start ?? 0,
+                end: run.end,
+                output: outputOf(run),
+                preinit: point.preinit,
+                changes: point.changes,
+                steady_state: steadyStateOf(run),
+                selections: info.selections,
+                settings: info.settings
+              },
+              point.seed
+            ),
+            { ...jobs, signal: runSignal }
           ),
           runSignal
         ).then(
           (one) => [one],
           (error) => {
-            if (error instanceof EngineError) return [null];
+            if (failedPoint(error)) return [null];
             throw error;
           }
         ),
@@ -2651,7 +3569,7 @@ var sbmlsimCore = (() => {
       checkLimits(values, {}, { ...DEFAULT_LIMITS, ...declaration?.limits });
       return { values, variant };
     };
-    const simulateMap = async (bundleData, pool, model, id, text2, signal) => {
+    const simulateMap = async (bundleData, pool, model, id, text2, signal, jobs) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { values, grid, variant, draws } = readBody(text2);
       const answer = partOf(bundleData, model, "map", id, variant);
@@ -2675,7 +3593,7 @@ var sbmlsimCore = (() => {
         });
         return state;
       });
-      const results = await Promise.all(states.map((state) => runState(bundleData, pool, id, run, knobs, state, signal)));
+      const results = await Promise.all(states.map((state, g) => runState(bundleData, pool, id, run, knobs, state, signal, jobs, g)));
       const ids = Object.keys(run.curves ?? {});
       const runsOf = results.map((result) => curvesOfRun(id, run, result, ids));
       const failed = results.flatMap((result, index) => result === null ? [index] : []);
@@ -2731,7 +3649,7 @@ var sbmlsimCore = (() => {
       }
       return { simulation: null, points: binding.points, x, y, x_unit: recipe.x.unit ?? null, unit: recipe.y.unit ?? null };
     };
-    const simulateFigure = async (bundleData, pool, model, id, text2, signal) => {
+    const simulateFigure = async (bundleData, pool, model, id, text2, signal, jobs) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { variant } = readBody(text2);
       const answer = partOf(bundleData, model, "figure", id, variant);
@@ -2742,7 +3660,7 @@ var sbmlsimCore = (() => {
       const keys = Object.keys(answer.runs ?? {});
       const bindings = declaration.bindings ?? [];
       const results = await Promise.all(
-        keys.map((key) => runState(bundleData, pool, `${id}[${key}]`, answer.runs[key], knobs, values, signal))
+        keys.map((key) => runState(bundleData, pool, `${id}/${key}`, answer.runs[key], knobs, values, signal, jobs))
       );
       const read = {};
       keys.forEach((key, k) => {
@@ -2820,7 +3738,7 @@ var sbmlsimCore = (() => {
       if (rows !== n) throw new Error(`the run of the population ${id} carries ${rows} rows of scores, not the ${n} patients of its declaration`);
       return answer;
     };
-    const simulatePopulation = async (bundleData, pool, model, id, text2, signal) => {
+    const simulatePopulation = async (bundleData, pool, model, id, text2, signal, jobs) => {
       const started = globalThis.performance?.now() ?? Date.now();
       const { values, scan, variant } = readPopulationBody(text2);
       const answer = populationOf(bundleData, model, id, variant);
@@ -2843,14 +3761,16 @@ var sbmlsimCore = (() => {
       }
       const parameters = run.scores.parameters;
       const changes = changesOf(run, numbers2);
-      const points = run.scores.values.map((row) => {
+      const seed = runSeed(run, `the population ${id}`);
+      checkSeed(info, seed, id);
+      const points = run.scores.values.map((row, i) => {
         if (row.length !== parameters.length) throw new Error(`the run of the population ${id} has a row of ${row.length} scores, not ${parameters.length}`);
         const preinit = new Map(base);
         parameters.forEach((parameter, k) => preinit.set(parameter, row[k]));
-        return { preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), changes };
+        return { preinit: [...preinit].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), changes, seed: pointSeed(seed, i) };
       });
       const runKey = JSON.stringify([run.model, run.start, run.end, run.points, outputOf(run), run.steady_state, points]);
-      const results = await runs.get(runKey, pointsRunner(pool, info, run, points), signal);
+      const results = await runs.get(runKey, pointsRunner(pool, info, run, points, jobs), signal);
       const doubled = changeTimes(run);
       const times = run.times.flatMap((time) => doubled.has(time) ? [time, time] : [time]);
       const n = points.length;
@@ -2921,7 +3841,7 @@ var sbmlsimCore = (() => {
       };
     };
     async function endpoint(input, init = {}) {
-      const { url, method, signal, body } = await readInput(input, init ?? {});
+      const { url, method, headers, signal, body } = await readInput(input, init ?? {});
       signal?.throwIfAborted();
       try {
         const at = url.indexOf("/api/");
@@ -2943,9 +3863,11 @@ var sbmlsimCore = (() => {
         if (target.model !== data.model) throw new HttpError(404, `'${target.model}' is no model of this service.`);
         const runners = { simulate, mapSimulate: simulateMap, figureSimulate: simulateFigure, populationSimulate: simulatePopulation };
         if (target.name in runners) {
+          const deadline = deadlineOf(headers, deadlineMs);
+          const jobs = deadline === void 0 ? {} : { deadlineMs: deadline };
           let answer2;
           try {
-            answer2 = await runners[target.name](data, pool, target.model, target.panel, body, signal);
+            answer2 = await runners[target.name](data, pool, target.model, target.panel, body, signal, jobs);
           } catch (error) {
             if (error instanceof HttpError || error === signal?.reason) throw error;
             const what = { simulate: "panel", mapSimulate: "map panel", figureSimulate: "live figure", populationSimulate: "population panel" }[target.name];
@@ -2990,6 +3912,7 @@ var sbmlsimCore = (() => {
     "geometry",
     "pick",
     "colors",
+    "fitplot",
     "prepare",
     "render_prepared",
     "geometry_prepared",
@@ -3007,7 +3930,7 @@ var sbmlsimCore = (() => {
   function isNode() {
     return typeof process !== "undefined" && Boolean(process.versions?.node);
   }
-  async function bytesOf(source) {
+  async function bytesOf2(source) {
     if (source instanceof WebAssembly.Module) return source;
     if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) return source;
     if (!(source instanceof URL) && typeof source !== "string") {
@@ -3079,10 +4002,46 @@ var sbmlsimCore = (() => {
     instance.exports._initialize?.();
     return { exports: instance.exports, diagnostics: () => written.trim().slice(0, MAX_DIAGNOSTICS) };
   }
+  function columnValues(column) {
+    if (Array.isArray(column)) {
+      return Float64Array.from(column, (v) => typeof v === "number" && Number.isFinite(v) ? v : NaN);
+    }
+    const keys = column !== null && typeof column === "object" ? Object.keys(column) : [];
+    if (keys.length !== 1 || keys[0] !== "f64" || typeof column.f64 !== "string") {
+      throw new PlotError('a column is an array of numbers or {"f64": "<base64>"}');
+    }
+    let binary;
+    try {
+      binary = atob(column.f64);
+    } catch {
+      throw new PlotError("`f64` is no base64 of doubles");
+    }
+    if (binary.length % 8 !== 0) {
+      throw new PlotError(`\`f64\` holds ${binary.length} bytes, which are no whole doubles of 8 bytes`);
+    }
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    const view = new DataView(bytes.buffer);
+    const values = new Float64Array(binary.length / 8);
+    for (let i = 0; i < values.length; i += 1) {
+      const v = view.getFloat64(i * 8, true);
+      values[i] = Number.isFinite(v) ? v : NaN;
+    }
+    return values;
+  }
   function textOf(spec) {
     const text2 = typeof spec === "string" ? spec : JSON.stringify(spec);
     if (typeof text2 !== "string") throw new TypeError("the spec is not JSON");
     return text2;
+  }
+  function plainValue(_key, value) {
+    if (ArrayBuffer.isView(value) && !(value instanceof DataView)) return Array.from(value, plainNumber);
+    return typeof value === "number" ? plainNumber(value) : value;
+  }
+  function plainNumber(value) {
+    if (typeof value !== "number" || Number.isFinite(value)) return value;
+    if (Number.isNaN(value)) return null;
+    return value > 0 ? "Infinity" : "-Infinity";
   }
   var Plot = class {
     #exports;
@@ -3253,6 +4212,22 @@ var sbmlsimCore = (() => {
       return JSON.parse(this.#call(request, (p, n, out) => this.#exports.colors(p, n, out)));
     }
     /**
+     * The `figure/1` spec of a plot of a fit, built by `sbmlsim-fitplots` in the module: the spec
+     * the python package builds (`sbmlsim_core.fitplots`), which `render` draws. The input is the
+     * one of the plot (see `docs/fitplots.md`); typed arrays and numbers which are not finite are
+     * read as such, a `NaN` as no value.
+     *
+     * @param {string} name the plot, a key of `FIT_PLOTS` (`"waterfall"`, `"goodness_of_fit"`, ...)
+     * @param {object} input the input of the plot
+     * @returns {object} the spec
+     * @throws {PlotError} with what is wrong for a plot which is not known or an input which is
+     *   refused
+     */
+    fitPlot(name, input) {
+      const request = JSON.stringify({ plot: name, input }, plainValue);
+      return JSON.parse(this.#call(request, (p, n, out) => this.#exports.fitplot(p, n, out)));
+    }
+    /**
      * Parses a spec and plans its layout once, for the many answers of a pointer moving over it.
      *
      * @param {object|string} spec a `figure/1` spec
@@ -3291,6 +4266,31 @@ var sbmlsimCore = (() => {
     } catch {
     }
   });
+  var FIT_PLOTS = Object.freeze({
+    waterfall: "waterfall",
+    traces: "traces",
+    goodness_of_fit: "goodnessOfFit",
+    bland_altman: "blandAltman",
+    residual_boxplot: "residualBoxplot",
+    cost_bar: "costBar",
+    parameters: "parameters",
+    observables: "observables",
+    prediction_bands: "predictionBands",
+    profiles: "profiles",
+    correlation: "correlation",
+    sensitivity: "sensitivity",
+    chains: "chains",
+    marginals: "marginals",
+    pairs: "pairs"
+  });
+  function createFitPlots({ plot } = {}) {
+    if (!(plot instanceof Plot)) throw new TypeError("createFitPlots needs the Plot of loadPlot");
+    return Object.freeze(
+      Object.fromEntries(
+        Object.entries(FIT_PLOTS).map(([name, method]) => [method, (input) => plot.fitPlot(name, input)])
+      )
+    );
+  }
   var PreparedFigure = class {
     #plot;
     #handle;
@@ -3350,7 +4350,7 @@ var sbmlsimCore = (() => {
     }
   };
   async function loadPlot(source) {
-    const bytes = await bytesOf(source);
+    const bytes = await bytesOf2(source);
     const module = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
     const exports = new Set(WebAssembly.Module.exports(module).map((entry) => entry.name));
     const missing = PLOT_EXPORTS.filter((name) => !exports.has(name));
@@ -3402,6 +4402,13 @@ var sbmlsimCore = (() => {
     if (ka.length !== keys(b).length) return false;
     return ka.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
   }
+  function valueCount(column) {
+    try {
+      return columnValues(column).length;
+    } catch {
+      return void 0;
+    }
+  }
   function recolouredElements(current, next) {
     const plots = /* @__PURE__ */ new Set(["plots"]);
     const elements = /* @__PURE__ */ new Set(["elements"]);
@@ -3416,7 +4423,7 @@ var sbmlsimCore = (() => {
       for (let e = 0; e < eb.length; e += 1) {
         const [x, y] = [ea[e], eb[e]];
         if (x?.kind === "polygons" && y?.kind === "polygons") {
-          if (!sameBut(x, y, RECOLOURED) || y.values?.length !== y.rings?.length) return null;
+          if (!sameBut(x, y, RECOLOURED) || valueCount(y.values) !== y.rings?.length) return null;
           if (!sameJson(x.values, y.values) || !sameJson(x.scale, y.scale)) changed.push([x, y]);
         } else if (!sameJson(x, y)) {
           return null;
@@ -3581,7 +4588,7 @@ var sbmlsimCore = (() => {
         }
         break;
       case "polygons": {
-        const value = element.values?.[hit.index];
+        const value = element.values === void 0 ? void 0 : columnValues(element.values)[hit.index];
         const bar = plot.colorbar ?? plot.colorbars?.[0];
         const label = bar?.label ? oneLine(bar.label) : "value";
         lines.push([label, typeof value === "number" && Number.isFinite(value) ? format(value) : "no value"]);
@@ -4264,594 +5271,123 @@ var sbmlsimCore = (() => {
     return handles;
   }
 
-  // compile.mjs
-  var WORD = 4;
-  var Buffers = class {
-    /** The exports of the module: `memory`, `allocate` and `deallocate`. */
-    #exports;
-    /** The name of the module in a message. */
-    #name;
-    /** The buffers to free, `[pointer, length]`. */
-    #owned = [];
-    /**
-     * @param {{memory: WebAssembly.Memory, allocate: (length: number) => number,
-     *   deallocate: (pointer: number, length: number) => void}} exports the exports of the module
-     * @param {string} name the name of the module, e.g. `compiler.wasm`
-     */
-    constructor(exports, name) {
-      this.#exports = exports;
-      this.#name = name;
-    }
-    /** The bytes of the memory of the module, read again for every view: the memory grows. */
-    #memory() {
-      return this.#exports.memory.buffer;
-    }
-    /**
-     * A new buffer of `length` bytes, freed with the others; 0 for a length of 0.
-     *
-     * @param {number} length the length in bytes
-     * @returns {number} the address of the buffer
-     * @throws {Error} when the module cannot allocate the buffer
-     */
-    allocate(length) {
-      if (length === 0) return 0;
-      const pointer = this.#exports.allocate(length) >>> 0;
-      if (pointer === 0) {
-        throw new Error(`${this.#name} could not allocate ${length} bytes`);
-      }
-      this.#owned.push([pointer, length]);
-      return pointer;
-    }
-    /**
-     * Copies bytes into a new buffer, freed with the others.
-     *
-     * @param {ArrayBufferView|ArrayBuffer} bytes the bytes: of a typed array its bytes, not its
-     *   elements (a `Float64Array` of 2 values is 16 bytes)
-     * @returns {[number, number]} the address and the length of the buffer, `[0, 0]` for no bytes
-     */
-    put(bytes) {
-      const source = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
-      const pointer = this.allocate(source.length);
-      if (source.length > 0) new Uint8Array(this.#memory(), pointer, source.length).set(source);
-      return [pointer, source.length];
-    }
-    /**
-     * Takes a buffer the module gave to the caller, so it is freed with the others; the null
-     * pointer and a length of 0 are no buffer.
-     *
-     * @param {number} pointer the address of the buffer
-     * @param {number} length its length in bytes
-     */
-    adopt(pointer, length) {
-      if (pointer !== 0 && length !== 0) this.#owned.push([pointer >>> 0, length]);
-    }
-    /**
-     * The buffers of a result, which a call wrote as pairs of words (the address and the length of
-     * each) to `out`: the buffers are freed with the others, their bytes are copied.
-     *
-     * @param {number} out the address of the words, a buffer of `allocate` of `2 * pairs` words
-     * @param {number} pairs the number of the buffers
-     * @returns {Uint8Array[]} the bytes of each buffer, empty for a buffer the call left empty
-     */
-    results(out, pairs) {
-      const words = this.words(out, 2 * pairs);
-      const buffers = [];
-      for (let k = 0; k < words.length; k += 2) buffers.push([words[k], words[k + 1]]);
-      for (const [pointer, length] of buffers) this.adopt(pointer, length);
-      return buffers.map(
-        ([pointer, length]) => pointer === 0 || length === 0 ? new Uint8Array(0) : new Uint8Array(this.#memory(), pointer, length).slice()
-      );
-    }
-    /**
-     * The words of `wasm32` at an address, little-endian at any alignment.
-     *
-     * @param {number} pointer the address of the first word
-     * @param {number} count the number of the words
-     * @returns {number[]} the words, unsigned
-     */
-    words(pointer, count) {
-      const view = new DataView(this.#memory(), pointer, WORD * count);
-      return Array.from({ length: count }, (_, k) => view.getUint32(WORD * k, true));
-    }
-    /**
-     * Frees every buffer, the last first; a buffer is freed once, whatever a free throws.
-     *
-     * @returns {unknown} the first error a free threw, `undefined` when none did
-     */
-    free() {
-      let failure;
-      for (const [pointer, length] of this.#owned.splice(0).reverse()) {
-        try {
-          this.#exports.deallocate(pointer, length);
-        } catch (error) {
-          failure ??= error;
-        }
-      }
-      return failure;
-    }
-  };
-  function withBuffers(exports, name, body) {
-    const buffers = new Buffers(exports, name);
-    let result;
-    try {
-      result = body(buffers);
-    } catch (error) {
-      buffers.free();
-      throw error;
-    }
-    const failure = buffers.free();
-    if (failure !== void 0) throw failure;
-    return result;
-  }
-  var COMPILER_EXPORTS = ["allocate", "compile", "compile_kernel", "deallocate", "memory"];
-  var JACOBIAN = {
-    auto: "auto",
-    "difference-quotient": "difference_quotient",
-    analytic: "analytic"
-  };
-  function drivenIds(driven) {
-    if (!Array.isArray(driven) || driven.some((id) => typeof id !== "string")) {
-      throw new TypeError("driven must be an array of the SBML ids of species");
-    }
-    return driven;
-  }
-  var CompileError = class extends Error {
-    constructor(message) {
-      super(message);
-      this.name = "CompileError";
-    }
-  };
-  async function moduleOf(source) {
-    const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
-    const exports = new Set(WebAssembly.Module.exports(module).map((entry) => entry.name));
-    const missing = COMPILER_EXPORTS.filter((name) => !exports.has(name));
-    if (missing.length > 0) {
-      throw new Error(`compiler.wasm does not export ${missing.join(", ")}`);
-    }
-    if (WebAssembly.Module.imports(module).length > 0) {
-      throw new Error("compiler.wasm imports from its host, which this host does not provide");
-    }
-    return module;
-  }
-  var Compiler = class {
-    /**
-     * @param {WebAssembly.Module} module the compiled `compiler.wasm`
-     * @param {WebAssembly.Instance} instance its instance
-     */
-    constructor(module, instance) {
-      this.module = module;
-      this.exports = instance.exports;
-    }
-    /**
-     * Compiles an SBML Level 3 Version 2 document.
-     *
-     * @param {string} sbml the text of the document
-     * @param {{optimize?: boolean, jacobian?: "auto"|"difference-quotient"|"analytic",
-     *   parameterJacobian?: boolean, driven?: string[]}} options
-     *   `optimize` runs the optimizer of the compiler (the default, the results are the same
-     *   without it), `jacobian` is the source of the state Jacobian,
-     *   `parameterJacobian: false` omits analytic parameter derivatives and their constants, and
-     *   `driven` are the ids of the species to drive (each follows the path
-     *   `X__value + X__slope * (time - driven__t_ref)` of three parameters, with the accumulator
-     *   state `X__exchange`; `description.driven` lists them)
-     * @returns {{wasm: Uint8Array, description: object}} `model.wasm` and `model.json`
-     * @throws {CompileError} for a document the compiler refuses
-     */
-    compile(sbml, { optimize = true, jacobian = "auto", parameterJacobian = true, driven = [] } = {}) {
-      if (typeof sbml !== "string") {
-        throw new TypeError("the document of a compilation is text");
-      }
-      const choice = JACOBIAN[jacobian];
-      if (choice === void 0) {
-        throw new TypeError(`the Jacobian ${jacobian} is none of ${Object.keys(JACOBIAN)}`);
-      }
-      if (typeof optimize !== "boolean") {
-        throw new TypeError("optimize must be a boolean");
-      }
-      if (typeof parameterJacobian !== "boolean") {
-        throw new TypeError("parameterJacobian must be a boolean");
-      }
-      const options = {
-        optimize,
-        jacobian: choice,
-        parameter_jacobian: parameterJacobian,
-        driven: drivenIds(driven)
-      };
-      return this.run(sbml, options, this.exports.compile);
-    }
-    /**
-     * Compiles an SBML Level 3 Version 2 document into a batched kernel (`kernel/2`): the model
-     * with its RODAS4 integrator in one module, which `kernel.mjs` instantiates and which advances
-     * many points (the cells of a tissue) per call. The bytes and the description are those of
-     * `sbmlsim-core compile --kernel` (with `--driven`).
-     *
-     * @param {string} sbml the text of the document
-     * @param {{driven?: string[]}} options `driven` are the ids of the species to drive, whose
-     *   paths the caller writes into the parameters of every point before an advance
-     *   (`description.model.driven` and `description.model.t_ref` give their indices)
-     * @returns {{wasm: Uint8Array, description: object}} `kernel.wasm` and `kernel.json`
-     * @throws {CompileError} for a document the compiler refuses, e.g. a model with events
-     */
-    compileKernel(sbml, { driven = [] } = {}) {
-      if (typeof sbml !== "string") {
-        throw new TypeError("the document of a compilation is text");
-      }
-      return this.run(sbml, { driven: drivenIds(driven) }, this.exports.compile_kernel);
-    }
-    /**
-     * Runs a compilation of the module: the document and the JSON of the options into buffers,
-     * `call(input, length, options, optionsLength, words)` of a function which writes its result
-     * to four words (the description or the message, and the module), the result out of the
-     * memory and every buffer freed.
-     *
-     * @param {string} sbml the text of the document
-     * @param {object} options the options of the compilation, as the interface reads their JSON
-     * @param {(input: number, length: number, options: number, optionsLength: number,
-     *   words: number) => number} call the compilation, 1 for a document it compiled
-     * @returns {{wasm: Uint8Array, description: object}} the module and the description
-     * @throws {CompileError} for a document the compiler refuses
-     */
-    run(sbml, options, call) {
-      const encoder2 = new TextEncoder();
-      const document_ = encoder2.encode(sbml);
-      const config = encoder2.encode(JSON.stringify(options));
-      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
-        const input = buffers.put(document_);
-        const settings = buffers.put(config);
-        const words = buffers.allocate(4 * 4);
-        const status = call(...input, ...settings, words);
-        const [text2, wasm] = buffers.results(words, 2);
-        if (status !== 1) {
-          throw new CompileError(
-            new TextDecoder().decode(text2) || "the compiler refused the document"
-          );
-        }
-        return { wasm, description: JSON.parse(new TextDecoder().decode(text2)) };
-      });
-    }
-    /**
-     * Generate standalone ODE code or a document, without a server or simulation runtime.
-     * @param {string|BufferSource} sbml source text or bytes
-     * @param {"python"|"diffrax"|"julia"|"r"|"markdown"|"latex"|"typst"} format
-     * @param {{simulator?:boolean,standalone?:boolean,symbols?:"id"|"name",source?:string,
-     * documents?:Record<string,string>,location?:string,maxExpandedElements?:number}} options
-     * @returns {{filename:string,content:string}}
-     */
-    exportOde(sbml, format, {
-      simulator = true,
-      standalone = true,
-      symbols = "id",
-      source,
-      documents = {},
-      location = "./model.xml",
-      maxExpandedElements = 1e4
-    } = {}) {
-      if (typeof this.exports.export_ode !== "function") {
-        throw new Error("compiler.wasm does not support ODE exports");
-      }
-      if (typeof simulator !== "boolean" || typeof standalone !== "boolean") {
-        throw new TypeError("simulator and standalone must be booleans");
-      }
-      if (!Number.isSafeInteger(maxExpandedElements) || maxExpandedElements < 0) {
-        throw new TypeError("maxExpandedElements must be a non-negative integer");
-      }
-      if (typeof sbml !== "string" && !ArrayBuffer.isView(sbml) && !(sbml instanceof ArrayBuffer)) {
-        throw new TypeError("SBML source must be text or a BufferSource");
-      }
-      if (typeof format !== "string" || typeof location !== "string" || source !== void 0 && typeof source !== "string") {
-        throw new TypeError("format, location and source must be strings");
-      }
-      if (!documents || typeof documents !== "object" || Array.isArray(documents) || Object.values(documents).some((value) => typeof value !== "string")) {
-        throw new TypeError("documents must map source locations to XML strings");
-      }
-      const encoder2 = new TextEncoder();
-      const bytes = typeof sbml === "string" ? encoder2.encode(sbml) : ArrayBuffer.isView(sbml) ? new Uint8Array(sbml.buffer, sbml.byteOffset, sbml.byteLength) : new Uint8Array(sbml);
-      const config = encoder2.encode(JSON.stringify({
-        format,
-        location,
-        documents,
-        max_expanded_elements: maxExpandedElements,
-        render: { simulator, standalone, symbols, source }
-      }));
-      if (bytes.byteLength > 100 * 1024 * 1024 || config.byteLength > 100 * 1024 * 1024) {
-        throw new RangeError("The source or options exceed 100 MB");
-      }
-      const { export_ode } = this.exports;
-      return withBuffers(this.exports, "compiler.wasm", (buffers) => {
-        const input = buffers.put(bytes);
-        const options = buffers.put(config);
-        const words = buffers.allocate(4 * 4);
-        const status = export_ode(...input, ...options, words);
-        const [answer] = buffers.results(words, 2);
-        const text2 = new TextDecoder().decode(answer);
-        if (status !== 1) throw new CompileError(text2 || "The source export failed");
-        return JSON.parse(text2);
-      });
-    }
-  };
-  async function createCompiler({ compiler }) {
-    if (!compiler) {
-      throw new TypeError("createCompiler needs compiler.wasm");
-    }
-    const module = await moduleOf(compiler);
-    const instance = await WebAssembly.instantiate(module, {});
-    return new Compiler(module, instance);
-  }
-
-  // calls.mjs
-  var LITTLE_ENDIAN2 = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;
-  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];
-  var U64_MAX = 2n ** 64n - 1n;
-  function snake(name) {
-    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-  }
-  function camel(name) {
-    return name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
-  }
-  var Request = class {
-    /**
-     * @param {string} name the function, for a message
-     * @param {object} [options]
-     * @param {boolean} [options.bigints] whether an array may hold `BigInt`s, converted to doubles
-     *   (the statistics refuse them, as they did before 0.46.0)
-     */
-    constructor(name, { bigints = true } = {}) {
-      this.name = name;
-      this.bigints = bigints;
-      this.chunks = [];
-      this.length = 0;
-    }
-    /** The values as `{at, shape}` of the request, in the order numpy ravels them. */
-    doubles(value, what) {
-      const shape = [];
-      const flat = [];
-      const ragged = () => new TypeError(`${this.name}(): the nested arrays of ${what} are not of one shape`);
-      const walk = (item, depth) => {
-        if (typeof item === "number" || typeof item === "boolean") {
-          if (depth !== shape.length) throw ragged();
-          flat.push(Number(item));
-          return;
-        }
-        const isView = ArrayBuffer.isView(item) && !(item instanceof DataView);
-        if (!isView && !Array.isArray(item)) {
-          throw new TypeError(`${this.name}(): ${what} is neither a number nor an array of numbers`);
-        }
-        if (depth === shape.length) {
-          if (flat.length > 0) throw ragged();
-          shape.push(item.length);
-        } else if (depth > shape.length || shape[depth] !== item.length) {
-          throw ragged();
-        }
-        if (isView && typeof item[0] !== "bigint") {
-          if (depth !== shape.length - 1) throw ragged();
-          for (let k = 0; k < item.length; k += 1) flat.push(item[k]);
-          return;
-        }
-        for (const element of item) {
-          walk(this.bigints && typeof element === "bigint" ? Number(element) : element, depth + 1);
-        }
-      };
-      walk(value, 0);
-      return this.push(Float64Array.from(flat), shape);
-    }
-    /** A vector of numbers alone, as `{at, shape}`; `what` is the whole subject of a message. */
-    vector(values, what) {
-      const isView = ArrayBuffer.isView(values) && !(values instanceof DataView);
-      if (!isView && !Array.isArray(values)) throw new TypeError(`${what} is an array of numbers`);
-      const flat = Float64Array.from(values, (x) => {
-        if (typeof x !== "number") throw new TypeError(`${what} is an array of numbers`);
-        return x;
-      });
-      return this.push(flat, [flat.length]);
-    }
-    /** A double alone; a boolean is 1 or 0, as `float` of python converts it. */
-    number(value, what) {
-      if (typeof value !== "number" && typeof value !== "boolean") {
-        throw new TypeError(`${this.name}(): ${what} is a number`);
-      }
-      return this.push(Float64Array.of(Number(value)), []);
-    }
-    /** Adds values of a shape: their `{at, shape}`. */
-    push(values, shape) {
-      const at = this.length;
-      this.chunks.push(values);
-      this.length += values.length;
-      return { at, shape };
-    }
-    /** An integer as its digits, of `i64` (`u64` of a seed). */
-    integer(value, what, max = I64[1]) {
-      let big;
-      if (typeof value === "bigint") {
-        big = value;
-      } else if (Number.isSafeInteger(value)) {
-        big = BigInt(value);
-      } else {
-        throw new TypeError(`${this.name}(): ${what} is an integer`);
-      }
-      if (big < I64[0] || big > max) {
-        throw new RangeError(`${this.name}(): ${what} ${big} is past the integers it takes`);
-      }
-      return big.toString();
-    }
-    /** The bytes of the values, the little-endian bytes of their doubles. */
-    bytes() {
-      const values = new Float64Array(this.length);
-      let at = 0;
-      for (const chunk of this.chunks) {
-        values.set(chunk, at);
-        at += chunk.length;
-      }
-      if (!LITTLE_ENDIAN2) {
-        const view = new DataView(values.buffer);
-        for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
-      }
-      return new Uint8Array(values.buffer);
-    }
-  };
-  var KINDS = Object.freeze({
-    /** numbers of any shape */
-    array: (request, value, what) => request.doubles(value, what),
-    number: (request, value, what) => request.number(value, what),
-    integer: (request, value, what) => request.integer(value, what),
-    seed: (request, value, what) => request.integer(value, what, U64_MAX),
-    boolean: (request, value, what) => {
-      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);
-      return value;
-    },
-    text: (request, value, what) => {
-      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);
-      return value;
-    },
-    /** texts, each as `String` writes it (`str` of python) */
-    strings: (request, value, what) => {
-      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {
-        throw new TypeError(`${request.name}(): ${what} is an array of strings`);
-      }
-      return Array.from(value, String);
-    }
+  // fitproblem.mjs
+  var FIT_CONVERGED = Object.freeze([
+    "SolverConverged",
+    "RelativeCostTolerance",
+    "RelativeParamTolerance",
+    "RelativeCostAndParamTolerance",
+    "PopulationConverged",
+    "GradientTolerance",
+    "RelativeGradientTolerance",
+    "ProjectedGradientTolerance",
+    "ParamTolerance",
+    "CostTolerance",
+    "SimplexTolerance",
+    "CmaEsTolerance",
+    "RhoTolerance",
+    "MeshTolerance"
+  ]);
+  var FIT_METHODS = Object.freeze({
+    trust_region: Object.freeze({
+      kind: "least_squares",
+      settings: Object.freeze(["max_iterations", "max_seconds", "gradient_tolerance", "step_tolerance", "cost_tolerance", "max_evaluations", "loss", "f_scale", "x_scale", "diff_step", "automatic_diff_step"]),
+      options: Object.freeze([]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    levenberg_marquardt: Object.freeze({
+      kind: "least_squares",
+      settings: Object.freeze(["max_iterations", "max_seconds", "gradient_tolerance", "step_tolerance", "cost_tolerance"]),
+      options: Object.freeze(["tau", "rstep", "theta"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    differential_evolution: Object.freeze({
+      kind: "global",
+      settings: Object.freeze(["max_iterations", "max_seconds", "gradient_tolerance", "step_tolerance", "cost_tolerance", "max_evaluations", "x_scale", "diff_step", "automatic_diff_step"]),
+      options: Object.freeze(["seed", "population", "f", "dither", "cr", "tol", "atol", "polish"]),
+      uses_start: false,
+      finite_bounds: true
+    }),
+    lbfgsb: Object.freeze({
+      kind: "gradient",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations", "gradient_tolerance", "cost_tolerance"]),
+      options: Object.freeze(["memory"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    tnc: Object.freeze({
+      kind: "gradient",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations", "gradient_tolerance"]),
+      options: Object.freeze(["memory", "max_cg_iterations", "cg_tolerance", "difference_step"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    slsqp: Object.freeze({
+      kind: "gradient",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["accuracy", "max_subproblem_iterations"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    bobyqa: Object.freeze({
+      kind: "derivative_free",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["initial_radius", "final_radius", "interpolation_points"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    cobyla: Object.freeze({
+      kind: "derivative_free",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["initial_radius", "final_radius"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    nelder_mead: Object.freeze({
+      kind: "derivative_free",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["adaptive", "simplex_size_tolerance", "simplex_cost_tolerance"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    mads: Object.freeze({
+      kind: "derivative_free",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["initial_poll_size", "minimum_poll_size"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    cma_es: Object.freeze({
+      kind: "global",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["seed", "sigma", "population", "distribution_tolerance"]),
+      uses_start: true,
+      finite_bounds: false
+    }),
+    particle_swarm: Object.freeze({
+      kind: "global",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["seed", "swarm_size", "inertia", "cognitive", "social"]),
+      uses_start: false,
+      finite_bounds: true
+    }),
+    direct: Object.freeze({
+      kind: "global",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["epsilon", "radius_tolerance", "volume_tolerance"]),
+      uses_start: false,
+      finite_bounds: true
+    }),
+    gbnm: Object.freeze({
+      kind: "global",
+      settings: Object.freeze(["max_iterations", "max_seconds", "max_evaluations"]),
+      options: Object.freeze(["seed", "restart_candidates", "initial_simplex_fraction"]),
+      uses_start: true,
+      finite_bounds: true
+    })
   });
-  function toJson(value) {
-    if (typeof value === "bigint") return value.toString();
-    if (typeof value === "number") {
-      if (Number.isNaN(value)) return "nan";
-      if (value === Infinity) return "inf";
-      if (value === -Infinity) return "-inf";
-      return value;
-    }
-    if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, toJson);
-    if (value !== null && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toJson(item)]));
-    }
-    return value === void 0 ? null : value;
-  }
-  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });
-  function double(value) {
-    return typeof value === "string" && Object.hasOwn(NON_FINITE, value) ? NON_FINITE[value] : value;
-  }
-  function drawSeed() {
-    const [high, low] = globalThis.crypto.getRandomValues(new Uint32Array(2));
-    return (high & 2097151) * 2 ** 32 + low;
-  }
-  function toDoubles(bytes) {
-    if (LITTLE_ENDIAN2) return new Float64Array(bytes.buffer, bytes.byteOffset, bytes.length / 8);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
-  }
-  function isDoubles(value) {
-    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && typeof value.at === "number" && Array.isArray(value.shape);
-  }
-  function shaped(values, at, shape) {
-    if (shape.length === 0) return values[at];
-    if (shape.length === 1) return values.slice(at, at + shape[0]);
-    const [rows, ...rest] = shape;
-    const size = rest.reduce((product2, n) => product2 * n, 1);
-    return Array.from({ length: rows }, (_, i) => shaped(values, at + i * size, rest));
-  }
-  function decode(value, values, key, item, name = "") {
-    if (Array.isArray(value)) return value.map((element) => decode(element, values, key, item));
-    if (isDoubles(value)) return shaped(values, value.at, value.shape);
-    if (value !== null && typeof value === "object") {
-      return Object.fromEntries(
-        Object.entries(value).map(([k, element]) => [key(k), decode(element, values, key, item, k)])
-      );
-    }
-    return item(name, value);
-  }
-  function createCall({ compiler, call, feature, ErrorClass, key = camel, item = (_, value) => value }) {
-    const exports = compiler?.exports;
-    const missing = ["allocate", "deallocate", "memory", call].filter((name) => exports?.[name] === void 0);
-    if (missing.length > 0) {
-      throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature ${feature}`);
-    }
-    return (request, json2) => {
-      const text2 = new TextEncoder().encode(JSON.stringify(json2));
-      const bytes = request.bytes();
-      const { status, answer, doubles } = withBuffers(exports, "compiler.wasm", (buffers) => {
-        const input = buffers.put(text2);
-        const values = buffers.put(bytes);
-        const out = buffers.allocate(16);
-        const status2 = exports[call](...input, ...values, out);
-        const [answer2, doubles2] = buffers.results(out, 2);
-        return { status: status2, answer: answer2, doubles: doubles2 };
-      });
-      const parsed = JSON.parse(new TextDecoder().decode(answer));
-      if (status !== 1) {
-        if (parsed.kind === "TypeError") throw new TypeError(parsed.message);
-        throw new ErrorClass(parsed.kind, parsed.message);
-      }
-      return decode(parsed, toDoubles(doubles), key, item);
-    };
-  }
-  function isOptions(value) {
-    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-  }
-  function createCalls({ compiler, call, feature, ErrorClass, functions, kinds = {}, bigints = true }) {
-    const run = createCall({ compiler, call, feature, ErrorClass });
-    const all = { ...KINDS, ...kinds };
-    const module = {};
-    for (const [name, [positional, options = {}]] of Object.entries(functions)) {
-      const parameters = positional.map((parameter) => parameter.split(":"));
-      const jsName = camel(name);
-      const fn = (...args) => {
-        const request = new Request(jsName, { bigints });
-        let given = {};
-        if (args.length === parameters.length + 1 && (isOptions(args.at(-1)) || args.at(-1) === void 0)) {
-          given = args.pop() ?? {};
-        }
-        if (args.length !== parameters.length) {
-          throw new TypeError(
-            `${jsName}() takes ${parameters.length} arguments and an object of options, not ${args.length} arguments`
-          );
-        }
-        const json2 = { function: name };
-        parameters.forEach(([parameter, kind], k) => {
-          json2[parameter] = all[kind](request, args[k], parameter);
-        });
-        const unknown = Object.keys(given).filter((key) => !Object.hasOwn(options, key));
-        if (unknown.length > 0) throw new TypeError(`${jsName}(): unknown options ${unknown.join(", ")}`);
-        for (const [option, spec] of Object.entries(options)) {
-          const required = spec.endsWith("!");
-          const kind = required ? spec.slice(0, -1) : spec;
-          const value = given[option];
-          if (value === void 0 || value === null) {
-            if (required) throw new TypeError(`${jsName}() needs the option ${option}`);
-            continue;
-          }
-          json2[snake(option)] = all[kind](request, value, option);
-        }
-        return run(request, json2);
-      };
-      Object.defineProperty(fn, "name", { value: jsName });
-      module[jsName] = fn;
-    }
-    const constants = run(new Request("constants"), { function: "constants" });
-    return Object.assign(module, constants);
-  }
-  function bytesOf2(arrays) {
-    const n = arrays.reduce((sum, values) => sum + values.length, 0);
-    const all = new Float64Array(n);
-    let at = 0;
-    for (const values of arrays) {
-      all.set(values, at);
-      at += values.length;
-    }
-    if (!LITTLE_ENDIAN2) {
-      const view = new DataView(all.buffer);
-      for (let k = 0; k < n; k += 1) view.setFloat64(8 * k, all[k], true);
-    }
-    return new Uint8Array(all.buffer);
-  }
-  function encodeResults(simulated) {
-    const tables = [];
-    const results = simulated.map((result) => {
-      if (result.error !== void 0) {
-        return result.kind === void 0 ? { error: String(result.error) } : { error: String(result.error), kind: result.kind };
-      }
-      tables.push(result.values);
-      return { columns: result.columns, n_rows: result.nRows };
-    });
-    return { results, bytes: bytesOf2(tables) };
-  }
 
   // petab.mjs
   var PETAB_EXPORTS = [
@@ -4861,6 +5397,7 @@ var sbmlsimCore = (() => {
     "petab_open",
     "petab_model",
     "petab_requests",
+    "petab_draw_starts",
     "petab_evaluate",
     "petab_close"
   ];
@@ -4871,6 +5408,30 @@ var sbmlsimCore = (() => {
     "petab_fit_stop",
     "petab_fit_close"
   ];
+  var ANALYSIS_EXPORTS = [
+    "petab_analysis_open",
+    "petab_analysis_ask",
+    "petab_analysis_tell",
+    "petab_analysis_close",
+    "petab_sensitivity_design",
+    "petab_sensitivity_indices",
+    "petab_predict_requests",
+    "petab_predict"
+  ];
+  var SAMPLE_EXPORTS = [
+    "petab_sample_open",
+    "petab_sample_ask",
+    "petab_sample_tell",
+    "petab_sample_stop",
+    "petab_sample_close"
+  ];
+  var START_SAMPLINGS = Object.freeze(["uniform", "prior"]);
+  var ENSEMBLE_EXPORTS = ["petab_ensemble_open", "petab_ensemble_ask", "petab_ensemble_tell", "petab_ensemble_close"];
+  var SELECT_EXPORTS = ["petab_select_open", "petab_select_ask", "petab_select_tell", "petab_select_close"];
+  var SELECT_METHODS = ["forward", "backward", "bruteForce"];
+  var SELECT_CRITERIA = ["AIC", "AICc", "BIC"];
+  var SAMPLE_METHODS = ["adaptiveMetropolis", "parallelTempering", "adaptiveParallelTempering", "ensemble"];
+  var SENSITIVITY_BATCH = 1024;
   var POOL_WINDOW = 256;
   var PetabError = class extends Error {
     constructor(message) {
@@ -4904,7 +5465,7 @@ var sbmlsimCore = (() => {
     }
     return candidates[0];
   }
-  function openOptions({ relativeTolerance, absoluteTolerance, dataAtChange, extension, ...rest }) {
+  function openOptions({ relativeTolerance, absoluteTolerance, dataAtChange, extension, seed, ...rest }) {
     const unknown = Object.keys(rest);
     if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
     const options = {};
@@ -4912,7 +5473,7 @@ var sbmlsimCore = (() => {
     if (absoluteTolerance !== void 0) options.absolute_tolerance = absoluteTolerance;
     if (dataAtChange !== void 0) options.data_at_change = dataAtChange;
     if (extension !== void 0) options.extension = extension;
-    return options;
+    return withSeed(JSON.stringify(options), seedDigits(seed, "the seed of a PEtab problem"));
   }
   var Interface = class {
     constructor(compiler) {
@@ -4943,22 +5504,9 @@ var sbmlsimCore = (() => {
       const { status, answers } = this.call(name, head, inputs, 2);
       const text2 = new TextDecoder().decode(answers[0]);
       if (status !== 1) throw new PetabError(text2 || `${name} failed`);
-      return JSON.parse(text2);
+      return parseJson(text2);
     }
   };
-  async function windowed(items, window, work) {
-    const results = new Array(items.length);
-    let next = 0;
-    const lane = async () => {
-      while (next < items.length) {
-        const k = next;
-        next += 1;
-        results[k] = await work(items[k], k);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(window, items.length) }, lane));
-    return results;
-  }
   function isFailure(error) {
     return error instanceof EngineError || error?.name === "EngineError";
   }
@@ -4974,6 +5522,15 @@ var sbmlsimCore = (() => {
       this.upper = numbers(summary.upper);
       this.nSimulations = summary.simulations;
       this.nMeasurements = summary.measurements;
+      this.identity = Object.freeze({ ...summary.identity, parameters: Object.freeze([...summary.identity.parameters]) });
+      this.tables = tablesOf(summary.tables);
+      const defaults = summary.defaults;
+      this.defaults = {
+        relativeTolerance: number(defaults.relative_tolerance),
+        absoluteTolerance: defaults.absolute_tolerance === null ? null : number(defaults.absolute_tolerance),
+        fitTolerance: number(defaults.fit_tolerance),
+        maxIterations: defaults.max_iterations ?? null
+      };
       this.engine = engine;
       this.closed = false;
     }
@@ -5064,14 +5621,26 @@ var sbmlsimCore = (() => {
      *
      * @param {object} [options]
      * @param {number|ArrayLike<number>[]} [options.starts] the points the fits start from, the
-     *   values of the estimated parameters, or their number: the nominal values and points drawn
-     *   uniformly in the space the optimizer searches (`log10` of a parameter of positive bounds)
-     *   with `seed`; the nominal values alone without it
-     * @param {number} [options.seed] the seed of the drawn starts (0)
-     * @param {"trustRegion"|"levenbergMarquardt"|{differentialEvolution: object}} [options.algorithm]
-     *   the optimizer, trust region reflective by default; a differential evolution takes
-     *   `{ seed, population, f, cr, polish }`
+     *   values of the estimated parameters, or their number: the nominal values and the points of
+     *   `drawStarts(starts - 1, { seed, sampling })`; the nominal values alone without it
+     * @param {number|bigint} [options.seed] the seed of the drawn starts (0)
+     * @param {"uniform"|"prior"} [options.sampling] how the starts are drawn (since 0.81.0):
+     *   uniformly in the space the optimizer searches (`log10` of a parameter of positive
+     *   bounds, `"uniform"`, the default), or from the priors of the parameters truncated at
+     *   their bounds (`"prior"`), uniformly for a parameter without one
+     * @param {string|object} [options.algorithm] the optimizer, trust region reflective
+     *   (`"trustRegion"`) by default: the name in camel case of one of `FIT_METHODS` of
+     *   `fitproblem.mjs` (`"levenbergMarquardt"`, `"lbfgsb"`, `"tnc"`, `"slsqp"`, `"bobyqa"`,
+     *   `"cobyla"`, `"nelderMead"`, `"mads"`, `"cmaEs"`, `"particleSwarm"`, `"direct"`,
+     *   `"gbnm"`), or a block of that name with its options in camel case
+     *   (`{ differentialEvolution: { seed, population, f, cr, polish } }`,
+     *   `{ cmaEs: { seed: 7, population: 12 } }`), see the optimizers of `fit/1`. A generation of
+     *   a population (`differentialEvolution`, `cmaEs`, `particleSwarm`, `direct`) is one step
+     *   whose simulations run next to each other on the workers; an optimizer refuses a setting
+     *   it would ignore
      * @param {number} [options.maxIterations] the iterations of a fit (100)
+     * @param {number} [options.maxEvaluations] the evaluations of the cost a fit may take, the
+     *   `max_evaluations` of `fit/1` (`max_nfev` of the trust region)
      * @param {number} [options.gradientTolerance] the tolerance of the scaled gradient (`gtol`)
      * @param {number} [options.stepTolerance] the relative tolerance of the step (`xtol`)
      * @param {number} [options.costTolerance] the relative tolerance of the cost (`ftol`); each
@@ -5083,15 +5652,33 @@ var sbmlsimCore = (() => {
      *   after which they stop at the best point they reached
      * @param {AbortSignal} [options.signal] stops the fits at their next step, with the best
      *   point they reached
-     * @param {(step: {start: number, step: number, simulations: number, seconds: number}) => void} [options.onStep]
-     *   called after the simulations of every step of every fit
-     * @returns {Promise<{x: Float64Array, objective: number, cost: number, iterations: number,
+     * @param {boolean} [options.hierarchical] fits hierarchically (false): the offsets, scalings
+     *   and sigmas the problem marks (the column `parameterType` of its parameter table) are
+     *   solved in closed form at every evaluation and the optimizer searches the other estimated
+     *   parameters, the fit of `sbmlsim-core petab --fit --hierarchical`; `x` holds every
+     *   estimated parameter still, the inner ones at their optimum, the ones of the evaluation
+     *   the fit ended at. A start which ends where a condition of an inner measurement fails to
+     *   integrate is a failed run of that error. The inner parameters of a start are ignored
+     * @param {(step: {start: number, step: number, simulations: number, seconds: number,
+     *   iteration: number|null, cost: number|null, objective: number|null, done: boolean}) => void} [options.onStep]
+     *   called after the simulations of every step of every fit, with the iteration its optimizer
+     *   is at once it took them, the `cost` of its point there and the `objective` of PEtab of
+     *   that point (`null` before the fit evaluated its start); a step which ends no iteration
+     *   reports the iteration of the one before, and the last step of a fit is `done`
+     * @returns {Promise<{x: Float64Array, innerParameters: string[], objective: number,
+     *   cost: number, iterations: number,
      *   evaluations: number, jacobians: number, status: string, polishStatus: string|null,
-     *   simulations: number, seconds: number, start: Float64Array, runs: object[]}>} the best
-     *   fit (`status` one name of the optimizer, of an evolution the one of its population,
-     *   `polishStatus` the status of its polish), the one of the
+     *   simulations: number, seconds: number, start: Float64Array, trace: Float64Array,
+     *   runs: object[]}>} the best fit (`innerParameters` the ids of the inner parameters of a
+     *   hierarchical fit, empty for a fit of every parameter; `status` one name of the optimizer, of an evolution the
+     *   one of its population, `polishStatus` the status of its polish), the one of the
      *   lowest `objective` (the negative log posterior, the negative log-likelihood of a problem
-     *   without priors), and every fit as `runs`, in the order of the starts
+     *   without priors), and every fit as `runs`, in the order of the starts; the `trace` of a
+     *   fit is its cost at the start and after every iteration, `iterations + 1` costs; a start
+     *   which a failure of the engine other than a failed integration ended is a run of the
+     *   status `Failed` at its start, of an infinite objective, an empty trace and the message
+     *   of the failure as its `error` (`null` for every other run)
+     * @throws {PetabError} when every start failed, with the error of the first
      */
     async fit(options = {}) {
       this.checkOpen();
@@ -5101,14 +5688,15 @@ var sbmlsimCore = (() => {
           `compiler.wasm does not export ${missing.join(", ")}: it is built without the feature fit`
         );
       }
-      const { starts, seed = 0, maxSeconds, signal, onStep, ...rest } = options;
+      const { starts, seed = 0, sampling = "uniform", maxSeconds, signal, onStep, hierarchical = false, ...rest } = options;
+      if (typeof hierarchical !== "boolean") throw new TypeError("hierarchical is a boolean");
       const settings = fitSettings(rest);
-      const points = this.starts(starts, seed);
+      const points = this.starts(starts, seed, sampling);
       const began = performance.now();
       const fits = [];
       try {
         for (const start of points) {
-          const input = new TextEncoder().encode(JSON.stringify({ settings, start: Array.from(start) }));
+          const input = new TextEncoder().encode(JSON.stringify({ settings, start: Array.from(start), run: fits.length, hierarchical }));
           fits.push({ start, ...this.api.json("petab_fit_open", [this.handle], [input]) });
         }
       } catch (error) {
@@ -5130,68 +5718,695 @@ var sbmlsimCore = (() => {
         }
       };
       try {
-        const runs = await Promise.all(fits.map((fit, k) => this.run(fit, k, { began, onStep, check })));
+        const running = fits.map(
+          (fit, k) => this.run(fit, k, { began, onStep, check }).catch((error) => {
+            stopped = true;
+            stopAll();
+            throw error;
+          })
+        );
+        const settled = await Promise.allSettled(running);
+        const refused = settled.find(({ status }) => status === "rejected");
+        if (refused) throw refused.reason;
+        const runs = settled.map(({ value }) => value);
+        if (runs.every(({ error }) => error !== null)) throw new PetabError(runs[0].error);
         const best = runs.reduce((a, b) => b.objective < a.objective || Number.isNaN(a.objective) ? b : a);
         return { ...best, seconds: (performance.now() - began) / 1e3, runs };
       } finally {
         for (const { fit } of fits) this.api.exports.petab_fit_close(fit);
       }
     }
-    /** The starts of a fit: the points given, or the nominal values and drawn points. */
-    starts(starts, seed) {
+    /**
+     * The starts of a fit: the points given, or the nominal values and `starts - 1` points of
+     * `drawStarts`.
+     *
+     * @param {number|ArrayLike<number>[]|undefined} starts the points, their number, or none for
+     *   the nominal values
+     * @param {number|bigint} [seed] the seed of the drawn points (0)
+     * @param {"uniform"|"prior"} [sampling] how they are drawn (`"uniform"`)
+     * @returns {Float64Array[]} the starts
+     */
+    starts(starts, seed = 0, sampling = "uniform") {
       if (starts === void 0) return [this.nominal];
       if (typeof starts === "number") {
         if (!Number.isInteger(starts) || starts < 1) throw new TypeError("starts is a number of starts or a list of points");
-        const random = splitmix(seed);
-        const points = [this.nominal];
-        for (let n = 1; n < starts; n += 1) {
-          points.push(
-            Float64Array.from(this.parameters, (id, k) => {
-              const [lower, upper] = [this.lower[k], this.upper[k]];
-              if (!Number.isFinite(lower) || !Number.isFinite(upper)) {
-                throw new PetabError(`the parameter ${id} has a bound which is not finite: give the starts of its fits`);
-              }
-              const u = random();
-              return lower > 0 ? 10 ** (Math.log10(lower) + u * (Math.log10(upper) - Math.log10(lower))) : lower + u * (upper - lower);
-            })
-          );
-        }
-        return points;
+        return [this.nominal, ...this.drawStarts(starts - 1, { seed, sampling })];
       }
       if (!Array.isArray(starts) || starts.length === 0) throw new TypeError("starts is a number of starts or a list of points");
       return starts.map((start) => Float64Array.from(this.point(start)));
     }
+    /**
+     * Points drawn with a seed, the values of the estimated parameters (since 0.81.0): with
+     * `sampling` `"uniform"` every parameter uniformly in the space of the fit (`log10` of a
+     * parameter of positive bounds), with `"prior"` every parameter with a prior from its prior
+     * truncated at its bounds and every other one uniformly. `compiler.wasm` draws them
+     * (`Plan::draw_starts` of `sbmlsim-petab`), so a seed gives the points of python
+     * (`PetabProblem.draw_starts`) and of the command line to the bit, and the first `k` of
+     * `count` points are the `k` points of the seed. The starts of `fit`, and of the chains of
+     * `sample`: `problem.sample(problem.drawStarts(8, { sampling: "prior" }))`.
+     *
+     * @param {number} count the number of points
+     * @param {{seed?: number|bigint, sampling?: "uniform"|"prior"}} [options] the seed (0) and
+     *   how the points are drawn (`"uniform"`)
+     * @returns {Float64Array[]} the points
+     * @throws {PetabError} for a parameter drawn uniformly whose bounds are not finite
+     */
+    drawStarts(count, { seed = 0, sampling = "uniform", ...rest } = {}) {
+      this.checkOpen();
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      if (!Number.isInteger(count) || count < 0) throw new TypeError("count is a number of points");
+      if (!START_SAMPLINGS.includes(sampling)) throw new TypeError(`sampling is one of ${START_SAMPLINGS.join(", ")}`);
+      const input = stringifyJson({ count, seed: BigInt(seedDigits(seed, "seed")), sampling });
+      const answer = this.api.json("petab_draw_starts", [this.handle], [new TextEncoder().encode(input)]);
+      return answer.starts.map(numbers);
+    }
     /** Runs one fit to its end: asks, simulates on the engine of the problem, tells. */
     async run({ fit, offset, start }, k, { began, onStep, check }) {
       let simulations = 0;
-      for (let step = 1; ; step += 1) {
+      const shift = number(offset);
+      const ask = () => {
         this.checkOpen();
         check();
-        const answer = this.api.json("petab_fit_ask", [fit], []);
-        if (answer.done !== void 0) {
-          const done = answer.done;
-          return {
-            x: numbers(done.x),
-            objective: number(done.objective),
-            cost: number(done.cost),
-            offset: number(offset),
-            iterations: done.iterations,
-            evaluations: done.evaluations,
-            jacobians: done.jacobians,
-            status: done.status,
-            polishStatus: done.polish_status ?? null,
-            simulations,
-            start: Float64Array.from(start)
-          };
-        }
+        return this.api.json("petab_fit_ask", [fit], []);
+      };
+      let answer = ask();
+      for (let step = 1; answer.done === void 0; step += 1) {
         const results = await this.engine.simulate(answer.simulate);
         simulations += results.length;
         const encoded = encodeResults(results);
         const input = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
         const { status, answers } = this.api.call("petab_fit_tell", [fit], [input, encoded.bytes], 2);
         if (status !== 1) throw new PetabError(new TextDecoder().decode(answers[0]) || "petab_fit_tell failed");
-        onStep?.({ start: k, step, simulations, seconds: (performance.now() - began) / 1e3 });
         await yieldToHost();
+        answer = ask();
+        const at = answer.done ?? answer;
+        const iteration = answer.done?.iterations ?? at.iteration ?? null;
+        const cost = at.cost === null || at.cost === void 0 ? null : number(at.cost);
+        onStep?.({
+          start: k,
+          step,
+          simulations,
+          seconds: (performance.now() - began) / 1e3,
+          iteration,
+          cost,
+          objective: cost === null ? null : cost - shift,
+          done: answer.done !== void 0
+        });
+      }
+      const done = answer.done;
+      return {
+        x: numbers(done.x),
+        innerParameters: done.inner_parameters,
+        objective: number(done.objective),
+        cost: number(done.cost),
+        offset: shift,
+        iterations: done.iterations,
+        evaluations: done.evaluations,
+        jacobians: done.jacobians,
+        status: done.status,
+        polishStatus: done.polish_status ?? null,
+        simulations,
+        start: Float64Array.from(start),
+        trace: numbers(done.trace),
+        error: done.error ?? null
+      };
+    }
+    /** Throws for a `compiler.wasm` without the analyses, the feature `fit`. */
+    checkAnalyses() {
+      this.checkOpen();
+      const missing = ANALYSIS_EXPORTS.filter((name) => this.api.exports[name] === void 0);
+      if (missing.length > 0) {
+        throw new Error(
+          `compiler.wasm does not export ${missing.join(", ")}: it is built without the feature fit`
+        );
+      }
+    }
+    /**
+     * The profile likelihood of estimated parameters around a point (the nominal values without
+     * one, usually the `x` of `fit`), the walk of `sbmlsim-petab` in `compiler.wasm` whose fits
+     * the engine of the problem simulates: every point of a profile fits the other parameters
+     * again, and a scan ends at the threshold of the confidence level, at a bound or after
+     * `maxPoints`. The scans of all parameters walk next to each other, the simulations of their
+     * next points on the workers of a pool at once. The answer is the input of `profiles` of
+     * `createFitPlots` as it is.
+     *
+     * @param {ArrayLike<number>} [x] the point, the values of the estimated parameters
+     * @param {object} [options]
+     * @param {string[]} [options.parameters] the ids to profile, every estimated parameter without
+     * @param {number} [options.alpha] the confidence level (0.95)
+     * @param {number} [options.degreesOfFreedom] of the chi-squared threshold (1)
+     * @param {number} [options.initialStep] the first step in the search space of a parameter
+     *   without a standard error (0.1); else the first step is from its standard error
+     * @param {number} [options.minStep] the smallest step (0.01)
+     * @param {number} [options.maxStep] the largest step (1)
+     * @param {number} [options.stepFactor] how the step grows and shrinks (2)
+     * @param {number} [options.maxCostFraction] the largest rise of a step, of the threshold (0.2)
+     * @param {number} [options.maxPoints] the most points of a scan (50)
+     * @param {number} [options.flatness] the rise below which a profile is flat (0.05)
+     * @param {boolean} [options.reoptimize] whether every point fits the others again (true)
+     * @param {object} [options.optimizer] the settings of the fits of the points, the options
+     *   `algorithm`, `maxIterations` and the tolerances of `fit`
+     * @param {(point: {parameter: string, upwards: boolean, value: number, objective: number,
+     *   converged: boolean, x: Float64Array, scansDone: number, scans: number}) => void} [options.onPoint]
+     *   called with every point once it is walked, with the scans done of all
+     * @param {AbortSignal} [options.signal] rejects with its reason at the next step
+     * @returns {Promise<{threshold: number, minimum: number, level: number, parameters: string[],
+     *   x: Float64Array, profiles: object[]}>} every profile with its `values`, `objectives`,
+     *   `converged`, `paths` (the point of every value), `interval` (`null` for an end the
+     *   profile does not reach) and `identifiability`
+     */
+    async profile(x, options = {}) {
+      const {
+        parameters = [],
+        alpha,
+        degreesOfFreedom,
+        initialStep,
+        minStep,
+        maxStep,
+        stepFactor,
+        maxCostFraction,
+        maxPoints,
+        flatness,
+        reoptimize,
+        optimizer = {},
+        onPoint,
+        signal,
+        ...rest
+      } = options;
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      const walk = {
+        alpha,
+        degrees_of_freedom: degreesOfFreedom,
+        initial_step: initialStep,
+        min_step: minStep,
+        max_step: maxStep,
+        step_factor: stepFactor,
+        max_cost_fraction: maxCostFraction,
+        max_points: maxPoints,
+        flatness,
+        reoptimize
+      };
+      const settings = Object.fromEntries(Object.entries(walk).filter(([, value]) => value !== void 0));
+      const analysis = { profile: { parameters, settings, optimizer: fitSettings(optimizer) } };
+      const done = await this.analyze(x, analysis, { onPoint, signal });
+      return analysisValue(done.profiles);
+    }
+    /**
+     * The Fisher information at a point (the nominal values without one): `J'J` of the residuals
+     * of the data in the space the fit searches the parameters, from the central differences of
+     * the simulations (the tables of `engine.wasm` carry no sensitivities), with the covariance,
+     * the standard errors, the correlation and the confidence intervals of `level`. The answer
+     * is the input of `correlation` of `createFitPlots` as it is.
+     *
+     * @param {ArrayLike<number>} [x] the point
+     * @param {object} [options]
+     * @param {number} [options.level] the level of the intervals (0.95)
+     * @param {"auto"|"centralDifferences"} [options.jacobian] the central differences either way
+     * @param {number} [options.step] the relative step, the cube root of the relative tolerance
+     *   of the integrator without
+     * @param {number} [options.rankTolerance] the relative tolerance of the spectrum (1e-8)
+     * @param {AbortSignal} [options.signal] rejects with its reason at the next step
+     * @returns {Promise<{parameters: string[], x: Float64Array, scales: string[], objective: number,
+     *   n: number, information: Float64Array[], spectrum: Float64Array, rank: number,
+     *   condition: number, covariance: Float64Array[], standardErrors: Float64Array,
+     *   correlation: Float64Array[], intervals: Float64Array[], level: number, jacobian: string,
+     *   step: number}>} the information, `NaN` for the errors of a parameter it does not determine
+     */
+    async fisher(x, options = {}) {
+      const { level, jacobian = "auto", step, rankTolerance, signal, ...rest } = options;
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      const jacobians = { auto: "auto", centralDifferences: "central_differences" };
+      if (jacobians[jacobian] === void 0) {
+        throw new TypeError("jacobian is auto or centralDifferences: the tables of the engine carry no sensitivities");
+      }
+      const fisher = { jacobian: jacobians[jacobian] };
+      if (level !== void 0) fisher.level = level;
+      if (step !== void 0) fisher.step = step;
+      if (rankTolerance !== void 0) fisher.rank_tolerance = rankTolerance;
+      const done = await this.analyze(x, { fisher }, { signal });
+      return analysisValue(done.fisher);
+    }
+    /** Runs an analysis of `compiler.wasm` ask/tell to its answer. */
+    async analyze(x, analysis, { onPoint, signal }) {
+      this.checkAnalyses();
+      signal?.throwIfAborted();
+      const input = new TextEncoder().encode(JSON.stringify({ x: this.point(x), analysis }));
+      const { analysis: id } = this.api.json("petab_analysis_open", [this.handle], [input]);
+      try {
+        for (; ; ) {
+          this.checkOpen();
+          signal?.throwIfAborted();
+          const answer = this.api.json("petab_analysis_ask", [id], []);
+          for (const point of answer.points) onPoint?.(analysisValue(point));
+          if (answer.done !== void 0) return answer.done;
+          let results;
+          try {
+            results = await this.engine.simulate(answer.simulate, signal);
+          } catch (error) {
+            signal?.throwIfAborted();
+            throw error;
+          }
+          const encoded = encodeResults(results);
+          const told = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
+          const { status, answers } = this.api.call("petab_analysis_tell", [id], [told, encoded.bytes], 2);
+          if (status !== 1) {
+            throw new PetabError(new TextDecoder().decode(answers[0]) || "petab_analysis_tell failed");
+          }
+          await yieldToHost();
+        }
+      } finally {
+        this.api.exports.petab_analysis_close(id);
+      }
+    }
+    /**
+     * The global sensitivity of the objective and of the simulated values of observables at
+     * their measurements over the bounds of the estimated parameters, uniform on the scale the
+     * fit searches them (`log10` of a parameter of positive bounds): the design and the
+     * estimators of `sbmlsim-sensitivity` in `compiler.wasm`, every point of the design evaluated
+     * on the engine of the problem, on the workers of a pool next to each other. The answer of
+     * Sobol is the input of `sensitivity` of `createFitPlots` as it is.
+     *
+     * @param {object} [options]
+     * @param {"sobol"|"morris"} [options.method] the first order and total indices of Sobol from
+     *   the design of Saltelli, or the elementary effects of Morris (sobol)
+     * @param {number} [options.samples] the base samples of Sobol (512, `d + 2` evaluations each)
+     *   or the trajectories of Morris (64, `d + 1` evaluations each)
+     * @param {number} [options.levels] the levels of the grid of Morris (4)
+     * @param {number|bigint} [options.seed] the seed of the design (0)
+     * @param {boolean} [options.objective] whether the objective is an output (true)
+     * @param {string[]} [options.observables] the observables whose simulated values are outputs
+     * @param {number} [options.confLevel] the level of the intervals of the bootstrap (0.95)
+     * @param {number} [options.resamples] the resamples of the bootstrap (100)
+     * @param {(progress: {done: number, total: number, seconds: number}) => void} [options.onProgress]
+     *   called after every batch of evaluated points
+     * @param {AbortSignal} [options.signal] rejects with its reason at the next batch
+     * @returns {Promise<{parameters: string[], method: string, lower: Float64Array,
+     *   upper: Float64Array, scales: string[], evaluations: number, failed: number,
+     *   outputs: object[], observables: object[]}>} the indices of every output (`S1`, `ST`,
+     *   `S1Conf`, `STConf` of Sobol, `mu`, `muStar`, `sigma`, `muStarConf` of Morris), an
+     *   observable over all its measurements, and of every observable at each of its
+     *   measurements, one row per parameter; a point whose simulations failed is `failed`
+     */
+    async sensitivity(options = {}) {
+      const {
+        method,
+        samples,
+        levels,
+        seed,
+        objective,
+        observables,
+        confLevel,
+        resamples,
+        onProgress,
+        signal,
+        ...rest
+      } = options;
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      this.checkAnalyses();
+      signal?.throwIfAborted();
+      const fields = { method, samples, levels, seed, objective, observables, conf_level: confLevel, resamples };
+      const request = new TextEncoder().encode(
+        stringifyJson(Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== void 0)))
+      );
+      const design = this.api.json("petab_sensitivity_design", [this.handle], [request]);
+      const points = design.points;
+      const measurements = design.measurements;
+      const n = points.length;
+      const m = measurements.length;
+      const values = new Float64Array(n * (1 + m));
+      const began = performance.now();
+      const batch = Math.max(1, Math.floor(SENSITIVITY_BATCH / Math.max(1, this.nSimulations)));
+      for (let first = 0; first < n; first += batch) {
+        this.checkOpen();
+        signal?.throwIfAborted();
+        const chunk = points.slice(first, first + batch).map((point) => Array.from(point, number));
+        const planned = chunk.flatMap((point) => this.requests(point));
+        let results;
+        try {
+          results = await this.engine.simulate(planned, signal);
+        } catch (error) {
+          signal?.throwIfAborted();
+          throw error;
+        }
+        for (const [k, point] of chunk.entries()) {
+          const at = first + k;
+          const own = results.slice(k * this.nSimulations, (k + 1) * this.nSimulations);
+          const evaluation = this.evaluateSimulations(
+            point,
+            own.map((result) => ({ result }))
+          );
+          values[at] = -evaluation.unnormLogPosterior;
+          for (const [j, row] of measurements.entries()) values[n + at * m + j] = evaluation.simulated[row];
+        }
+        onProgress?.({ done: Math.min(n, first + batch), total: n, seconds: (performance.now() - began) / 1e3 });
+        await yieldToHost();
+      }
+      this.checkOpen();
+      const bytes = bytesOf([values]);
+      return analysisValue(this.api.json("petab_sensitivity_indices", [this.handle], [request, bytes]));
+    }
+    /**
+     * The prediction at a point (the nominal values without one): every experiment simulated on
+     * `points` times from its start to its last measured time, the measured times and the times
+     * of its changes among them, and every observable of its measurements read off it, the `curves` of `observables` of
+     * `createFitPlots`.
+     *
+     * @param {ArrayLike<number>} [x] the point
+     * @param {object} [options]
+     * @param {number} [options.points] the times of the grid (200)
+     * @param {AbortSignal} [options.signal] aborts the simulations not yet done
+     * @returns {Promise<{observable: string, experiment: string|null, simulation: number,
+     *   time: Float64Array, values: Float64Array}[]>} a curve per observable of the
+     *   measurements of every simulation
+     * @throws {PetabError} for a simulation which failed
+     */
+    async predict(x, { points, signal, ...rest } = {}) {
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      this.checkAnalyses();
+      const input = { x: this.point(x) };
+      if (points !== void 0) input.points = points;
+      const planned = this.api.json("petab_predict_requests", [this.handle], [new TextEncoder().encode(JSON.stringify(input))]);
+      const results = await this.engine.simulate(planned, signal);
+      this.checkOpen();
+      const encoded = encodeResults(results);
+      const told = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
+      return analysisValue(this.api.json("petab_predict", [this.handle], [told, encoded.bytes]));
+    }
+    /**
+     * Samples the posterior of the problem by Markov chain Monte Carlo (`sample/1`): the samplers
+     * of `sbmlsim-mcmc` in `compiler.wasm`, driven ask/tell, whose batches of points the engine
+     * of the problem simulates, on the workers of a pool next to each other. The chains sample
+     * the space of the fit (`log10` of a parameter of positive bounds) inside the bounds, and the
+     * target is the unnormalized log posterior of PEtab, a prior read at the value of its
+     * parameter as pyPESTO reads it. A page which simulates as the command line does
+     * (`sbmlsim-core petab --sample request.json --browser`) samples its chains to the bit.
+     *
+     * @param {ArrayLike<number>|ArrayLike<number>[]} [x] the start (the nominal values without),
+     *   usually the `x` of `fit`, or several starts: one per chain of `adaptiveMetropolis`, one
+     *   per chain of a parallel tempering, the first walkers of an ensemble
+     * @param {object} [options]
+     * @param {"adaptiveMetropolis"|"parallelTempering"|"adaptiveParallelTempering"|"ensemble"} [options.method]
+     *   the sampler (`adaptiveMetropolis`): the adaptive Metropolis algorithm of pyPESTO, its
+     *   parallel tempering with fixed or adaptive temperatures, or the affine-invariant ensemble
+     *   sampler of emcee, `SAMPLE_METHODS`
+     * @param {number} [options.samples] the iterations (1000), each a sample of every chain
+     * @param {number|bigint} [options.seed] the seed of the streams of the chains (0)
+     * @param {number} [options.zscore] the threshold of the Geweke test of the burn-in (2)
+     * @param {number} [options.maxSeconds] the time the sampling may take, measured by the page,
+     *   after which it stops with the samples of the iterations it completed
+     * @param {{decayConstant?: number, thresholdSample?: number, regFactor?: number,
+     *   cov0?: number|number[][], targetAcceptanceRate?: number}} [options.proposal] the adaptive
+     *   proposal of the Metropolis chains (0.51, 1, 1e-6, the identity, 0.234), `cov0` in the
+     *   space of the sampling
+     * @param {{chains?: number, betas?: number[], betaInit?: "betaDecay"|"exponentialDecay",
+     *   alpha?: number, maxTemp?: number, exponent?: number, eta?: number, nu?: number,
+     *   temperLogPosterior?: boolean}} [options.tempering] the inverse temperatures of a parallel
+     *   tempering (4 chains of `betaDecay` of alpha 0.3, `exponentialDecay` of an adaptive one)
+     * @param {{walkers?: number, stretch?: number, ball?: number}} [options.ensemble] the walkers of
+     *   an ensemble (`2 d + 2`, at least `2 d`), the scale of the stretch move (2) and the half
+     *   width of the box around a start they start in, of the width of the bounds (1e-3)
+     * @param {(progress: {iterations: number, evaluations: number, seconds: number,
+     *   acceptance: Float64Array, x: Float64Array[], logPosterior: Float64Array}) => void} [options.onProgress]
+     *   called after the simulations of every batch, with the iterations completed, the
+     *   evaluations, and the rate of acceptance, the point (in the space of the sampling) and the
+     *   log posterior of every chain before the batch
+     * @param {AbortSignal} [options.signal] stops the sampling at its next batch, with the samples
+     *   of the iterations it completed
+     * @returns {Promise<{method: string, parameters: string[], scales: string[],
+     *   lower: Float64Array, upper: Float64Array, chains: {x: Float64Array[], values: Float64Array[],
+     *   logPosterior: Float64Array, logPrior: Float64Array, beta: number, acceptance: number}[],
+     *   swapRates: Float64Array, iterations: number, evaluations: number, stopped: boolean,
+     *   diagnostics: {burnIn: number, burnIns: number[], converged: boolean,
+     *   autocorrelation: Float64Array, ess: Float64Array}, settings: object, seconds: number}>}
+     *   the samples of every chain (of a parallel tempering from the posterior up, `beta` 1
+     *   first), in the space of the sampling (`x`) and in the units of the model (`values`), a
+     *   row per sample, the start first; the rates of the swaps of neighbouring temperatures;
+     *   the burn-in of the Geweke test of pyPESTO and the autocorrelation time and effective
+     *   sample size of every parameter after it, of the chains of the posterior; the settings
+     *   with the defaults of the method
+     */
+    async sample(x, options = {}) {
+      const { method, samples, seed, zscore, maxSeconds, proposal, tempering, ensemble, onProgress, signal, ...rest } = options;
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      this.checkOpen();
+      const missing = SAMPLE_EXPORTS.filter((name) => this.api.exports[name] === void 0);
+      if (missing.length > 0) {
+        throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature petab`);
+      }
+      if (maxSeconds !== void 0 && !(maxSeconds >= 0)) throw new TypeError("maxSeconds is a number of seconds");
+      signal?.throwIfAborted();
+      const settings = {};
+      if (method !== void 0) {
+        if (!SAMPLE_METHODS.includes(method)) throw new TypeError(`method is one of ${SAMPLE_METHODS.join(", ")}`);
+        settings.method = snakeCase(method);
+      }
+      if (samples !== void 0) settings.samples = samples;
+      if (seed !== void 0) settings.seed = BigInt(seedDigits(seed, "seed"));
+      if (zscore !== void 0) settings.zscore = zscore;
+      if (maxSeconds !== void 0) settings.max_seconds = maxSeconds;
+      if (proposal !== void 0) settings.proposal = sampleBlock(proposal, "proposal");
+      if (tempering !== void 0) settings.tempering = sampleBlock(tempering, "tempering");
+      if (ensemble !== void 0) settings.ensemble = sampleBlock(ensemble, "ensemble");
+      const several = x !== void 0 && x !== null && x.length > 0 && typeof x[0] !== "number";
+      const starts = several ? Array.from(x, (start) => this.point(start)) : [];
+      const input = stringifyJson({ x: several ? null : this.point(x), request: { starts, settings } });
+      const { sample: id } = this.api.json("petab_sample_open", [this.handle], [new TextEncoder().encode(input)]);
+      const began = performance.now();
+      let stopped = false;
+      try {
+        for (; ; ) {
+          this.checkOpen();
+          const late = maxSeconds !== void 0 && performance.now() - began >= 1e3 * maxSeconds;
+          if (!stopped && (signal?.aborted || late)) {
+            stopped = true;
+            this.api.exports.petab_sample_stop(id);
+          }
+          const answer = this.api.json("petab_sample_ask", [id], []);
+          if (answer.done !== void 0) return sampleValue(answer.done, (performance.now() - began) / 1e3);
+          const results = await this.engine.simulate(answer.simulate);
+          const encoded = encodeResults(results);
+          const told = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
+          const { progress } = this.api.json("petab_sample_tell", [id], [told, encoded.bytes]);
+          onProgress?.({
+            iterations: progress.iterations,
+            evaluations: progress.evaluations,
+            seconds: (performance.now() - began) / 1e3,
+            acceptance: numbers(progress.acceptance),
+            x: progress.x.map(numbers),
+            logPosterior: numbers(progress.log_posterior)
+          });
+          await yieldToHost();
+        }
+      } finally {
+        this.api.exports.petab_sample_close(id);
+      }
+    }
+    /**
+     * The prediction bands of an ensemble of points of the estimated parameters: every member
+     * predicted as `predict` predicts a point, the members simulated in batches of at most `batch`
+     * simulations on the engine of the problem (on the workers of a pool next to each other), and
+     * every curve summarized at every time by the Rust of `sbmlsim-petab` in `compiler.wasm`: the
+     * `median`, the `mean`, the standard deviation `std` (without a correction of the degrees of
+     * freedom), the central `bands` of the `levels` and the `quantiles`. Without `weights` the
+     * quantiles are the linear ones of numpy, with them its weighted `inverted_cdf`, and the mean
+     * and the standard deviation are weighted. With `noise` every curve carries the same summary of
+     * the `observation`, the mixture of the noise models of the members around their values. A
+     * member whose simulations fail is left out and reported in `failures`. A page which simulates
+     * as the batch does gives the answer of `Executor::predict_ensemble` to the bit. The answer is
+     * the input of `predictionBands` of `createFitPlots` as it is.
+     *
+     * @param {ArrayLike<ArrayLike<number>>} members the members, each the values of the estimated
+     *   parameters in the units of the model (the `x` of a fit, a point of a profile, the `values`
+     *   of a sample), see `ensembleFromSample`, `ensembleFromProfiles` and `ensembleFromRuns`
+     * @param {object} [options]
+     * @param {number[]} [options.levels] the levels of the central bands, each in (0, 1)
+     *   ([0.68, 0.95])
+     * @param {number[]} [options.quantiles] further quantiles, each in [0, 1] (none)
+     * @param {ArrayLike<number>} [options.weights] the weight of every member, not negative
+     *   (equal weights)
+     * @param {boolean} [options.noise] whether every curve carries the bands of the observation
+     *   (false)
+     * @param {number} [options.points] the times of the grid of an experiment (200)
+     * @param {number} [options.batch] the most simulations of one batch (1024)
+     * @param {(progress: {done: number, total: number, seconds: number}) => void} [options.onProgress]
+     *   called after every batch with the members done
+     * @param {AbortSignal} [options.signal] rejects with its reason at the next batch
+     * @returns {Promise<{parameters: string[], members: number, failures: {member: number,
+     *   message: string}[], weighted: boolean, levels: Float64Array, quantiles: Float64Array,
+     *   curves: object[], seconds: number}>} a curve per observable of the measurements of every
+     *   simulation with its `observable`, `experiment`, `simulation`, `distribution`, `time` and
+     *   the summaries `prediction` and `observation` (`null` without `noise`), each with its
+     *   `median`, `mean`, `std`, `bands` (`{level, lower, upper}`) and `quantiles` (a row per
+     *   quantile)
+     */
+    async predictEnsemble(members, options = {}) {
+      const { levels, quantiles, weights, noise, points, batch, onProgress, signal, ...rest } = options;
+      const unknown = Object.keys(rest);
+      if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
+      this.checkOpen();
+      const missing = ENSEMBLE_EXPORTS.filter((name) => this.api.exports[name] === void 0);
+      if (missing.length > 0) {
+        throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature petab`);
+      }
+      if (!members || typeof members.length !== "number") throw new TypeError("the members are a list of points");
+      signal?.throwIfAborted();
+      const settings = {};
+      if (levels !== void 0) settings.levels = Array.from(levels);
+      if (quantiles !== void 0) settings.quantiles = Array.from(quantiles);
+      if (weights !== void 0 && weights !== null) settings.weights = Array.from(weights);
+      if (noise !== void 0) settings.noise = Boolean(noise);
+      if (points !== void 0) settings.points = points;
+      if (batch !== void 0) settings.batch = batch;
+      const request = { members: Array.from(members, (member2) => this.point(member2)), settings };
+      const input = new TextEncoder().encode(JSON.stringify(request));
+      const { ensemble: id, members: total } = this.api.json("petab_ensemble_open", [this.handle], [input]);
+      const began = performance.now();
+      try {
+        for (; ; ) {
+          this.checkOpen();
+          signal?.throwIfAborted();
+          const answer = this.api.json("petab_ensemble_ask", [id], []);
+          if (answer.done !== void 0) return ensembleValue(answer.done, (performance.now() - began) / 1e3);
+          let results;
+          try {
+            results = await this.engine.simulate(answer.simulate, signal);
+          } catch (error) {
+            signal?.throwIfAborted();
+            throw error;
+          }
+          const encoded = encodeResults(results);
+          const told = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
+          const { status, answers } = this.api.call("petab_ensemble_tell", [id], [told, encoded.bytes], 2);
+          if (status !== 1) {
+            throw new PetabError(new TextDecoder().decode(answers[0]) || "petab_ensemble_tell failed");
+          }
+          onProgress?.({ done: answer.members[1], total, seconds: (performance.now() - began) / 1e3 });
+          await yieldToHost();
+        }
+      } finally {
+        this.api.exports.petab_ensemble_close(id);
+      }
+    }
+    /**
+     * Selects a model among candidates which estimate different parameters (`select/1`, since
+     * 0.81.0), as petab-select does: the search of `sbmlsim-petab` in `compiler.wasm`, driven
+     * ask/tell, which fits every candidate of a step by a multistart and compares them by an
+     * information criterion of their best fits. The simulations of every start of every candidate
+     * of a step are asked for at once and run on the workers of a pool next to each other. A page
+     * selects the model of the command line which simulates as a page does (`sbmlsim-core petab
+     * --select request.json --browser`), with its fits to the tolerance of the optimizer.
+     *
+     * @param {object} options
+     * @param {string|{id: string, parameters: Object<string, number|"estimate"|(number|"estimate")[]>}[]} options.space
+     *   the candidates: the text of a table `model_space.tsv` of petab-select, or subspaces, each
+     *   with the values of its parameters, numbers they are fixed at or `"estimate"`; every
+     *   combination of the values of a subspace is a model, whose id is the id of the subspace
+     *   and the index of the value of every parameter (`"M1-010"`)
+     * @param {"forward"|"backward"|"bruteForce"} [options.method] the search (`forward`),
+     *   `SELECT_METHODS`
+     * @param {"AIC"|"AICc"|"BIC"} [options.criterion] the criterion of the comparison (`AIC`)
+     * @param {string} [options.start] the id of the model a stepwise search starts at; without,
+     *   the models of the fewest (forward) or most (backward) estimated parameters
+     * @param {number} [options.threshold] how much a step must lower the criterion (0)
+     * @param {number} [options.maxModels] the most models the space may have (1024)
+     * @param {number} [options.maxSteps] the most steps of a stepwise search
+     * @param {number} [options.starts] the starts of the fit of a candidate (5): its nominal values
+     *   and points drawn with `seed` and `sampling`, as the starts of `fit`
+     * @param {number|bigint} [options.seed] the seed of the drawn starts (0)
+     * @param {"uniform"|"prior"} [options.sampling] how the starts are drawn: uniformly in the
+     *   space of the fit (`"uniform"`) or from the priors (`"prior"`)
+     * @param {string|object} [options.algorithm] the optimizer and `maxIterations`,
+     *   `maxEvaluations`, `gradientTolerance`, `stepTolerance`, `costTolerance`, as the ones of
+     *   `fit`
+     * @param {(progress: {step: number, candidates: string[], fitted: number, simulations: number,
+     *   seconds: number}) => void} [options.onProgress] called after the simulations of every ask,
+     *   with the step in progress, its candidates, the candidates fitted before it and the
+     *   simulations run so far
+     * @param {AbortSignal} [options.signal] rejects with its reason at the next ask
+     * @returns {Promise<object>} the answer of `select/1` in camel case: every candidate fitted in
+     *   the order of the search (`id`, `subspace`, `step`, `predecessor`, `parameters`,
+     *   `estimated`, `x`, `objective`, `nEstimated`, `nMeasurements`, `nPriors`, `criteria`
+     *   (`AIC`, `AICc`, `BIC`), `runs`, `error`), the `steps` of the search, the `ranking` of the
+     *   candidates by the criterion with their Akaike `weight`, the id of the model `selected`,
+     *   why the search ended (`stop`: `exhausted`, `noImprovement`, `noCandidates`, `maxSteps`,
+     *   `failed`), the `fit` of the candidates with the tolerances of the problem and `seconds`
+     */
+    async select(options = {}) {
+      const {
+        space,
+        method,
+        criterion,
+        start,
+        threshold,
+        maxModels,
+        maxSteps,
+        starts,
+        seed,
+        sampling,
+        onProgress,
+        signal,
+        ...rest
+      } = options;
+      this.checkOpen();
+      const missing = SELECT_EXPORTS.filter((name) => this.api.exports[name] === void 0);
+      if (missing.length > 0) {
+        throw new Error(`compiler.wasm does not export ${missing.join(", ")}: it is built without the feature fit`);
+      }
+      if (space === void 0) throw new TypeError("space is the model space, a table or a list of subspaces");
+      const request = { space, fit: { optimizer: fitSettings(rest) } };
+      if (method !== void 0) {
+        if (!SELECT_METHODS.includes(method)) throw new TypeError(`method is one of ${SELECT_METHODS.join(", ")}`);
+        request.method = snakeCase(method);
+      }
+      if (criterion !== void 0) {
+        if (!SELECT_CRITERIA.includes(criterion)) throw new TypeError(`criterion is one of ${SELECT_CRITERIA.join(", ")}`);
+        request.criterion = criterion;
+      }
+      if (start !== void 0) request.start = start;
+      if (threshold !== void 0) request.threshold = threshold;
+      if (maxModels !== void 0) request.max_models = maxModels;
+      if (maxSteps !== void 0) request.max_steps = maxSteps;
+      if (starts !== void 0) request.fit.starts = starts;
+      if (seed !== void 0) request.fit.seed = BigInt(seedDigits(seed, "seed"));
+      if (sampling !== void 0) {
+        if (!START_SAMPLINGS.includes(sampling)) throw new TypeError(`sampling is one of ${START_SAMPLINGS.join(", ")}`);
+        request.fit.sampling = sampling;
+      }
+      signal?.throwIfAborted();
+      const input = new TextEncoder().encode(stringifyJson({ request }));
+      const { select: id } = this.api.json("petab_select_open", [this.handle], [input]);
+      const began = performance.now();
+      let simulations = 0;
+      try {
+        for (; ; ) {
+          this.checkOpen();
+          signal?.throwIfAborted();
+          const answer = this.api.json("petab_select_ask", [id], []);
+          if (answer.done !== void 0) return selectValue(answer.done, (performance.now() - began) / 1e3);
+          let results;
+          try {
+            results = await this.engine.simulate(answer.simulate, signal);
+          } catch (error) {
+            signal?.throwIfAborted();
+            throw error;
+          }
+          simulations += results.length;
+          const encoded = encodeResults(results);
+          const told = new TextEncoder().encode(JSON.stringify({ results: encoded.results }));
+          const { status, answers } = this.api.call("petab_select_tell", [id], [told, encoded.bytes], 2);
+          if (status !== 1) throw new PetabError(new TextDecoder().decode(answers[0]) || "petab_select_tell failed");
+          const { step, candidates, fitted } = answer.progress;
+          onProgress?.({ step, candidates, fitted, simulations, seconds: (performance.now() - began) / 1e3 });
+          await yieldToHost();
+        }
+      } finally {
+        this.api.exports.petab_select_close(id);
       }
     }
     /** Drops the problem, its plan in `compiler.wasm` and its models in the engine. */
@@ -5202,22 +6417,259 @@ var sbmlsimCore = (() => {
       this.engine.close();
     }
   };
-  function fitSettings({ algorithm, maxIterations, gradientTolerance, stepTolerance, costTolerance, ...rest }) {
+  function snakeCase(name) {
+    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  }
+  function camelCase(name) {
+    return name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+  }
+  function fitAlgorithm(algorithm) {
+    const names = Object.keys(FIT_METHODS).map(camelCase);
+    const known = `algorithm is one of ${names.join(", ")}, or a block of one of them with its options`;
+    let name = algorithm;
+    let options = {};
+    if (typeof algorithm !== "string") {
+      const keys = algorithm !== null && typeof algorithm === "object" ? Object.keys(algorithm) : [];
+      if (keys.length !== 1) throw new TypeError(known);
+      [name] = keys;
+      options = algorithm[name] ?? {};
+      if (typeof options !== "object" || Array.isArray(options)) {
+        throw new TypeError(`the options of the algorithm ${name} are an object`);
+      }
+    }
+    const method = FIT_METHODS[snakeCase(name)];
+    if (method === void 0 || camelCase(snakeCase(name)) !== name) throw new TypeError(known);
+    const block = {};
+    for (const [key, value] of Object.entries(options)) {
+      const field = snakeCase(key);
+      if (!method.options.includes(field) || camelCase(field) !== key) {
+        const own = method.options.map(camelCase);
+        throw new TypeError(
+          `the algorithm ${name} has no option ${key}; its options are ${own.length > 0 ? own.join(", ") : "none"}`
+        );
+      }
+      block[field] = value;
+    }
+    return Object.keys(block).length > 0 ? { [snakeCase(name)]: block } : snakeCase(name);
+  }
+  function sampleBlock(options, name) {
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError(`${name} is an object of its options`);
+    }
+    const block = {};
+    for (const [key, value] of Object.entries(options)) {
+      if (value === void 0) continue;
+      if (key === "betaInit") block.beta_init = snakeCase(value);
+      else if (key === "cov0" && typeof value !== "number") block.cov0 = Array.from(value, (row) => Array.from(row));
+      else if (key === "betas") block.betas = Array.from(value);
+      else block[snakeCase(key)] = value;
+    }
+    return block;
+  }
+  function sampleSettingsValue(value) {
+    if (Array.isArray(value) || value === null || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        camel(key),
+        key === "method" || key === "beta_init" ? camel(item) : sampleSettingsValue(item)
+      ])
+    );
+  }
+  function sampleValue(done, seconds) {
+    const diagnostics = done.diagnostics;
+    return {
+      method: camel(done.method),
+      parameters: done.parameters,
+      scales: done.scales,
+      lower: numbers(done.lower),
+      upper: numbers(done.upper),
+      chains: done.chains.map((chain, k) => ({
+        x: chain.x.map(numbers),
+        values: done.values[k].map(numbers),
+        logPosterior: numbers(chain.log_posterior),
+        logPrior: numbers(chain.log_prior),
+        beta: number(chain.beta),
+        acceptance: number(chain.acceptance)
+      })),
+      swapRates: numbers(done.swap_rates),
+      iterations: done.iterations,
+      evaluations: done.evaluations,
+      stopped: done.stopped,
+      diagnostics: {
+        burnIn: diagnostics.burn_in,
+        burnIns: diagnostics.burn_ins,
+        converged: diagnostics.converged,
+        autocorrelation: numbers(diagnostics.autocorrelation),
+        ess: numbers(diagnostics.ess)
+      },
+      settings: sampleSettingsValue(done.settings),
+      seconds
+    };
+  }
+  function summaryValue(summary) {
+    if (summary === null || summary === void 0) return null;
+    return {
+      median: numbers(summary.median),
+      mean: numbers(summary.mean),
+      std: numbers(summary.std),
+      bands: summary.bands.map((band) => ({
+        level: number(band.level),
+        lower: numbers(band.lower),
+        upper: numbers(band.upper)
+      })),
+      quantiles: summary.quantiles.map(numbers)
+    };
+  }
+  function ensembleValue(done, seconds) {
+    return {
+      parameters: done.parameters,
+      members: done.members,
+      failures: done.failures.map(([member2, message]) => ({ member: member2, message })),
+      weighted: done.weighted,
+      levels: numbers(done.levels),
+      quantiles: numbers(done.quantiles),
+      curves: done.curves.map((curve) => ({
+        observable: curve.observable,
+        experiment: curve.experiment,
+        simulation: curve.simulation,
+        distribution: curve.distribution,
+        time: numbers(curve.time),
+        prediction: summaryValue(curve.prediction),
+        observation: summaryValue(curve.observation)
+      })),
+      seconds
+    };
+  }
+  function fitSettingsValue(value) {
+    if (typeof value === "string") return camelCase(value);
+    if (Array.isArray(value) || value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [camelCase(key), fitSettingsValue(item)]));
+  }
+  function selectValue(done, seconds) {
+    const criteria = (values) => ({ AIC: number(values.AIC), AICc: number(values.AICc), BIC: number(values.BIC) });
+    return {
+      method: camel(done.method),
+      criterion: done.criterion,
+      threshold: number(done.threshold),
+      candidates: done.candidates.map((candidate) => ({
+        id: candidate.id,
+        subspace: candidate.subspace,
+        step: candidate.step,
+        predecessor: candidate.predecessor,
+        parameters: candidate.parameters,
+        estimated: candidate.estimated,
+        x: numbers(candidate.x),
+        objective: number(candidate.objective),
+        nEstimated: candidate.n_estimated,
+        nMeasurements: candidate.n_measurements,
+        nPriors: candidate.n_priors,
+        criteria: criteria(candidate.criteria),
+        runs: candidate.runs.map((run) => ({
+          start: run.start,
+          objective: number(run.objective),
+          status: run.status,
+          iterations: run.iterations,
+          evaluations: run.evaluations,
+          x: numbers(run.x),
+          error: run.error
+        })),
+        error: candidate.error
+      })),
+      steps: done.steps,
+      ranking: done.ranking.map(({ id, criterion, delta, weight }) => ({
+        id,
+        criterion: number(criterion),
+        delta: number(delta),
+        weight: number(weight)
+      })),
+      selected: done.selected,
+      stop: camel(done.stop),
+      fit: {
+        starts: done.fit.starts,
+        seed: done.fit.seed,
+        sampling: done.fit.sampling,
+        optimizer: fitSettingsValue(done.fit.optimizer)
+      },
+      seconds
+    };
+  }
+  var TABLE_KINDS = ["conditions", "experiments", "observables", "measurements", "parameters", "mappings"];
+  function tablesOf(tables) {
+    const out = { yaml: tables.yaml };
+    for (const kind of TABLE_KINDS) {
+      const { columns, rows } = tables[kind];
+      out[kind] = {
+        columns,
+        rows: rows.map((cells) => Object.fromEntries(columns.map((column, k) => [column, cells[k]])))
+      };
+    }
+    return out;
+  }
+  function fitSettings({
+    algorithm,
+    maxIterations,
+    maxEvaluations,
+    gradientTolerance,
+    stepTolerance,
+    costTolerance,
+    ...rest
+  }) {
     const unknown = Object.keys(rest);
     if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
     const settings = {};
-    if (algorithm === "trustRegion") settings.algorithm = "trust_region";
-    else if (algorithm === "levenbergMarquardt") settings.algorithm = "levenberg_marquardt";
-    else if (algorithm?.differentialEvolution !== void 0) {
-      settings.algorithm = { differential_evolution: algorithm.differentialEvolution };
-    } else if (algorithm !== void 0) {
-      throw new TypeError("algorithm is trustRegion, levenbergMarquardt or { differentialEvolution }");
-    }
+    if (algorithm !== void 0) settings.algorithm = fitAlgorithm(algorithm);
     if (maxIterations !== void 0) settings.max_iterations = maxIterations;
+    if (maxEvaluations !== void 0) settings.max_evaluations = maxEvaluations;
     if (gradientTolerance !== void 0) settings.gradient_tolerance = gradientTolerance;
     if (stepTolerance !== void 0) settings.step_tolerance = stepTolerance;
     if (costTolerance !== void 0) settings.cost_tolerance = costTolerance;
     return settings;
+  }
+  var NUMERIC = /* @__PURE__ */ new Set([
+    "threshold",
+    "minimum",
+    "level",
+    "x",
+    "values",
+    "objectives",
+    "paths",
+    "value",
+    "objective",
+    "lower",
+    "upper",
+    "interval",
+    "information",
+    "spectrum",
+    "condition",
+    "covariance",
+    "standard_errors",
+    "correlation",
+    "intervals",
+    "step",
+    "times",
+    "time",
+    "S1",
+    "ST",
+    "S1_conf",
+    "ST_conf",
+    "mu",
+    "mu_star",
+    "sigma",
+    "mu_star_conf"
+  ]);
+  function numeric(value) {
+    if (value === null) return null;
+    if (!Array.isArray(value)) return number(value);
+    if (value.some((item) => Array.isArray(item))) return value.map(numeric);
+    if (value.includes(null)) return value.map((item) => item === null ? null : number(item));
+    return numbers(value);
+  }
+  function analysisValue(value) {
+    if (Array.isArray(value)) return value.map(analysisValue);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [camel(key), NUMERIC.has(key) ? numeric(item) : analysisValue(item)])
+    );
   }
   function yieldToHost() {
     const now = performance.now();
@@ -5229,17 +6681,6 @@ var sbmlsimCore = (() => {
   }
   var MACROTASK_MS = 50;
   var lastMacrotask = 0;
-  function splitmix(seed) {
-    let state = BigInt.asUintN(64, BigInt(seed));
-    return () => {
-      state = BigInt.asUintN(64, state + 0x9e3779b97f4a7c15n);
-      let z = state;
-      z = BigInt.asUintN(64, (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n);
-      z = BigInt.asUintN(64, (z ^ z >> 27n) * 0x94d049bb133111ebn);
-      z ^= z >> 31n;
-      return Number(z >> 11n) / 2 ** 53;
-    };
-  }
   var RuntimeEngine = class {
     constructor(runtime, compiled) {
       this.runtime = runtime;
@@ -5288,14 +6729,19 @@ var sbmlsimCore = (() => {
       }
     }
     async simulate(planned, signal) {
-      return windowed(planned, POOL_WINDOW, async ({ model, request }) => {
-        try {
-          return await this.pool.simulate(this.keys[model], request, { signal });
-        } catch (error) {
-          if (!isFailure(error)) throw error;
-          return { error: error.message, kind: error.kind };
-        }
-      });
+      const slots = simulationSlots(this.pool, POOL_WINDOW);
+      return Promise.all(
+        planned.map(
+          ({ model, request }) => slots.run(async () => {
+            try {
+              return await this.pool.simulate(this.keys[model], request, { signal });
+            } catch (error) {
+              if (!isFailure(error)) throw error;
+              return { error: error.message, kind: error.kind };
+            }
+          }, signal)
+        )
+      );
     }
     close() {
       for (const key of this.keys) {
@@ -5313,13 +6759,11 @@ var sbmlsimCore = (() => {
     }
     if (!files || typeof files !== "object") throw new TypeError("openPetab needs the files");
     const entries = files instanceof Map ? [...files.entries()] : Object.entries(files);
-    const texts = Object.fromEntries(entries.map(([name, content]) => [name, fileText(name, content)]));
-    const request = {
-      yaml: yamlName(Object.keys(texts), yaml),
-      files: texts,
-      options: openOptions(options)
-    };
-    const summary = api.json("petab_open", [], [new TextEncoder().encode(JSON.stringify(request))]);
+    const texts = Object.fromEntries(entries.map(([name2, content]) => [name2, fileText(name2, content)]));
+    const optionsText = openOptions(options);
+    const name = JSON.stringify(yamlName(Object.keys(texts), yaml));
+    const request = `{"yaml":${name},"files":${JSON.stringify(texts)},"options":${optionsText}}`;
+    const summary = api.json("petab_open", [], [new TextEncoder().encode(request)]);
     const compiled = [];
     try {
       for (let k = 0; k < summary.models.length; k += 1) {
@@ -5340,6 +6784,380 @@ var sbmlsimCore = (() => {
       api.exports.petab_close(summary.handle);
       throw error;
     }
+  }
+
+  // results.mjs
+  var RESULTS_CONTRACT = "results/1";
+  var RESULT_KINDS = Object.freeze(["fit", "profile", "sample", "ensemble", "select"]);
+  var SAMPLE_CONTRACT = "sample/1";
+  var F64 = "f64";
+  var ResultsError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "ResultsError";
+    }
+  };
+  var ALPHABET = new TextEncoder().encode("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
+  function base64Of(bytes) {
+    if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+    const out = new Uint8Array(4 * Math.ceil(bytes.length / 3));
+    let at = 0;
+    let i = 0;
+    for (; i + 2 < bytes.length; i += 3) {
+      const word = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+      out[at++] = ALPHABET[word >>> 18];
+      out[at++] = ALPHABET[word >>> 12 & 63];
+      out[at++] = ALPHABET[word >>> 6 & 63];
+      out[at++] = ALPHABET[word & 63];
+    }
+    if (i < bytes.length) {
+      const two = i + 1 < bytes.length;
+      const word = bytes[i] << 16 | (two ? bytes[i + 1] << 8 : 0);
+      out[at++] = ALPHABET[word >>> 18];
+      out[at++] = ALPHABET[word >>> 12 & 63];
+      out[at++] = two ? ALPHABET[word >>> 6 & 63] : 61;
+      out[at++] = 61;
+    }
+    return new TextDecoder().decode(out);
+  }
+  function bytesOfDoubles(values) {
+    if (LITTLE_ENDIAN) return new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+    const bytes = new Uint8Array(8 * values.length);
+    const view = new DataView(bytes.buffer);
+    for (let k = 0; k < values.length; k += 1) view.setFloat64(8 * k, values[k], true);
+    return bytes;
+  }
+  function columnOf(values, shape) {
+    const column = { [F64]: base64Of(bytesOfDoubles(values)) };
+    if (shape.length !== 1) column.shape = shape;
+    return column;
+  }
+  function shapeOf(value, parts) {
+    if (value instanceof Float64Array) {
+      parts.push(value);
+      return [value.length];
+    }
+    if (!Array.isArray(value) || value.length === 0) return null;
+    const mark = parts.length;
+    let shape = null;
+    for (const item of value) {
+      const inner = shapeOf(item, parts);
+      if (inner === null || shape !== null && (inner.length !== shape.length || inner.some((n, k) => n !== shape[k]))) {
+        parts.length = mark;
+        return null;
+      }
+      shape = inner;
+    }
+    return [value.length, ...shape];
+  }
+  function doublesOf2(value) {
+    const parts = [];
+    const shape = shapeOf(value, parts);
+    return shape === null ? null : { parts, shape };
+  }
+  function encode(value) {
+    if (value === void 0 || value === null) return null;
+    if (typeof value === "number") return Number.isFinite(value) ? value : columnOf(Float64Array.of(value), []);
+    if (typeof value !== "object") return value;
+    const doubles2 = doublesOf2(value);
+    if (doubles2 !== null) {
+      const all = new Float64Array(doubles2.parts.reduce((sum, part) => sum + part.length, 0));
+      let at = 0;
+      for (const part of doubles2.parts) {
+        all.set(part, at);
+        at += part.length;
+      }
+      return columnOf(all, doubles2.shape);
+    }
+    if (ArrayBuffer.isView(value)) return Array.from(value, encode);
+    if (Array.isArray(value)) return value.map(encode);
+    return Object.fromEntries(
+      Object.entries(value).filter(([, item]) => item !== void 0).map(([key, item]) => [key, encode(item)])
+    );
+  }
+  function doublesOfBase64(text2) {
+    let binary;
+    try {
+      binary = atob(text2);
+    } catch {
+      throw new ResultsError("`f64` is no base64 of doubles");
+    }
+    if (binary.length % 8 !== 0) {
+      throw new ResultsError(`\`f64\` holds ${binary.length} bytes, which are no whole doubles of 8 bytes`);
+    }
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    if (LITTLE_ENDIAN) return new Float64Array(bytes.buffer);
+    const view = new DataView(bytes.buffer);
+    return Float64Array.from({ length: bytes.length / 8 }, (_, k) => view.getFloat64(8 * k, true));
+  }
+  function decode2(value, plain) {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map((item) => decode2(item, plain));
+    if (!Object.hasOwn(value, F64)) {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decode2(item, plain)]));
+    }
+    const { [F64]: text2, shape, ...rest } = value;
+    const unknown = Object.keys(rest);
+    if (unknown.length > 0) throw new ResultsError(`an array of doubles has no field ${unknown[0]}`);
+    if (typeof text2 !== "string") throw new ResultsError("`f64` holds no text of base64");
+    const doubles2 = doublesOfBase64(text2);
+    const sizes = shape ?? [doubles2.length];
+    if (!Array.isArray(sizes) || sizes.some((n) => !Number.isSafeInteger(n) || n < 0)) {
+      throw new ResultsError(`the shape ${JSON.stringify(shape)} is no list of sizes`);
+    }
+    const size = sizes.reduce((product2, n) => product2 * n, 1);
+    if (size !== doubles2.length) {
+      throw new ResultsError(`the shape [${sizes.join(", ")}] holds ${size} doubles, \`f64\` ${doubles2.length}`);
+    }
+    if (sizes.length === 0) return doubles2[0];
+    const nest = (from, dims) => {
+      if (dims.length === 1) {
+        const row = doubles2.subarray(from, from + dims[0]);
+        return plain ? Array.from(row) : row;
+      }
+      const stride = dims.slice(1).reduce((product2, n) => product2 * n, 1);
+      return Array.from({ length: dims[0] }, (_, k) => nest(from + k * stride, dims.slice(1)));
+    };
+    return nest(0, sizes);
+  }
+  function snake2(name) {
+    return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  }
+  function snakeValue(value, names = /* @__PURE__ */ new Set()) {
+    if (Array.isArray(value)) return value.map((item) => snakeValue(item, names));
+    if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        snake2(key),
+        names.has(key) && typeof item === "string" ? snake2(item) : snakeValue(item, names)
+      ])
+    );
+  }
+  function doubles(values) {
+    return values instanceof Float64Array ? values : Float64Array.from(values);
+  }
+  function storedRun(run) {
+    return {
+      start: doubles(run.start),
+      x: doubles(run.x),
+      objective: run.objective,
+      cost: run.cost,
+      status: run.status,
+      polish_status: run.polishStatus ?? null,
+      iterations: run.iterations,
+      evaluations: run.evaluations,
+      jacobians: run.jacobians,
+      seconds: run.seconds,
+      simulations: run.simulations,
+      offset: run.offset,
+      trace: doubles(run.trace),
+      error: run.error ?? null
+    };
+  }
+  function runValue(run) {
+    const value = {
+      x: Float64Array.from(run.x),
+      objective: run.objective,
+      cost: run.cost,
+      iterations: run.iterations,
+      evaluations: run.evaluations,
+      jacobians: run.jacobians,
+      status: run.status,
+      polishStatus: run.polish_status ?? null,
+      start: Float64Array.from(run.start),
+      trace: Float64Array.from(run.trace),
+      error: run.error ?? null
+    };
+    for (const key of ["offset", "simulations", "seconds"]) {
+      if (run[key] !== void 0 && run[key] !== null) value[key] = run[key];
+    }
+    return value;
+  }
+  function storedSample(sample) {
+    const { diagnostics } = sample;
+    return {
+      contract: SAMPLE_CONTRACT,
+      parameters: sample.parameters,
+      scales: sample.scales,
+      lower: doubles(sample.lower),
+      upper: doubles(sample.upper),
+      method: snake2(sample.method),
+      chains: sample.chains.map((chain) => ({
+        x: chain.x.map(doubles),
+        log_posterior: doubles(chain.logPosterior),
+        log_prior: doubles(chain.logPrior),
+        beta: chain.beta,
+        acceptance: chain.acceptance
+      })),
+      swap_rates: doubles(sample.swapRates),
+      iterations: sample.iterations,
+      evaluations: sample.evaluations,
+      stopped: sample.stopped,
+      diagnostics: {
+        burn_in: diagnostics.burnIn,
+        burn_ins: diagnostics.burnIns,
+        converged: diagnostics.converged,
+        autocorrelation: doubles(diagnostics.autocorrelation),
+        ess: doubles(diagnostics.ess)
+      },
+      values: sample.chains.map((chain) => chain.values.map(doubles)),
+      settings: snakeValue(sample.settings, /* @__PURE__ */ new Set(["method", "betaInit"])),
+      seconds: sample.seconds
+    };
+  }
+  function storedSelect(answer) {
+    return {
+      method: snake2(answer.method),
+      criterion: answer.criterion,
+      threshold: answer.threshold,
+      candidates: answer.candidates.map((candidate) => ({
+        id: candidate.id,
+        subspace: candidate.subspace,
+        step: candidate.step,
+        predecessor: candidate.predecessor,
+        parameters: candidate.parameters,
+        estimated: [...candidate.estimated],
+        x: doubles(candidate.x),
+        objective: candidate.objective,
+        n_estimated: candidate.nEstimated,
+        n_measurements: candidate.nMeasurements,
+        n_priors: candidate.nPriors,
+        criteria: { ...candidate.criteria },
+        runs: candidate.runs.map((run) => ({
+          start: run.start,
+          objective: run.objective,
+          status: run.status,
+          iterations: run.iterations,
+          evaluations: run.evaluations,
+          x: doubles(run.x),
+          error: run.error
+        })),
+        error: candidate.error
+      })),
+      steps: answer.steps,
+      ranking: answer.ranking.map(({ id, criterion, delta, weight }) => ({ id, criterion, delta, weight })),
+      selected: answer.selected,
+      stop: snake2(answer.stop),
+      fit: {
+        starts: answer.fit.starts,
+        seed: answer.fit.seed,
+        sampling: answer.fit.sampling,
+        optimizer: snakeValue(answer.fit.optimizer, /* @__PURE__ */ new Set(["algorithm"]))
+      },
+      seconds: answer.seconds
+    };
+  }
+  function storedValue(kind, value) {
+    switch (kind) {
+      case "fit": {
+        const stored = { runs: value.runs.map(storedRun), seconds: value.seconds };
+        const inner = value.innerParameters ?? value.runs[0]?.innerParameters ?? [];
+        if (inner.length > 0) stored.inner_parameters = [...inner];
+        return stored;
+      }
+      case "profile":
+        return snakeValue(value);
+      case "sample":
+        return storedSample(value);
+      case "ensemble":
+        return { ...value, failures: value.failures.map(({ member: member2, message }) => [member2, message]) };
+      case "select":
+        return storedSelect(value);
+      default:
+        return value;
+    }
+  }
+  function answerOf(kind, stored) {
+    switch (kind) {
+      case "fit": {
+        const value = decode2(stored, true);
+        const inner = value.inner_parameters ?? [];
+        const runs = value.runs.map((run) => ({ ...runValue(run), innerParameters: [...inner] }));
+        const best = runs.reduce((a, b) => b.objective < a.objective || Number.isNaN(a.objective) ? b : a);
+        return { ...best, seconds: value.seconds, runs };
+      }
+      case "profile":
+        return analysisValue(decode2(stored, true));
+      case "sample": {
+        const value = decode2(stored, true);
+        return sampleValue(value, value.seconds);
+      }
+      case "ensemble": {
+        const value = decode2(stored, true);
+        return ensembleValue(value, value.seconds ?? null);
+      }
+      case "select": {
+        const value = decode2(stored, true);
+        return selectValue(value, value.seconds);
+      }
+      default:
+        return decode2(stored, false);
+    }
+  }
+  function identityOf(problem) {
+    const identity = problem?.identity ?? problem;
+    if (identity === null || typeof identity !== "object" || typeof identity.digest !== "string" || typeof identity.engine !== "string" || !Array.isArray(identity.parameters)) {
+      throw new TypeError("problem is a problem of openPetab or its identity {digest, engine, parameters}");
+    }
+    return { digest: identity.digest, engine: identity.engine, parameters: [...identity.parameters] };
+  }
+  function saveResults({ problem, entries = [] } = {}) {
+    const identity = identityOf(problem);
+    if (!Array.isArray(entries)) throw new TypeError("entries is a list of {kind, name, value}");
+    const stored = entries.map(({ kind, name, value }, k) => {
+      if (typeof kind !== "string" || kind === "") throw new TypeError(`the entry ${k} has no kind`);
+      const entry = { kind };
+      if (name !== void 0 && name !== null) entry.name = String(name);
+      entry.value = encode(storedValue(kind, value));
+      return entry;
+    });
+    return stringifyJson({ contract: RESULTS_CONTRACT, problem: identity, entries: stored });
+  }
+  function loadResults(text2, { problem, check = true } = {}) {
+    let document;
+    try {
+      document = parseJson(text2);
+    } catch (error) {
+      throw new ResultsError(`${RESULTS_CONTRACT}: the store is no JSON: ${error.message}`);
+    }
+    if (document === null || typeof document !== "object" || Array.isArray(document)) {
+      throw new ResultsError(`${RESULTS_CONTRACT}: the store is no object`);
+    }
+    if (document.contract !== RESULTS_CONTRACT) {
+      throw new ResultsError(
+        document.contract === void 0 ? `${RESULTS_CONTRACT}: the store has no contract` : `${RESULTS_CONTRACT}: the contract ${JSON.stringify(document.contract)} is not ${RESULTS_CONTRACT}`
+      );
+    }
+    const stored = identityOf(document.problem);
+    const warnings = [];
+    if (problem !== void 0 && problem !== null) {
+      const identity = identityOf(problem);
+      if (check && stored.digest !== identity.digest) {
+        throw new ResultsError(
+          `${RESULTS_CONTRACT}: the store holds the results of the problem ${stored.digest}, not of this one, ${identity.digest}`
+        );
+      }
+      if (check && stored.parameters.join("\0") !== identity.parameters.join("\0")) {
+        throw new ResultsError(
+          `${RESULTS_CONTRACT}: the store estimates the parameters ${stored.parameters.join(", ")}, the problem ${identity.parameters.join(", ")}`
+        );
+      }
+      if (stored.engine !== identity.engine) {
+        warnings.push(`the results are of the engine ${stored.engine}, this one is ${identity.engine}`);
+      }
+    }
+    if (!Array.isArray(document.entries)) throw new ResultsError(`${RESULTS_CONTRACT}: the store has no entries`);
+    const entries = document.entries.map(({ kind, name, value }, k) => {
+      if (typeof kind !== "string") throw new ResultsError(`${RESULTS_CONTRACT}: the entry ${k} has no kind`);
+      try {
+        return { kind, name: name ?? null, value: answerOf(kind, value) };
+      } catch (error) {
+        if (error instanceof ResultsError) throw new ResultsError(`${RESULTS_CONTRACT}: entries[${k}]: ${error.message}`);
+        throw new ResultsError(`${RESULTS_CONTRACT}: entries[${k}] is no answer of ${kind}: ${error.message}`);
+      }
+    });
+    return { contract: RESULTS_CONTRACT, problem: stored, entries, warnings };
   }
 
   // stats.mjs
@@ -5424,6 +7242,7 @@ var sbmlsimCore = (() => {
     quantile: [["x:array", "q:number"]],
     quantiles: [["x:array", "qs:array"]],
     quantile_ci: [["x:array", "q:number"], { level: "number" }],
+    prediction_band: [["values:array", "kind:text", "probabilities:array"], { a: "number", b: "number", s: "number" }],
     first_order_given_data: [["x:array", "y:array"], { nBins: "integer" }],
     precise: [["values:array", "rel_tol:number"]],
     interval_parameters: [["low:number", "high:number"], { level: "number", lognormal: "boolean!" }],
@@ -5758,9 +7577,9 @@ var sbmlsimCore = (() => {
         closing.register(this, this.#handle, this);
       }
       /** A call of the open propagation. */
-      #call(name, fields = {}, doubles = new Request(`propagation_${name}`)) {
+      #call(name, fields = {}, doubles2 = new Request(`propagation_${name}`)) {
         if (this.#handle === null) throw new Error("The propagation is closed.");
-        return call({ function: `propagation_${name}`, handle: this.#handle, ...fields }, doubles);
+        return call({ function: `propagation_${name}`, handle: this.#handle, ...fields }, doubles2);
       }
       /** The next ask: the draws of a block of a scenario, the pending blocks or done. */
       ask() {
@@ -5775,7 +7594,7 @@ var sbmlsimCore = (() => {
         if (outputs === null || typeof outputs !== "object") {
           throw new TypeError("tell(): the outputs are an object of the scenarios");
         }
-        const doubles = new Request("tell");
+        const doubles2 = new Request("tell");
         const encoded = Object.fromEntries(
           Object.entries(outputs).map(([scenario, byOutput]) => {
             if (byOutput === null || typeof byOutput !== "object") {
@@ -5786,22 +7605,22 @@ var sbmlsimCore = (() => {
               Object.fromEntries(
                 Object.entries(byOutput).map(([output, values]) => [
                   output,
-                  doubles.vector(values, `tell(): the values of the output '${output}' of the scenario '${scenario}'`)
+                  doubles2.vector(values, `tell(): the values of the output '${output}' of the scenario '${scenario}'`)
                 ])
               )
             ];
           })
         );
-        this.#call("tell", { start, stop, outputs: encoded }, doubles);
+        this.#call("tell", { start, stop, outputs: encoded }, doubles2);
       }
       /** The summaries of the outputs with their Monte Carlo errors, a row each. */
       summary({ outputs, quantiles, level } = {}) {
-        const doubles = new Request("summary");
+        const doubles2 = new Request("summary");
         const fields = {};
         if (outputs !== void 0 && outputs !== null) fields.names = Array.from(outputs, String);
-        if (quantiles !== void 0 && quantiles !== null) fields.quantiles = doubles.vector(quantiles, "summary(): the quantiles");
-        if (level !== void 0 && level !== null) fields.level = doubles.vector([level], "summary(): the level");
-        return this.#call("summary", fields, doubles);
+        if (quantiles !== void 0 && quantiles !== null) fields.quantiles = doubles2.vector(quantiles, "summary(): the quantiles");
+        if (level !== void 0 && level !== null) fields.level = doubles2.vector([level], "summary(): the level");
+        return this.#call("summary", fields, doubles2);
       }
       /** The report of the hypotheses, a row each. */
       report() {
@@ -5991,7 +7810,7 @@ var sbmlsimCore = (() => {
   }
 
   // inline.mjs
-  var WORKER_SOURCE = '(() => {\n  // stepper.mjs\n  var STEPPER_EXPORTS = [\n    "engine_stepper_new",\n    "engine_stepper_advance",\n    "engine_stepper_set_state",\n    "engine_stepper_state",\n    "engine_stepper_parameters",\n    "engine_stepper_set_parameters",\n    "engine_stepper_set_values",\n    "engine_stepper_readout",\n    "engine_stepper_values",\n    "engine_stepper_copy",\n    "engine_stepper_release"\n  ];\n  var TOKEN = /* @__PURE__ */ Symbol("stepper");\n  function pairsOf(values, what) {\n    let pairs;\n    if (values instanceof Map) pairs = [...values];\n    else if (values !== null && typeof values === "object" && typeof values[Symbol.iterator] === "function") {\n      pairs = [...values];\n    } else if (values !== null && typeof values === "object") pairs = Object.entries(values);\n    else throw new TypeError(`${what} are neither an object nor pairs of id and value`);\n    for (const pair of pairs) {\n      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") {\n        throw new TypeError(`${what} are no pairs of an id and a value`);\n      }\n    }\n    return pairs;\n  }\n  function doublesOf(values, what) {\n    if (values instanceof Float64Array) return values;\n    if (Array.isArray(values) || ArrayBuffer.isView(values)) return Float64Array.from(values, Number);\n    throw new TypeError(`${what} is no array of numbers`);\n  }\n  function stateIdsOf(description) {\n    return description.states.map(\n      (state) => state.kind?.species?.stores_concentration ? `[${state.id}]` : state.id\n    );\n  }\n  function createStepper(instance, { settings = {}, changes = {} } = {}) {\n    if (!STEPPER_EXPORTS.every((name) => typeof instance.exports[name] === "function")) {\n      throw new UnsupportedError("this engine has no steppers");\n    }\n    if (settings === null || typeof settings !== "object" || Array.isArray(settings)) {\n      throw new TypeError("the settings of a stepper are no object");\n    }\n    const pairs = pairsOf(changes, "the changes of a stepper");\n    for (const [id, value] of pairs) {\n      if (typeof value !== "number" || !Number.isFinite(value)) {\n        throw new TypeError(`the change of ${id} is ${value}, no finite number`);\n      }\n    }\n    const code = instance.call(instance.exports.engine_stepper_new, JSON.stringify({ settings, changes: pairs }));\n    const { header, values } = instance.valuesOutput(code, "engine_stepper_new");\n    const shared = {\n      instance,\n      stateIds: stateIdsOf(instance.description),\n      parameterIds: instance.description.parameters.map((p) => p.id),\n      parameterIndex: /* @__PURE__ */ new Map()\n    };\n    instance.description.parameters.forEach((p, at) => {\n      if (!shared.parameterIndex.has(p.id)) shared.parameterIndex.set(p.id, at);\n    });\n    return new Stepper(TOKEN, shared, header, values);\n  }\n  var Stepper = class _Stepper {\n    constructor(token, shared, { stepper, time }, state) {\n      if (token !== TOKEN) throw new TypeError("use instance.stepper()");\n      this._shared = shared;\n      this._id = stepper;\n      this._time = time;\n      this._state = state;\n      this._readout = null;\n      this._closed = false;\n    }\n    /** The selection of every value of the state: `[S]` of a species which stores its concentration. */\n    get stateIds() {\n      return [...this._shared.stateIds];\n    }\n    /** The ids of the parameters of the model, in their order. */\n    get parameterIds() {\n      return [...this._shared.parameterIds];\n    }\n    /** The state, a new `Float64Array` in the order of `stateIds`. */\n    get state() {\n      this._check();\n      return Float64Array.from(this._state);\n    }\n    /** The time of the state. */\n    get time() {\n      this._check();\n      return this._time;\n    }\n    /** The parameters, a new `Float64Array` in the order of `parameterIds`. */\n    get parameters() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_parameters(this._id));\n      return instance.valuesOutput(code, "engine_stepper_parameters").values;\n    }\n    /**\n     * Integrates from `state` at `t0` (the state and the time of the stepper without them) to `t1`\n     * and gives `{ state, time, steps, rejected }`; the stepper holds that state afterwards.\n     */\n    advance(t1, { state, t0 } = {}) {\n      const instance = this._instance();\n      const y = state === void 0 || state === null ? this._state : doublesOf(state, "the state");\n      const start = t0 === void 0 || t0 === null ? this._time : Number(t0);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_advance(this._id, ptr, y.length, start, Number(t1))\n      );\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_advance");\n      this._state = values;\n      this._time = header.time;\n      return { state: Float64Array.from(values), time: header.time, steps: header.steps, rejected: header.rejected };\n    }\n    /** Sets the state and its time (the time of the stepper without one), without integrating. */\n    setState(state, time) {\n      const instance = this._instance();\n      const y = Float64Array.from(doublesOf(state, "the state"));\n      const t = time === void 0 || time === null ? this._time : Number(time);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(() => instance.exports.engine_stepper_set_state(this._id, ptr, y.length, t));\n      instance.valuesOutput(code, "engine_stepper_set_state");\n      this._state = y;\n      this._time = t;\n    }\n    /** Sets parameters by their id (an object, a `Map` or pairs) for the advances after it. */\n    setParameters(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the parameters");\n      const flat = new Float64Array(2 * pairs.length);\n      pairs.forEach(([id, value], i) => {\n        const at = this._shared.parameterIndex.get(id);\n        if (at === void 0) {\n          throw new EngineError("request", `model ${instance.description.id} has no parameter ${id}`);\n        }\n        flat[2 * i] = at;\n        flat[2 * i + 1] = typeof value === "number" ? value : NaN;\n      });\n      const ptr = instance.writeDoubles(flat);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_set_parameters(this._id, ptr, pairs.length)\n      );\n      instance.valuesOutput(code, "engine_stepper_set_parameters");\n    }\n    /**\n     * Sets values by selection (an object, a `Map` or pairs), one after the other in their order:\n     * `S` the amount of a species, `[S]` its concentration (converted with the size of its\n     * compartment at that point), any other id the value of its entity; a compartment keeps the\n     * amounts of the species which store their amount (a species which stores its concentration\n     * keeps it). Each value a finite number.\n     */\n    setValues(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the values");\n      for (const [id, value] of pairs) {\n        if (typeof value !== "number" || !Number.isFinite(value)) {\n          throw new TypeError(`the value of ${id} is ${value}, no finite number`);\n        }\n      }\n      const code = instance.guard(() => {\n        const bytes = instance.encoder.encode(JSON.stringify(pairs));\n        const ptr = instance.inputBuffer(bytes.length);\n        new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n        return instance.exports.engine_stepper_set_values(this._id, ptr, bytes.length);\n      });\n      const { header, values: state } = instance.valuesOutput(code, "engine_stepper_set_values");\n      this._state = state;\n      this._time = header.time;\n    }\n    /**\n     * The values of the selections at the time and the state of the stepper, a `Float64Array` in\n     * their order: the selections of a simulation, the rates of change `X\'` and the elasticities\n     * `uec(R, S)` (see `Readout` of the engine); the selections are resolved once and kept for the\n     * reads of the same ones.\n     */\n    values(selections) {\n      const instance = this._instance();\n      if (!Array.isArray(selections) || !selections.every((id) => typeof id === "string")) {\n        throw new TypeError("the selections are no array of ids");\n      }\n      const key = JSON.stringify(selections);\n      if (this._readout !== key) {\n        const code2 = instance.guard(() => {\n          const bytes = instance.encoder.encode(key);\n          const ptr = instance.inputBuffer(bytes.length);\n          new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n          return instance.exports.engine_stepper_readout(this._id, ptr, bytes.length);\n        });\n        this._readout = null;\n        instance.valuesOutput(code2, "engine_stepper_readout");\n        this._readout = key;\n      }\n      const code = instance.guard(() => instance.exports.engine_stepper_values(this._id));\n      return instance.valuesOutput(code, "engine_stepper_values").values;\n    }\n    /** A copy by its state in the same instance, which advances with the bits of this one. */\n    copy() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_copy(this._id));\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_copy");\n      return new _Stepper(TOKEN, this._shared, header, values);\n    }\n    /** Releases the stepper in its instance; a repeated close is harmless. */\n    close() {\n      if (this._closed) return;\n      this._closed = true;\n      const { instance } = this._shared;\n      if (!instance.trapped) instance.guard(() => instance.exports.engine_stepper_release(this._id));\n    }\n    /** Throws for a closed stepper. */\n    _check() {\n      if (this._closed) throw new EngineError("request", "the stepper is closed");\n    }\n    /** The instance of an open stepper which did not trap. */\n    _instance() {\n      this._check();\n      const { instance } = this._shared;\n      if (instance.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      return instance;\n    }\n  };\n\n  // loader.mjs\n  var MODEL_CONTRACT = "model/2";\n  var MAX_MEMORY_PAGES = 65536;\n  var ENGINE_SECTION = "sbmlsim.engine";\n  var ENGINE_OUTPUT_FORMAT = 2;\n  var WASI = "wasi_snapshot_preview1";\n  var ENGINE_EXPORTS = [\n    "engine_alloc",\n    "engine_free",\n    "engine_load",\n    "engine_simulate",\n    "engine_output_ptr",\n    "engine_output_len",\n    "engine_stats_ptr"\n  ];\n  var STATS_NAMES = [\n    "steps",\n    "rhs_evals",\n    "jacobian_evals",\n    "jacobian_rhs_evals",\n    "jacobian_fallbacks",\n    "linear_setups",\n    "error_test_failures",\n    "nonlinear_iterations",\n    "nonlinear_convergence_failures",\n    "root_evals",\n    "integrations",\n    "probe_rhs_evals",\n    "steady_state_rhs_evals",\n    "linear_iterations",\n    "linear_convergence_failures",\n    "jacobian_vector_evals",\n    "preconditioner_evals",\n    "preconditioner_solves",\n    "sensitivity_rhs_evals",\n    "sensitivity_model_rhs_evals",\n    "sensitivity_jac_p_evals",\n    "stability_order_reductions",\n    "last_order",\n    "current_order",\n    "actual_initial_time_step",\n    "last_time_step",\n    "current_time_step",\n    "current_time"\n  ];\n  var STATS_COUNTS = 24;\n  var LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;\n  var EngineError = class extends Error {\n    constructor(kind, message, { flag, time } = {}) {\n      super(`${kind}: ${message}`);\n      this.name = "EngineError";\n      this.kind = kind;\n      this.detail = message;\n      if (flag !== void 0) this.flag = flag;\n      if (time !== void 0) this.time = time === null ? NaN : time;\n    }\n  };\n  var UnsupportedError = class extends EngineError {\n    constructor(message) {\n      super("unsupported", message);\n      this.name = "UnsupportedError";\n    }\n  };\n  var WasiExit = class extends Error {\n    constructor(code) {\n      super(`engine.wasm called proc_exit(${code})`);\n      this.name = "WasiExit";\n      this.code = code;\n    }\n  };\n  async function toModule(source, what) {\n    if (source instanceof WebAssembly.Module) return source;\n    try {\n      return await WebAssembly.compile(source);\n    } catch (error) {\n      throw new Error(`${what} does not compile: ${error.message}`);\n    }\n  }\n  function memoryMinimum(engineModule) {\n    const sections = WebAssembly.Module.customSections(engineModule, ENGINE_SECTION);\n    if (sections.length !== 1) {\n      throw new Error(\n        `engine.wasm has no custom section ${ENGINE_SECTION} with the minimum of its memory and the version of its output (the build script of sbmlsim-host adds it)`\n      );\n    }\n    const { memory_minimum_pages: pages, output_format: format } = JSON.parse(\n      new TextDecoder().decode(sections[0])\n    );\n    if (format === void 0) {\n      throw new Error(\n        `engine.wasm declares no output format in its section ${ENGINE_SECTION}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (format !== ENGINE_OUTPUT_FORMAT) {\n      throw new Error(\n        `engine.wasm writes the output format ${format}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (!Number.isInteger(pages) || pages < 0 || pages > MAX_MEMORY_PAGES) {\n      throw new Error(`engine.wasm declares a memory of ${pages} pages`);\n    }\n    return pages;\n  }\n  function wasiImports(engineModule, getMemory, out) {\n    let calls = 0;\n    const decoders = /* @__PURE__ */ new Map();\n    const lines = /* @__PURE__ */ new Map();\n    const view = () => new DataView(getMemory().buffer);\n    const write = (fd, bytes) => {\n      if (!decoders.has(fd)) decoders.set(fd, new TextDecoder());\n      let text = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });\n      let newline;\n      while ((newline = text.indexOf("\\n")) >= 0) {\n        (fd === 2 ? out.error : out.log)(text.slice(0, newline));\n        text = text.slice(newline + 1);\n      }\n      lines.set(fd, text);\n    };\n    const provided = {\n      fd_write(fd, iovs, iovsLen, nwritten) {\n        calls += 1;\n        if (fd !== 1 && fd !== 2) return 8;\n        const memory = view();\n        let total = 0;\n        for (let i = 0; i < iovsLen >>> 0; i += 1) {\n          const ptr = memory.getUint32((iovs >>> 0) + 8 * i, true);\n          const len = memory.getUint32((iovs >>> 0) + 8 * i + 4, true);\n          write(fd, new Uint8Array(getMemory().buffer, ptr, len));\n          total += len;\n        }\n        memory.setUint32(nwritten >>> 0, total, true);\n        return 0;\n      },\n      proc_exit(code) {\n        calls += 1;\n        throw new WasiExit(code);\n      },\n      environ_get() {\n        calls += 1;\n        return 0;\n      },\n      environ_sizes_get(count, size) {\n        calls += 1;\n        const memory = view();\n        memory.setUint32(count >>> 0, 0, true);\n        memory.setUint32(size >>> 0, 0, true);\n        return 0;\n      },\n      clock_time_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI clock_time_get: the engine reads no clock");\n      },\n      random_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI random_get: the engine draws no random bytes");\n      }\n    };\n    const imports = {};\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module !== WASI || kind !== "function") continue;\n      imports[name] = provided[name] ?? (() => {\n        calls += 1;\n        throw new Error(`engine.wasm called WASI ${name}, which the loader does not provide`);\n      });\n    }\n    return { imports, calls: () => calls };\n  }\n  function checkRuntime(engineModule, mathlibModule) {\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if ((module === "model" || module === WASI) && kind === "function") continue;\n      else throw new Error(`engine.wasm imports ${module}.${name}`);\n    }\n    if (!memory) throw new Error("engine.wasm imports no memory");\n    const exports = new Set(WebAssembly.Module.exports(engineModule).map((e) => e.name));\n    for (const name of ENGINE_EXPORTS) {\n      if (!exports.has(name)) throw new Error(`engine.wasm does not export ${name}`);\n    }\n    const [mathImport] = WebAssembly.Module.imports(mathlibModule);\n    if (mathImport) {\n      throw new Error(\n        `mathlib.wasm imports ${mathImport.module}.${mathImport.name}, it imports nothing`\n      );\n    }\n  }\n  function validateModelBytes(source) {\n    const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : null;\n    if (!bytes || bytes.length < 8) throw new Error("model.wasm is not a WASM binary");\n    let pos = 8;\n    const leb = (end) => {\n      let value = 0;\n      for (let shift = 0; shift < 35 && pos < end; shift += 7) {\n        const byte = bytes[pos++];\n        value += (byte & 127) * 2 ** shift;\n        if (!(byte & 128)) return value;\n      }\n      throw new Error("invalid model.wasm section encoding");\n    };\n    while (pos < bytes.length) {\n      const id = bytes[pos++];\n      const length = leb(bytes.length);\n      const end = pos + length;\n      if (end > bytes.length) throw new Error("invalid model.wasm section length");\n      if (id === 1) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          if (bytes[pos++] !== 96) throw new Error("model.wasm has an unsupported type");\n          for (let vector = 0; vector < 2; vector++) {\n            const n = leb(end);\n            for (let j = 0; j < n; j++) {\n              if (pos >= end || ![127, 126, 125, 124, 123].includes(bytes[pos++])) {\n                throw new Error("model.wasm has an unsupported reference type");\n              }\n            }\n          }\n        }\n      }\n      if (id === 13) throw new Error("model.wasm must not define exception tags");\n      if ([4, 5, 8, 9, 11, 12].includes(id)) {\n        if (id === 8 || id === 12 || leb(end) !== 0) {\n          throw new Error("model.wasm must not define tables, memories, a start function, elements or data");\n        }\n      }\n      if (id === 6) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          const type = bytes[pos++];\n          if (![127, 126, 125, 124].includes(type)) throw new Error("model.wasm has an unsupported global type");\n          if (bytes[pos++] !== 0) throw new Error("model.wasm must not define mutable globals");\n          const op = bytes[pos++];\n          if (op === 65 || op === 66) {\n            let n = 0;\n            while (pos < end && n++ < 10 && bytes[pos++] & 128) {\n            }\n          } else if (op === 67) pos += 4;\n          else if (op === 68) pos += 8;\n          else throw new Error("model.wasm has an unsupported global initializer");\n          if (pos >= end || bytes[pos++] !== 11) throw new Error("model.wasm has an invalid global initializer");\n        }\n      }\n      pos = end;\n    }\n  }\n  function checkModel(modelModule, mathlibModule) {\n    const math = new Set(\n      WebAssembly.Module.exports(mathlibModule).filter((e) => e.kind === "function").map((e) => e.name)\n    );\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(modelModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if (module === "math" && kind === "function" && math.has(name)) continue;\n      else {\n        throw new Error(\n          `model.wasm imports ${module}.${name}, which is neither env.memory nor a function of mathlib`\n        );\n      }\n    }\n    if (!memory) throw new Error("model.wasm does not import env.memory");\n  }\n  function jsonText(value) {\n    return typeof value === "string" ? value : JSON.stringify(value);\n  }\n  async function createRuntime({\n    engine,\n    mathlib,\n    console: out = globalThis.console,\n    maxMemoryPages = MAX_MEMORY_PAGES\n  }) {\n    const engineModule = await toModule(engine, "engine.wasm");\n    const mathlibModule = await toModule(mathlib, "mathlib.wasm");\n    checkRuntime(engineModule, mathlibModule);\n    const minimum = memoryMinimum(engineModule);\n    if (!Number.isSafeInteger(maxMemoryPages) || maxMemoryPages < minimum || maxMemoryPages > MAX_MEMORY_PAGES) {\n      throw new Error(`maxMemoryPages must be between ${minimum} and ${MAX_MEMORY_PAGES}`);\n    }\n    return {\n      /** The compiled modules, which a worker gets to create a runtime of its own. */\n      modules: { engine: engineModule, mathlib: mathlibModule },\n      /**\n       * Instantiates a model (a `WebAssembly.Module` or the bytes of `model.wasm`) with its\n       * description (the text of `model.json` or its object) and loads it into a new engine.\n       * Asynchronous (a Promise of the instance): bytes compile with `WebAssembly.compile`, which\n       * browsers require for modules above a few KB on the main thread.\n       */\n      async instantiate(modelWasm, description) {\n        const descText = jsonText(description);\n        const desc = typeof description === "string" ? JSON.parse(description) : description;\n        if (desc.contract !== MODEL_CONTRACT) {\n          throw new Error(`the description is of the contract ${desc.contract}, not ${MODEL_CONTRACT}`);\n        }\n        if (!(modelWasm instanceof WebAssembly.Module)) validateModelBytes(modelWasm);\n        const modelModule = await toModule(modelWasm, "model.wasm");\n        const history = WebAssembly.Module.customSections(modelModule, "sbmlsim.history");\n        const nDelays = desc.n_delays ?? 0;\n        if (history.length > 1 || history.length === 0 && nDelays !== 0) {\n          throw new Error("model.wasm history sites differ from its description");\n        }\n        if (history.length === 1) {\n          const info = new DataView(history[0]);\n          if (info.byteLength !== 8 || info.getUint32(0, true) !== 1 || info.getUint32(4, true) !== nDelays) {\n            throw new Error("model.wasm history metadata differs from its description");\n          }\n        }\n        checkModel(modelModule, mathlibModule);\n        const certificates = WebAssembly.Module.customSections(modelModule, "sbmlsim.roots");\n        const certificate = certificates.length === 1 && certificates[0].byteLength === 5 ? new DataView(certificates[0]) : null;\n        const certifiedAlgebraicCount = certificate?.getUint8(0) === 1 ? certificate.getUint32(1, true) : 0;\n        const memory = new WebAssembly.Memory({ initial: minimum, maximum: maxMemoryPages });\n        const wasi = wasiImports(engineModule, () => memory, out);\n        const math = await WebAssembly.instantiate(mathlibModule, {});\n        const model = await WebAssembly.instantiate(modelModule, {\n          env: { memory },\n          math: math.exports\n        });\n        let engineInstance;\n        try {\n          engineInstance = await WebAssembly.instantiate(engineModule, {\n            env: { memory },\n            model: model.exports,\n            [WASI]: wasi.imports\n          });\n        } catch (error) {\n          if (error instanceof WebAssembly.LinkError) {\n            throw new Error(`engine.wasm does not instantiate with the model: ${error.message}`);\n          }\n          throw error;\n        }\n        const instance = new Instance(engineInstance.exports, memory, wasi.calls, certifiedAlgebraicCount);\n        instance.description = desc;\n        if (engineInstance.exports._initialize) {\n          instance.guard(() => engineInstance.exports._initialize());\n        }\n        instance.initializeCalls = wasi.calls();\n        instance.load(descText, desc.id);\n        return instance;\n      }\n    };\n  }\n  var preparedStates = /* @__PURE__ */ new WeakMap();\n  var PreparedSimulation = class {\n    constructor(token, state) {\n      if (token !== preparedStates) throw new TypeError("use instance.prepare()");\n      preparedStates.set(this, state);\n    }\n    get nValues() {\n      return preparedStates.get(this).nValues;\n    }\n    close() {\n      const state = preparedStates.get(this);\n      if (state.closed) return;\n      state.closed = true;\n      state.instance.plans.delete(this);\n      if (!state.instance.trapped) state.instance.guard(() => state.instance.exports.engine_release_prepared(state.handle));\n    }\n  };\n  var Instance = class {\n    #certifiedAlgebraicCount;\n    constructor(exports, memory, calls, certifiedAlgebraicCount) {\n      this.exports = exports;\n      this.memory = memory;\n      this.calls = calls;\n      this.#certifiedAlgebraicCount = certifiedAlgebraicCount;\n      this.trapped = false;\n      this.encoder = new TextEncoder();\n      this.decoder = new TextDecoder();\n      this.inputPtr = 0;\n      this.inputCapacity = 0;\n      this.plans = /* @__PURE__ */ new Set();\n      this.generation = 0;\n    }\n    /** The number of calls of the engine into WASI since the instance was created. */\n    wasiCalls() {\n      return this.calls();\n    }\n    /** The size of the memory of the instance in bytes. */\n    memoryBytes() {\n      return this.memory.buffer.byteLength;\n    }\n    /**\n     * The statistics of the integrator of the last simulation: an object of the names of\n     * `STATS_NAMES` to numbers (`engine_stats_ptr`), the counts and, after them, the times and\n     * steps of the state of the solver.\n     */\n    stats() {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const ptr = this.guard(() => this.exports.engine_stats_ptr()) >>> 0;\n      const view = new DataView(this.memory.buffer, ptr, 8 * STATS_NAMES.length);\n      return Object.fromEntries(\n        STATS_NAMES.map((name, i) => [\n          name,\n          i < STATS_COUNTS ? Number(view.getBigUint64(8 * i, true)) : view.getFloat64(8 * i, true)\n        ])\n      );\n    }\n    /** The address of the output of the last call in the memory (aligned to 8). */\n    outputAddress() {\n      return this.exports.engine_output_ptr() >>> 0;\n    }\n    /**\n     * Simulates a request (an object of the contract `simulation/1` or its JSON text); gives\n     * `{ columns, nRows, values }`, the values a `Float64Array` of the rows, row major, and\n     * `rootGuard`, the state of the guard of the roots at the end, for a request which carried\n     * `root_guard`. The result does not depend on the simulations before. An error of the engine\n     * is an `EngineError`.\n     *\n     * The values are a copy of the memory of the engine by default, which a caller owns and\n     * keeps. `{ borrow: true }` hands out the view of that memory instead, without a copy, which\n     * is the values of the result until the next call of the engine and then the values of\n     * another result or, after the memory grew, of nothing: a borrowed table carries\n     * `borrowed: true`, the `generation` it was read in, `valid()` and `copy()`, which refuses a\n     * stale view, and a caller which keeps its values past the next call copies them. `{ into:\n     * target }` reads them into a `Float64Array` of the caller, which reuses it across calls\n     * (5x the speed of the copy of a result of 3 MiB, since it allocates nothing); a `target`\n     * too small for the result is refused and a larger one is filled from the start, the table\n     * holding its first `nRows * columns.length` values.\n     */\n    simulate(request, { borrow = false, into = null } = {}) {\n      const code = this.call(this.exports.engine_simulate, jsonText(request));\n      const output = this.output({ borrow, into });\n      if (code === 0 && output.table) return output.table;\n      if (code === 1 && output.error) throw output.error;\n      throw new EngineError("internal", `engine_simulate returned ${code} with the output ${JSON.stringify(output.header)}`);\n    }\n    /**\n     * A stepper of the model (since 0.49.0): an instance of its own in the memory of this one,\n     * advanced from a given state one interval at a time, see `stepper.mjs`. `settings` are the\n     * settings of the integrator of `simulation/1`, every field left out at its default, `changes`\n     * the pre-initialization values of a request (an object, a `Map` or pairs of id and value).\n     */\n    stepper(options = {}) {\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      return createStepper(this, options);\n    }\n    /** Writes doubles into the input buffer of the engine and gives their address (aligned to 8). */\n    writeDoubles(values) {\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i += 1) view.setFloat64(i * 8, values[i], true);\n      return ptr;\n    }\n    /**\n     * The header and the values of the output of a call which answers a header with values behind\n     * it (the calls of a stepper), the values a new `Float64Array`; throws the error of an output of\n     * an error.\n     */\n    valuesOutput(code, name) {\n      const { header, error, read } = this.readOutput();\n      if (code !== 0) throw error ?? new EngineError("internal", `${name} returned ${code} without an error`);\n      if (error) throw error;\n      const n = read.available / 8;\n      if (!Number.isInteger(n)) throw new EngineError("internal", `the output of ${name} holds no whole doubles`);\n      return { header, values: read.doubles(n) };\n    }\n    /** Prepares fixed request structure once; varying IDs define the raw value order. */\n    prepare(request, { varying = [] } = {}) {\n      if (!["engine_prepare", "engine_simulate_prepared", "engine_release_prepared"].every((name) => typeof this.exports[name] === "function")) {\n        throw new UnsupportedError("this engine does not support prepared requests");\n      }\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (this.plans.size >= 32) throw new EngineError("request", "prepared request limit reached (32)");\n      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? JSON.parse(request) : request, varying }));\n      const output = this.output();\n      if (code !== 0) throw output.error ?? new EngineError("internal", "engine_prepare failed without an error");\n      const { prepared: handle2, n_values: nValues } = output.header;\n      if (!Number.isInteger(handle2) || !Number.isSafeInteger(nValues) || nValues < 0) throw new EngineError("internal", "invalid prepared request output");\n      const plan = new PreparedSimulation(preparedStates, { instance: this, handle: handle2, nValues, closed: false });\n      this.plans.add(plan);\n      return plan;\n    }\n    simulatePrepared(plan, values = []) {\n      const state = preparedStates.get(plan);\n      if (!state || state.instance !== this || state.closed) throw new EngineError("request", "foreign or closed prepared request");\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (!Array.isArray(values) && !(values instanceof Float64Array) || values.length !== state.nValues || values.findIndex((value) => !Number.isFinite(value)) >= 0) {\n        throw new EngineError("request", `prepared request requires ${state.nValues} finite values`);\n      }\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i++) view.setFloat64(i * 8, values[i], true);\n      const code = this.guard(() => this.exports.engine_simulate_prepared(state.handle, ptr, values.length));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (output.error) throw output.error;\n      throw new EngineError("internal", "engine_simulate_prepared returned invalid output");\n    }\n    inputBuffer(length) {\n      if (length > this.inputCapacity) {\n        const capacity = Math.max(length, this.inputCapacity * 2, 256);\n        const ptr = this.guard(() => this.exports.engine_alloc(capacity)) >>> 0;\n        if (!ptr) throw new EngineError("internal", "engine_alloc found no memory for the input");\n        if (this.inputCapacity) this.guard(() => this.exports.engine_free(this.inputPtr, this.inputCapacity));\n        this.inputPtr = ptr;\n        this.inputCapacity = capacity;\n      }\n      return this.inputPtr;\n    }\n    /** Loads the description (`engine_load`). */\n    load(descText, id) {\n      const before = this.calls();\n      const code = this.call(this.exports.engine_load, descText);\n      if (code !== 0) {\n        const { error } = this.output();\n        const message = error?.kind === "load" ? error.detail : `engine_load failed: ${error?.message}`;\n        throw new Error(`the engine refuses the description of model ${id}: ${message}`);\n      }\n      if (this.#certifiedAlgebraicCount > 0 && typeof this.exports.engine_set_root_certificate === "function" && JSON.parse(descText).n_algebraic === this.#certifiedAlgebraicCount) {\n        this.guard(() => this.exports.engine_set_root_certificate(1));\n      }\n      this.loadCalls = this.calls() - before;\n    }\n    /** Calls `engine_load` or `engine_simulate` with `text` in a buffer of the engine. */\n    call(fn, text) {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const bytes = this.encoder.encode(text);\n      const ptr = this.inputBuffer(bytes.length);\n      new Uint8Array(this.memory.buffer, ptr, bytes.length).set(bytes);\n      this.generation += 1;\n      const code = this.guard(() => fn(ptr, bytes.length));\n      return code;\n    }\n    /**\n     * Runs a call of the engine; whatever it throws marks the instance and is an `EngineError`\n     * `internal` ([`trapError`]), as a trap of the wasmtime host, but `WasiExit`.\n     */\n    guard(call) {\n      try {\n        return call();\n      } catch (error) {\n        this.trapped = true;\n        if (error instanceof WasiExit) throw error;\n        let panic = null;\n        try {\n          const { error: e } = this.output();\n          if (e?.engineKind === "panic") panic = e.detail;\n        } catch {\n        }\n        throw trapError(error, panic);\n      }\n    }\n    /**\n     * The output of the last call: `{ header, table }` or `{ header, error }`. `borrow` gives\n     * the values as a view of the memory and `into` reads them into an array of the caller, see\n     * `simulate`; the table then carries `borrowed`, the `generation` it was read in and\n     * `valid()`, and a borrowed one `copy()`.\n     */\n    output({ borrow = false, into = null } = {}) {\n      if (borrow && into) throw new EngineError("request", "a result is borrowed or read into an array of the caller, not both");\n      const { header, error, read } = this.readOutput();\n      if (error) return { header, error };\n      if (header.prepared !== void 0) return { header };\n      const { columns, n_rows: nRows } = header;\n      const n = nRows * columns.length;\n      if (8 * n !== read.available) {\n        throw new EngineError(\n          "internal",\n          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`\n        );\n      }\n      const values = borrow ? read.view(n) : into ? read.into(into, n) : read.doubles(n);\n      const table = { columns, nRows, values };\n      if (borrow) {\n        const generation = this.generation;\n        const instance = this;\n        table.borrowed = true;\n        table.generation = generation;\n        table.valid = () => instance.generation === generation;\n        table.copy = () => {\n          if (instance.generation !== generation) {\n            throw new EngineError("request", `the borrowed result of the generation ${generation} is stale, the engine is at ${instance.generation}; copy a result before the next call of the engine`);\n          }\n          return values.slice();\n        };\n      }\n      if (header.root_guard !== void 0) table.rootGuard = header.root_guard;\n      return { header, table };\n    }\n    /**\n     * The output of the last call, read once for every caller (`output`, `valuesOutput`): its\n     * header, the `EngineError` of a header of an error, and `read`, the bytes after the header\n     * (`available`) and the first `n` values behind the header, which the output being aligned to\n     * 8 makes a view of the memory, in three forms, all of them keeping the bits (NaN payloads\n     * too): `doubles(n)` a new `Float64Array` of its own (the view copied once, since the next\n     * call reuses the memory and growing it detaches every view of it), `into(target, n)` the\n     * values read into an array of the caller, which it reuses across calls (5x the speed of\n     * `doubles` for a result of 3 MiB, since it allocates nothing), and `view(n)` the view\n     * itself, which no copy at all: it is the values of the engine until the next call of it,\n     * see `simulate` and `Instance.generation`.\n     */\n    readOutput() {\n      const ptr = this.exports.engine_output_ptr() >>> 0;\n      const len = this.exports.engine_output_len() >>> 0;\n      const buffer = this.memory.buffer;\n      if (len < 4 || ptr + len > buffer.byteLength) {\n        throw new EngineError("internal", "the output of the engine is outside of the memory");\n      }\n      const view = new DataView(buffer, ptr, len);\n      const headerLength = view.getUint32(0, true);\n      if (4 + headerLength > len) {\n        throw new EngineError("internal", "the header of the output of the engine is cut off");\n      }\n      const header = JSON.parse(this.decoder.decode(new Uint8Array(buffer, ptr + 4, headerLength)));\n      let error = null;\n      if (header.error) {\n        const { kind, message, flag, time } = header.error;\n        const known = ["load", "request", "unsupported", "integration"];\n        error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);\n        error.detail = message;\n        error.engineKind = kind;\n      }\n      const start = Math.min(4 + headerLength + 7 & ~7, len);\n      const read = {\n        available: len - start,\n        doubles(n) {\n          if (LITTLE_ENDIAN) return new Float64Array(buffer, ptr + start, n).slice();\n          const values = new Float64Array(n);\n          for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n          return values;\n        },\n        view(n) {\n          if (!LITTLE_ENDIAN) {\n            throw new EngineError("unsupported", "the memory of the engine is little endian, this host is not, so its values are read with a copy");\n          }\n          return new Float64Array(buffer, ptr + start, n);\n        },\n        into(target, n) {\n          if (target.length < n) {\n            throw new EngineError("request", `the array of ${target.length} values does not hold the ${n} values of the result`);\n          }\n          const values = target.length === n ? target : target.subarray(0, n);\n          if (LITTLE_ENDIAN) values.set(new Float64Array(buffer, ptr + start, n));\n          else for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n          return values;\n        }\n      };\n      return { header, error, read };\n    }\n  };\n  function trapError(error, panic = null) {\n    const what = error instanceof WebAssembly.RuntimeError ? "trapped" : `failed (${error?.name ?? "Error"})`;\n    const message = `engine.wasm ${what}: ${error?.message ?? String(error)}${panic ? ` (${panic})` : ""}`;\n    const mapped = new EngineError("internal", message);\n    mapped.cause = error;\n    return mapped;\n  }\n\n  // worker.mjs\n  var runtime = null;\n  var models = /* @__PURE__ */ new Map();\n  var post = null;\n  var queue = Promise.resolve();\n  function errorFields(error) {\n    const fields = { name: error?.name ?? "Error", message: error?.message ?? String(error) };\n    for (const name of ["kind", "detail", "flag", "time"]) {\n      if (error?.[name] !== void 0) fields[name] = error[name];\n    }\n    return fields;\n  }\n  async function instanceOf(key) {\n    const model = models.get(key);\n    if (!model) throw new Error(`the pool posted no model ${key} to this worker`);\n    if (!runtime) throw new Error("the pool posted no runtime to this worker");\n    if (!model.instance) model.instance = (await runtime).instantiate(model.module, model.description);\n    try {\n      return await model.instance;\n    } catch (error) {\n      model.instance = null;\n      throw error;\n    }\n  }\n  async function handle(message) {\n    switch (message.type) {\n      case "init":\n        runtime = createRuntime({ engine: message.engine, mathlib: message.mathlib, maxMemoryPages: message.maxMemoryPages });\n        runtime.catch(() => {\n        });\n        return;\n      case "model":\n        models.set(message.key, { module: message.module, description: message.description, instance: null, plans: /* @__PURE__ */ new Map(), definitions: /* @__PURE__ */ new Map() });\n        return;\n      case "releasePrepared": {\n        const model = models.get(message.key);\n        model?.plans.get(message.planId)?.close();\n        model?.plans.delete(message.planId);\n        model?.definitions.delete(message.planId);\n        return;\n      }\n      case "removeModel":\n        for (const plan of models.get(message.key)?.plans.values() ?? []) plan.close();\n        models.delete(message.key);\n        return;\n      case "prepare":\n      case "simulatePrepared":\n      case "simulate": {\n        let instance = null;\n        try {\n          instance = await instanceOf(message.key);\n          const model = models.get(message.key);\n          let plan;\n          if (message.type !== "simulate") {\n            if (message.request !== void 0) model.definitions.set(message.planId, { request: message.request, varying: message.varying });\n            plan = model.plans.get(message.planId);\n            if (!plan) {\n              const definition = model.definitions.get(message.planId);\n              if (!definition) throw new Error("missing prepared request definition");\n              plan = instance.prepare(definition.request, { varying: definition.varying });\n              model.plans.set(message.planId, plan);\n            }\n          }\n          if (message.type === "prepare") {\n            post({ type: "prepared", id: message.id, nValues: plan.nValues });\n            return;\n          }\n          const { columns, nRows, values, rootGuard } = plan ? instance.simulatePrepared(plan, message.values) : instance.simulate(message.request);\n          post({ type: "result", id: message.id, columns, nRows, values, rootGuard }, [values.buffer]);\n        } catch (error) {\n          if (instance?.trapped) {\n            const model = models.get(message.key);\n            model.instance = null;\n            model.plans.clear();\n          }\n          post({ type: "error", id: message.id, error: errorFields(error) });\n        }\n        return;\n      }\n      default:\n        throw new Error(`a message of the unknown type ${message.type}`);\n    }\n  }\n  function receive(message) {\n    queue = queue.then(() => handle(message)).catch((error) => console.error("sbmlsim-core worker:", error));\n  }\n  if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {\n    post = (message, transfer = []) => globalThis.postMessage(message, transfer);\n    globalThis.addEventListener("message", (event) => receive(event.data));\n  } else {\n    const specifier = "node:worker_threads";\n    import(specifier).then(({ parentPort }) => {\n      if (!parentPort) throw new Error("worker.mjs runs as a Web Worker or as a worker thread of Node");\n      post = (message, transfer = []) => parentPort.postMessage(message, transfer);\n      parentPort.on("message", receive);\n    });\n  }\n})();\n';
+  var WORKER_SOURCE = '(() => {\n  // calls.mjs\n  var LITTLE_ENDIAN = new Uint8Array(new Float64Array([1]).buffer)[7] === 63;\n  var I64 = [-(2n ** 63n), 2n ** 63n - 1n];\n  var U64_MAX = 2n ** 64n - 1n;\n  var KINDS = Object.freeze({\n    /** numbers of any shape */\n    array: (request, value, what) => request.doubles(value, what),\n    number: (request, value, what) => request.number(value, what),\n    integer: (request, value, what) => request.integer(value, what),\n    seed: (request, value, what) => request.integer(value, what, U64_MAX),\n    boolean: (request, value, what) => {\n      if (typeof value !== "boolean") throw new TypeError(`${request.name}(): ${what} is a boolean`);\n      return value;\n    },\n    text: (request, value, what) => {\n      if (typeof value !== "string") throw new TypeError(`${request.name}(): ${what} is a string`);\n      return value;\n    },\n    /** texts, each as `String` writes it (`str` of python) */\n    strings: (request, value, what) => {\n      if (value === null || typeof value === "string" || typeof value[Symbol.iterator] !== "function") {\n        throw new TypeError(`${request.name}(): ${what} is an array of strings`);\n      }\n      return Array.from(value, String);\n    }\n  });\n  var NON_FINITE = Object.freeze({ inf: Infinity, "-inf": -Infinity, nan: NaN });\n  function seedDigits(seed, what) {\n    if (seed === void 0 || seed === null) return void 0;\n    const valid = typeof seed === "bigint" ? seed >= 0n && seed <= U64_MAX : Number.isSafeInteger(seed) && seed >= 0;\n    if (!valid) {\n      throw new RangeError(`${what} is an integer of [0, 2^64), a bigint past 2^53, not ${String(seed)}`);\n    }\n    return seed.toString();\n  }\n  var U64_MASK = (1n << 64n) - 1n;\n  function withSeed(text, digits) {\n    if (digits === void 0) return text;\n    return text === "{}" ? `{"seed":${digits}}` : `${text.slice(0, -1)},"seed":${digits}}`;\n  }\n  var BIG_SEED = /("seed"\\s*:\\s*)([0-9]{16,})(?=\\s*[,}\\]])/g;\n  function u64Mark() {\n    const bits = Array.from(\n      globalThis.crypto.getRandomValues(new Uint32Array(2)),\n      (word) => word.toString(16).padStart(8, "0")\n    ).join("");\n    return { text: `u64:${bits}:`, json: `\\\\u0001u64:${bits}:` };\n  }\n  function integerOf(digits) {\n    const value = Number(digits);\n    return Number.isSafeInteger(value) ? value : BigInt(digits);\n  }\n  function parseJson(text) {\n    BIG_SEED.lastIndex = 0;\n    if (!BIG_SEED.test(text)) return JSON.parse(text);\n    const mark = u64Mark();\n    return JSON.parse(\n      text.replace(BIG_SEED, (_, field, digits) => `${field}"${mark.json}${digits}"`),\n      (_key, value) => typeof value === "string" && value.startsWith(mark.text) ? integerOf(value.slice(mark.text.length)) : value\n    );\n  }\n  function stringifyJson(value, replacer) {\n    let mark;\n    const text = JSON.stringify(value, function replace(key, item) {\n      const replaced = replacer === void 0 ? item : replacer.call(this, key, item);\n      if (typeof replaced !== "bigint") return replaced;\n      mark ??= u64Mark();\n      return `${mark.text}${replaced}`;\n    });\n    if (mark === void 0) return text;\n    return text.replaceAll(new RegExp(`"\\\\${mark.json}(-?[0-9]+)"`, "g"), "$1");\n  }\n\n  // stepper.mjs\n  var STEPPER_EXPORTS = [\n    "engine_stepper_new",\n    "engine_stepper_advance",\n    "engine_stepper_set_state",\n    "engine_stepper_state",\n    "engine_stepper_parameters",\n    "engine_stepper_set_parameters",\n    "engine_stepper_set_values",\n    "engine_stepper_readout",\n    "engine_stepper_values",\n    "engine_stepper_copy",\n    "engine_stepper_release"\n  ];\n  var TOKEN = /* @__PURE__ */ Symbol("stepper");\n  function pairsOf(values, what) {\n    let pairs;\n    if (values instanceof Map) pairs = [...values];\n    else if (values !== null && typeof values === "object" && typeof values[Symbol.iterator] === "function") {\n      pairs = [...values];\n    } else if (values !== null && typeof values === "object") pairs = Object.entries(values);\n    else throw new TypeError(`${what} are neither an object nor pairs of id and value`);\n    for (const pair of pairs) {\n      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") {\n        throw new TypeError(`${what} are no pairs of an id and a value`);\n      }\n    }\n    return pairs;\n  }\n  function doublesOf(values, what) {\n    if (values instanceof Float64Array) return values;\n    if (Array.isArray(values) || ArrayBuffer.isView(values)) return Float64Array.from(values, Number);\n    throw new TypeError(`${what} is no array of numbers`);\n  }\n  function stateIdsOf(description) {\n    return description.states.map(\n      (state) => state.kind?.species?.stores_concentration ? `[${state.id}]` : state.id\n    );\n  }\n  function createStepper(instance, { settings = {}, changes = {}, seed } = {}) {\n    if (!STEPPER_EXPORTS.every((name) => typeof instance.exports[name] === "function")) {\n      throw new UnsupportedError("this engine has no steppers");\n    }\n    if (settings === null || typeof settings !== "object" || Array.isArray(settings)) {\n      throw new TypeError("the settings of a stepper are no object");\n    }\n    const pairs = pairsOf(changes, "the changes of a stepper");\n    for (const [id, value] of pairs) {\n      if (typeof value !== "number" || !Number.isFinite(value)) {\n        throw new TypeError(`the change of ${id} is ${value}, no finite number`);\n      }\n    }\n    const input = withSeed(JSON.stringify({ settings, changes: pairs }), seedDigits(seed, "the seed of a stepper"));\n    const code = instance.call(instance.exports.engine_stepper_new, input);\n    const { header, values } = instance.valuesOutput(code, "engine_stepper_new");\n    const shared = {\n      instance,\n      stateIds: stateIdsOf(instance.description),\n      parameterIds: instance.description.parameters.map((p) => p.id),\n      parameterIndex: /* @__PURE__ */ new Map()\n    };\n    instance.description.parameters.forEach((p, at) => {\n      if (!shared.parameterIndex.has(p.id)) shared.parameterIndex.set(p.id, at);\n    });\n    return new Stepper(TOKEN, shared, header, values);\n  }\n  var Stepper = class _Stepper {\n    constructor(token, shared, { stepper, time }, state) {\n      if (token !== TOKEN) throw new TypeError("use instance.stepper()");\n      this._shared = shared;\n      this._id = stepper;\n      this._time = time;\n      this._state = state;\n      this._readout = null;\n      this._closed = false;\n    }\n    /** The selection of every value of the state: `[S]` of a species which stores its concentration. */\n    get stateIds() {\n      return [...this._shared.stateIds];\n    }\n    /** The ids of the parameters of the model, in their order. */\n    get parameterIds() {\n      return [...this._shared.parameterIds];\n    }\n    /** The state, a new `Float64Array` in the order of `stateIds`. */\n    get state() {\n      this._check();\n      return Float64Array.from(this._state);\n    }\n    /** The time of the state. */\n    get time() {\n      this._check();\n      return this._time;\n    }\n    /** The parameters, a new `Float64Array` in the order of `parameterIds`. */\n    get parameters() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_parameters(this._id));\n      return instance.valuesOutput(code, "engine_stepper_parameters").values;\n    }\n    /**\n     * Integrates from `state` at `t0` (the state and the time of the stepper without them) to `t1`\n     * and gives `{ state, time, steps, rejected }`; the stepper holds that state afterwards.\n     */\n    advance(t1, { state, t0 } = {}) {\n      const instance = this._instance();\n      const y = state === void 0 || state === null ? this._state : doublesOf(state, "the state");\n      const start = t0 === void 0 || t0 === null ? this._time : Number(t0);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_advance(this._id, ptr, y.length, start, Number(t1))\n      );\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_advance");\n      this._state = values;\n      this._time = header.time;\n      return { state: Float64Array.from(values), time: header.time, steps: header.steps, rejected: header.rejected };\n    }\n    /** Sets the state and its time (the time of the stepper without one), without integrating. */\n    setState(state, time) {\n      const instance = this._instance();\n      const y = Float64Array.from(doublesOf(state, "the state"));\n      const t = time === void 0 || time === null ? this._time : Number(time);\n      const ptr = instance.writeDoubles(y);\n      const code = instance.guard(() => instance.exports.engine_stepper_set_state(this._id, ptr, y.length, t));\n      instance.valuesOutput(code, "engine_stepper_set_state");\n      this._state = y;\n      this._time = t;\n    }\n    /** Sets parameters by their id (an object, a `Map` or pairs) for the advances after it. */\n    setParameters(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the parameters");\n      const flat = new Float64Array(2 * pairs.length);\n      pairs.forEach(([id, value], i) => {\n        const at = this._shared.parameterIndex.get(id);\n        if (at === void 0) {\n          throw new EngineError("request", `model ${instance.description.id} has no parameter ${id}`);\n        }\n        flat[2 * i] = at;\n        flat[2 * i + 1] = typeof value === "number" ? value : NaN;\n      });\n      const ptr = instance.writeDoubles(flat);\n      const code = instance.guard(\n        () => instance.exports.engine_stepper_set_parameters(this._id, ptr, pairs.length)\n      );\n      instance.valuesOutput(code, "engine_stepper_set_parameters");\n    }\n    /**\n     * Sets values by selection (an object, a `Map` or pairs), one after the other in their order:\n     * `S` the amount of a species, `[S]` its concentration (converted with the size of its\n     * compartment at that point), any other id the value of its entity; a compartment keeps the\n     * amounts of the species which store their amount (a species which stores its concentration\n     * keeps it). Each value a finite number.\n     */\n    setValues(values) {\n      const instance = this._instance();\n      const pairs = pairsOf(values, "the values");\n      for (const [id, value] of pairs) {\n        if (typeof value !== "number" || !Number.isFinite(value)) {\n          throw new TypeError(`the value of ${id} is ${value}, no finite number`);\n        }\n      }\n      const code = instance.guard(() => {\n        const bytes = instance.encoder.encode(JSON.stringify(pairs));\n        const ptr = instance.inputBuffer(bytes.length);\n        new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n        return instance.exports.engine_stepper_set_values(this._id, ptr, bytes.length);\n      });\n      const { header, values: state } = instance.valuesOutput(code, "engine_stepper_set_values");\n      this._state = state;\n      this._time = header.time;\n    }\n    /**\n     * The values of the selections at the time and the state of the stepper, a `Float64Array` in\n     * their order: the selections of a simulation, the rates of change `X\'` and the elasticities\n     * `uec(R, S)` (see `Readout` of the engine); the selections are resolved once and kept for the\n     * reads of the same ones.\n     */\n    values(selections) {\n      const instance = this._instance();\n      if (!Array.isArray(selections) || !selections.every((id) => typeof id === "string")) {\n        throw new TypeError("the selections are no array of ids");\n      }\n      const key = JSON.stringify(selections);\n      if (this._readout !== key) {\n        const code2 = instance.guard(() => {\n          const bytes = instance.encoder.encode(key);\n          const ptr = instance.inputBuffer(bytes.length);\n          new Uint8Array(instance.memory.buffer, ptr, bytes.length).set(bytes);\n          return instance.exports.engine_stepper_readout(this._id, ptr, bytes.length);\n        });\n        this._readout = null;\n        instance.valuesOutput(code2, "engine_stepper_readout");\n        this._readout = key;\n      }\n      const code = instance.guard(() => instance.exports.engine_stepper_values(this._id));\n      return instance.valuesOutput(code, "engine_stepper_values").values;\n    }\n    /** A copy by its state in the same instance, which advances with the bits of this one. */\n    copy() {\n      const instance = this._instance();\n      const code = instance.guard(() => instance.exports.engine_stepper_copy(this._id));\n      const { header, values } = instance.valuesOutput(code, "engine_stepper_copy");\n      return new _Stepper(TOKEN, this._shared, header, values);\n    }\n    /** Releases the stepper in its instance; a repeated close is harmless. */\n    close() {\n      if (this._closed) return;\n      this._closed = true;\n      const { instance } = this._shared;\n      if (!instance.trapped) instance.guard(() => instance.exports.engine_stepper_release(this._id));\n    }\n    /** Throws for a closed stepper. */\n    _check() {\n      if (this._closed) throw new EngineError("request", "the stepper is closed");\n    }\n    /** The instance of an open stepper which did not trap. */\n    _instance() {\n      this._check();\n      const { instance } = this._shared;\n      if (instance.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      return instance;\n    }\n  };\n\n  // loader.mjs\n  var MODEL_CONTRACT = "model/2";\n  var MAX_MEMORY_PAGES = 65536;\n  var ENGINE_SECTION = "sbmlsim.engine";\n  var ENGINE_OUTPUT_FORMAT = 2;\n  var WASI = "wasi_snapshot_preview1";\n  var ENGINE_EXPORTS = [\n    "engine_alloc",\n    "engine_free",\n    "engine_load",\n    "engine_simulate",\n    "engine_output_ptr",\n    "engine_output_len",\n    "engine_stats_ptr"\n  ];\n  var STATS_NAMES = [\n    "steps",\n    "rhs_evals",\n    "jacobian_evals",\n    "jacobian_rhs_evals",\n    "jacobian_fallbacks",\n    "linear_setups",\n    "error_test_failures",\n    "nonlinear_iterations",\n    "nonlinear_convergence_failures",\n    "root_evals",\n    "integrations",\n    "probe_rhs_evals",\n    "steady_state_rhs_evals",\n    "linear_iterations",\n    "linear_convergence_failures",\n    "jacobian_vector_evals",\n    "preconditioner_evals",\n    "preconditioner_solves",\n    "sensitivity_rhs_evals",\n    "sensitivity_model_rhs_evals",\n    "sensitivity_jac_p_evals",\n    "stability_order_reductions",\n    "last_order",\n    "current_order",\n    "actual_initial_time_step",\n    "last_time_step",\n    "current_time_step",\n    "current_time"\n  ];\n  var STATS_COUNTS = 24;\n  var LITTLE_ENDIAN2 = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;\n  var EngineError = class extends Error {\n    constructor(kind, message, { flag, time } = {}) {\n      super(`${kind}: ${message}`);\n      this.name = "EngineError";\n      this.kind = kind;\n      this.detail = message;\n      if (flag !== void 0) this.flag = flag;\n      if (time !== void 0) this.time = time === null ? NaN : time;\n    }\n  };\n  var UnsupportedError = class extends EngineError {\n    constructor(message) {\n      super("unsupported", message);\n      this.name = "UnsupportedError";\n    }\n  };\n  var WasiExit = class extends Error {\n    constructor(code) {\n      super(`engine.wasm called proc_exit(${code})`);\n      this.name = "WasiExit";\n      this.code = code;\n    }\n  };\n  async function toModule(source, what) {\n    if (source instanceof WebAssembly.Module) return source;\n    try {\n      return await WebAssembly.compile(source);\n    } catch (error) {\n      throw new Error(`${what} does not compile: ${error.message}`);\n    }\n  }\n  function memoryMinimum(engineModule) {\n    const sections = WebAssembly.Module.customSections(engineModule, ENGINE_SECTION);\n    if (sections.length !== 1) {\n      throw new Error(\n        `engine.wasm has no custom section ${ENGINE_SECTION} with the minimum of its memory and the version of its output (the build script of sbmlsim-host adds it)`\n      );\n    }\n    const { memory_minimum_pages: pages, output_format: format } = JSON.parse(\n      new TextDecoder().decode(sections[0])\n    );\n    if (format === void 0) {\n      throw new Error(\n        `engine.wasm declares no output format in its section ${ENGINE_SECTION}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (format !== ENGINE_OUTPUT_FORMAT) {\n      throw new Error(\n        `engine.wasm writes the output format ${format}, this loader reads ${ENGINE_OUTPUT_FORMAT}`\n      );\n    }\n    if (!Number.isInteger(pages) || pages < 0 || pages > MAX_MEMORY_PAGES) {\n      throw new Error(`engine.wasm declares a memory of ${pages} pages`);\n    }\n    return pages;\n  }\n  function wasiImports(engineModule, getMemory, out) {\n    let calls = 0;\n    const decoders = /* @__PURE__ */ new Map();\n    const lines = /* @__PURE__ */ new Map();\n    const view = () => new DataView(getMemory().buffer);\n    const write = (fd, bytes) => {\n      if (!decoders.has(fd)) decoders.set(fd, new TextDecoder());\n      let text = (lines.get(fd) ?? "") + decoders.get(fd).decode(bytes, { stream: true });\n      let newline;\n      while ((newline = text.indexOf("\\n")) >= 0) {\n        (fd === 2 ? out.error : out.log)(text.slice(0, newline));\n        text = text.slice(newline + 1);\n      }\n      lines.set(fd, text);\n    };\n    const provided = {\n      fd_write(fd, iovs, iovsLen, nwritten) {\n        calls += 1;\n        if (fd !== 1 && fd !== 2) return 8;\n        const memory = view();\n        let total = 0;\n        for (let i = 0; i < iovsLen >>> 0; i += 1) {\n          const ptr = memory.getUint32((iovs >>> 0) + 8 * i, true);\n          const len = memory.getUint32((iovs >>> 0) + 8 * i + 4, true);\n          write(fd, new Uint8Array(getMemory().buffer, ptr, len));\n          total += len;\n        }\n        memory.setUint32(nwritten >>> 0, total, true);\n        return 0;\n      },\n      proc_exit(code) {\n        calls += 1;\n        throw new WasiExit(code);\n      },\n      environ_get() {\n        calls += 1;\n        return 0;\n      },\n      environ_sizes_get(count, size) {\n        calls += 1;\n        const memory = view();\n        memory.setUint32(count >>> 0, 0, true);\n        memory.setUint32(size >>> 0, 0, true);\n        return 0;\n      },\n      clock_time_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI clock_time_get: the engine reads no clock");\n      },\n      random_get() {\n        calls += 1;\n        throw new Error("engine.wasm called WASI random_get: the engine draws no random bytes");\n      }\n    };\n    const imports = {};\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module !== WASI || kind !== "function") continue;\n      imports[name] = provided[name] ?? (() => {\n        calls += 1;\n        throw new Error(`engine.wasm called WASI ${name}, which the loader does not provide`);\n      });\n    }\n    return { imports, calls: () => calls };\n  }\n  function checkRuntime(engineModule, mathlibModule) {\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(engineModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if ((module === "model" || module === WASI) && kind === "function") continue;\n      else throw new Error(`engine.wasm imports ${module}.${name}`);\n    }\n    if (!memory) throw new Error("engine.wasm imports no memory");\n    const exports = new Set(WebAssembly.Module.exports(engineModule).map((e) => e.name));\n    for (const name of ENGINE_EXPORTS) {\n      if (!exports.has(name)) throw new Error(`engine.wasm does not export ${name}`);\n    }\n    const [mathImport] = WebAssembly.Module.imports(mathlibModule);\n    if (mathImport) {\n      throw new Error(\n        `mathlib.wasm imports ${mathImport.module}.${mathImport.name}, it imports nothing`\n      );\n    }\n  }\n  function validateModelBytes(source) {\n    const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : null;\n    if (!bytes || bytes.length < 8) throw new Error("model.wasm is not a WASM binary");\n    let pos = 8;\n    const leb = (end) => {\n      let value = 0;\n      for (let shift = 0; shift < 35 && pos < end; shift += 7) {\n        const byte = bytes[pos++];\n        value += (byte & 127) * 2 ** shift;\n        if (!(byte & 128)) return value;\n      }\n      throw new Error("invalid model.wasm section encoding");\n    };\n    while (pos < bytes.length) {\n      const id = bytes[pos++];\n      const length = leb(bytes.length);\n      const end = pos + length;\n      if (end > bytes.length) throw new Error("invalid model.wasm section length");\n      if (id === 1) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          if (bytes[pos++] !== 96) throw new Error("model.wasm has an unsupported type");\n          for (let vector = 0; vector < 2; vector++) {\n            const n = leb(end);\n            for (let j = 0; j < n; j++) {\n              if (pos >= end || ![127, 126, 125, 124, 123].includes(bytes[pos++])) {\n                throw new Error("model.wasm has an unsupported reference type");\n              }\n            }\n          }\n        }\n      }\n      if (id === 13) throw new Error("model.wasm must not define exception tags");\n      if ([4, 5, 8, 9, 11, 12].includes(id)) {\n        if (id === 8 || id === 12 || leb(end) !== 0) {\n          throw new Error("model.wasm must not define tables, memories, a start function, elements or data");\n        }\n      }\n      if (id === 6) {\n        const count = leb(end);\n        for (let i = 0; i < count; i++) {\n          const type = bytes[pos++];\n          if (![127, 126, 125, 124].includes(type)) throw new Error("model.wasm has an unsupported global type");\n          if (bytes[pos++] !== 0) throw new Error("model.wasm must not define mutable globals");\n          const op = bytes[pos++];\n          if (op === 65 || op === 66) {\n            let n = 0;\n            while (pos < end && n++ < 10 && bytes[pos++] & 128) {\n            }\n          } else if (op === 67) pos += 4;\n          else if (op === 68) pos += 8;\n          else throw new Error("model.wasm has an unsupported global initializer");\n          if (pos >= end || bytes[pos++] !== 11) throw new Error("model.wasm has an invalid global initializer");\n        }\n      }\n      pos = end;\n    }\n  }\n  function checkModel(modelModule, mathlibModule) {\n    const math = new Set(\n      WebAssembly.Module.exports(mathlibModule).filter((e) => e.kind === "function").map((e) => e.name)\n    );\n    let memory = false;\n    for (const { module, name, kind } of WebAssembly.Module.imports(modelModule)) {\n      if (module === "env" && name === "memory" && kind === "memory") memory = true;\n      else if (module === "math" && kind === "function" && math.has(name)) continue;\n      else {\n        throw new Error(\n          `model.wasm imports ${module}.${name}, which is neither env.memory nor a function of mathlib`\n        );\n      }\n    }\n    if (!memory) throw new Error("model.wasm does not import env.memory");\n  }\n  function jsonText(value) {\n    return typeof value === "string" ? value : stringifyJson(value);\n  }\n  async function createRuntime({\n    engine,\n    mathlib,\n    console: out = globalThis.console,\n    maxMemoryPages = MAX_MEMORY_PAGES\n  }) {\n    const engineModule = await toModule(engine, "engine.wasm");\n    const mathlibModule = await toModule(mathlib, "mathlib.wasm");\n    checkRuntime(engineModule, mathlibModule);\n    const minimum = memoryMinimum(engineModule);\n    if (!Number.isSafeInteger(maxMemoryPages) || maxMemoryPages < minimum || maxMemoryPages > MAX_MEMORY_PAGES) {\n      throw new Error(`maxMemoryPages must be between ${minimum} and ${MAX_MEMORY_PAGES}`);\n    }\n    return {\n      /** The compiled modules, which a worker gets to create a runtime of its own. */\n      modules: { engine: engineModule, mathlib: mathlibModule },\n      /**\n       * Instantiates a model (a `WebAssembly.Module` or the bytes of `model.wasm`) with its\n       * description (the text of `model.json` or its object) and loads it into a new engine.\n       * Asynchronous (a Promise of the instance): bytes compile with `WebAssembly.compile`, which\n       * browsers require for modules above a few KB on the main thread.\n       */\n      async instantiate(modelWasm, description) {\n        const descText = jsonText(description);\n        const desc = typeof description === "string" ? JSON.parse(description) : description;\n        if (desc.contract !== MODEL_CONTRACT) {\n          throw new Error(`the description is of the contract ${desc.contract}, not ${MODEL_CONTRACT}`);\n        }\n        if (!(modelWasm instanceof WebAssembly.Module)) validateModelBytes(modelWasm);\n        const modelModule = await toModule(modelWasm, "model.wasm");\n        const history = WebAssembly.Module.customSections(modelModule, "sbmlsim.history");\n        const nDelays = desc.n_delays ?? 0;\n        if (history.length > 1 || history.length === 0 && nDelays !== 0) {\n          throw new Error("model.wasm history sites differ from its description");\n        }\n        if (history.length === 1) {\n          const info = new DataView(history[0]);\n          if (info.byteLength !== 8 || info.getUint32(0, true) !== 1 || info.getUint32(4, true) !== nDelays) {\n            throw new Error("model.wasm history metadata differs from its description");\n          }\n        }\n        checkModel(modelModule, mathlibModule);\n        const certificates = WebAssembly.Module.customSections(modelModule, "sbmlsim.roots");\n        const certificate = certificates.length === 1 && certificates[0].byteLength === 5 ? new DataView(certificates[0]) : null;\n        const certifiedAlgebraicCount = certificate?.getUint8(0) === 1 ? certificate.getUint32(1, true) : 0;\n        const memory = new WebAssembly.Memory({ initial: minimum, maximum: maxMemoryPages });\n        const wasi = wasiImports(engineModule, () => memory, out);\n        const math = await WebAssembly.instantiate(mathlibModule, {});\n        const model = await WebAssembly.instantiate(modelModule, {\n          env: { memory },\n          math: math.exports\n        });\n        let engineInstance;\n        try {\n          engineInstance = await WebAssembly.instantiate(engineModule, {\n            env: { memory },\n            model: model.exports,\n            [WASI]: wasi.imports\n          });\n        } catch (error) {\n          if (error instanceof WebAssembly.LinkError) {\n            throw new Error(`engine.wasm does not instantiate with the model: ${error.message}`);\n          }\n          throw error;\n        }\n        const instance = new Instance(engineInstance.exports, memory, wasi.calls, certifiedAlgebraicCount);\n        instance.description = desc;\n        if (engineInstance.exports._initialize) {\n          instance.guard(() => engineInstance.exports._initialize());\n        }\n        instance.initializeCalls = wasi.calls();\n        instance.load(descText, desc.id);\n        return instance;\n      }\n    };\n  }\n  var preparedStates = /* @__PURE__ */ new WeakMap();\n  var PreparedSimulation = class {\n    constructor(token, state) {\n      if (token !== preparedStates) throw new TypeError("use instance.prepare()");\n      preparedStates.set(this, state);\n    }\n    get nValues() {\n      return preparedStates.get(this).nValues;\n    }\n    close() {\n      const state = preparedStates.get(this);\n      if (state.closed) return;\n      state.closed = true;\n      state.instance.plans.delete(this);\n      if (!state.instance.trapped) state.instance.guard(() => state.instance.exports.engine_release_prepared(state.handle));\n    }\n  };\n  var Instance = class {\n    #certifiedAlgebraicCount;\n    constructor(exports, memory, calls, certifiedAlgebraicCount) {\n      this.exports = exports;\n      this.memory = memory;\n      this.calls = calls;\n      this.#certifiedAlgebraicCount = certifiedAlgebraicCount;\n      this.trapped = false;\n      this.encoder = new TextEncoder();\n      this.decoder = new TextDecoder();\n      this.inputPtr = 0;\n      this.inputCapacity = 0;\n      this.plans = /* @__PURE__ */ new Set();\n      this.generation = 0;\n    }\n    /** The number of calls of the engine into WASI since the instance was created. */\n    wasiCalls() {\n      return this.calls();\n    }\n    /** The size of the memory of the instance in bytes. */\n    memoryBytes() {\n      return this.memory.buffer.byteLength;\n    }\n    /**\n     * The statistics of the integrator of the last simulation: an object of the names of\n     * `STATS_NAMES` to numbers (`engine_stats_ptr`), the counts and, after them, the times and\n     * steps of the state of the solver.\n     */\n    stats() {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const ptr = this.guard(() => this.exports.engine_stats_ptr()) >>> 0;\n      const view = new DataView(this.memory.buffer, ptr, 8 * STATS_NAMES.length);\n      return Object.fromEntries(\n        STATS_NAMES.map((name, i) => [\n          name,\n          i < STATS_COUNTS ? Number(view.getBigUint64(8 * i, true)) : view.getFloat64(8 * i, true)\n        ])\n      );\n    }\n    /** The address of the output of the last call in the memory (aligned to 8). */\n    outputAddress() {\n      return this.exports.engine_output_ptr() >>> 0;\n    }\n    /**\n     * Simulates a request (an object of the contract `simulation/1` or its JSON text); gives\n     * `{ columns, nRows, values }`, the values a `Float64Array` of the rows, row major, and\n     * `rootGuard`, the state of the guard of the roots at the end, for a request which carried\n     * `root_guard`. The result does not depend on the simulations before. An error of the engine\n     * is an `EngineError`.\n     *\n     * The values are a copy of the memory of the engine by default, which a caller owns and\n     * keeps. `{ borrow: true }` hands out the view of that memory instead, without a copy, which\n     * is the values of the result until the next call of the engine and then the values of\n     * another result or, after the memory grew, of nothing: a borrowed table carries\n     * `borrowed: true`, the `generation` it was read in, `valid()` and `copy()`, which refuses a\n     * stale view, and a caller which keeps its values past the next call copies them. `{ into:\n     * target }` reads them into a `Float64Array` of the caller, which reuses it across calls\n     * (5x the speed of the copy of a result of 3 MiB, since it allocates nothing); a `target`\n     * too small for the result is refused and a larger one is filled from the start, the table\n     * holding its first `nRows * columns.length` values.\n     */\n    simulate(request, { borrow = false, into = null } = {}) {\n      const code = this.call(this.exports.engine_simulate, jsonText(request));\n      const output = this.output({ borrow, into });\n      if (code === 0 && output.table) return output.table;\n      if (code === 1 && output.error) throw output.error;\n      throw new EngineError("internal", `engine_simulate returned ${code} with the output ${JSON.stringify(output.header)}`);\n    }\n    /**\n     * A stepper of the model (since 0.49.0): an instance of its own in the memory of this one,\n     * advanced from a given state one interval at a time, see `stepper.mjs`. `settings` are the\n     * settings of the integrator of `simulation/1`, every field left out at its default, `changes`\n     * the pre-initialization values of a request (an object, a `Map` or pairs of id and value).\n     */\n    stepper(options = {}) {\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      return createStepper(this, options);\n    }\n    /** Writes doubles into the input buffer of the engine and gives their address (aligned to 8). */\n    writeDoubles(values) {\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i += 1) view.setFloat64(i * 8, values[i], true);\n      return ptr;\n    }\n    /**\n     * The header and the values of the output of a call which answers a header with values behind\n     * it (the calls of a stepper), the values a new `Float64Array`; throws the error of an output of\n     * an error.\n     */\n    valuesOutput(code, name) {\n      const { header, error, read } = this.readOutput();\n      if (code !== 0) throw error ?? new EngineError("internal", `${name} returned ${code} without an error`);\n      if (error) throw error;\n      const n = read.available / 8;\n      if (!Number.isInteger(n)) throw new EngineError("internal", `the output of ${name} holds no whole doubles`);\n      return { header, values: read.doubles(n) };\n    }\n    /** Prepares fixed request structure once; varying IDs define the raw value order. */\n    prepare(request, { varying = [] } = {}) {\n      if (!["engine_prepare", "engine_simulate_prepared", "engine_release_prepared"].every((name) => typeof this.exports[name] === "function")) {\n        throw new UnsupportedError("this engine does not support prepared requests");\n      }\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (this.plans.size >= 32) throw new EngineError("request", "prepared request limit reached (32)");\n      const code = this.call(this.exports.engine_prepare, jsonText({ request: typeof request === "string" ? parseJson(request) : request, varying }));\n      const output = this.output();\n      if (code !== 0) throw output.error ?? new EngineError("internal", "engine_prepare failed without an error");\n      const { prepared: handle2, n_values: nValues } = output.header;\n      if (!Number.isInteger(handle2) || !Number.isSafeInteger(nValues) || nValues < 0) throw new EngineError("internal", "invalid prepared request output");\n      const plan = new PreparedSimulation(preparedStates, { instance: this, handle: handle2, nValues, closed: false });\n      this.plans.add(plan);\n      return plan;\n    }\n    simulatePrepared(plan, values = []) {\n      const state = preparedStates.get(plan);\n      if (!state || state.instance !== this || state.closed) throw new EngineError("request", "foreign or closed prepared request");\n      if (this.trapped) throw new EngineError("internal", "the instance trapped before and is not used again");\n      if (!Array.isArray(values) && !(values instanceof Float64Array) || values.length !== state.nValues || values.findIndex((value) => !Number.isFinite(value)) >= 0) {\n        throw new EngineError("request", `prepared request requires ${state.nValues} finite values`);\n      }\n      const ptr = this.inputBuffer(values.length * 8);\n      const view = new DataView(this.memory.buffer, ptr, values.length * 8);\n      for (let i = 0; i < values.length; i++) view.setFloat64(i * 8, values[i], true);\n      const code = this.guard(() => this.exports.engine_simulate_prepared(state.handle, ptr, values.length));\n      const output = this.output();\n      if (code === 0 && output.table) return output.table;\n      if (output.error) throw output.error;\n      throw new EngineError("internal", "engine_simulate_prepared returned invalid output");\n    }\n    inputBuffer(length) {\n      if (length > this.inputCapacity) {\n        const capacity = Math.max(length, this.inputCapacity * 2, 256);\n        const ptr = this.guard(() => this.exports.engine_alloc(capacity)) >>> 0;\n        if (!ptr) throw new EngineError("internal", "engine_alloc found no memory for the input");\n        if (this.inputCapacity) this.guard(() => this.exports.engine_free(this.inputPtr, this.inputCapacity));\n        this.inputPtr = ptr;\n        this.inputCapacity = capacity;\n      }\n      return this.inputPtr;\n    }\n    /** Loads the description (`engine_load`). */\n    load(descText, id) {\n      const before = this.calls();\n      const code = this.call(this.exports.engine_load, descText);\n      if (code !== 0) {\n        const { error } = this.output();\n        const message = error?.kind === "load" ? error.detail : `engine_load failed: ${error?.message}`;\n        throw new Error(`the engine refuses the description of model ${id}: ${message}`);\n      }\n      if (this.#certifiedAlgebraicCount > 0 && typeof this.exports.engine_set_root_certificate === "function" && JSON.parse(descText).n_algebraic === this.#certifiedAlgebraicCount) {\n        this.guard(() => this.exports.engine_set_root_certificate(1));\n      }\n      this.loadCalls = this.calls() - before;\n    }\n    /** Calls `engine_load` or `engine_simulate` with `text` in a buffer of the engine. */\n    call(fn, text) {\n      if (this.trapped) {\n        throw new EngineError("internal", "the instance trapped before and is not used again");\n      }\n      const bytes = this.encoder.encode(text);\n      const ptr = this.inputBuffer(bytes.length);\n      new Uint8Array(this.memory.buffer, ptr, bytes.length).set(bytes);\n      this.generation += 1;\n      const code = this.guard(() => fn(ptr, bytes.length));\n      return code;\n    }\n    /**\n     * Runs a call of the engine; whatever it throws marks the instance and is an `EngineError`\n     * `internal` ([`trapError`]), as a trap of the wasmtime host, but `WasiExit`.\n     */\n    guard(call) {\n      try {\n        return call();\n      } catch (error) {\n        this.trapped = true;\n        if (error instanceof WasiExit) throw error;\n        let panic = null;\n        try {\n          const { error: e } = this.output();\n          if (e?.engineKind === "panic") panic = e.detail;\n        } catch {\n        }\n        throw trapError(error, panic);\n      }\n    }\n    /**\n     * The output of the last call: `{ header, table }` or `{ header, error }`. `borrow` gives\n     * the values as a view of the memory and `into` reads them into an array of the caller, see\n     * `simulate`; the table then carries `borrowed`, the `generation` it was read in and\n     * `valid()`, and a borrowed one `copy()`.\n     */\n    output({ borrow = false, into = null } = {}) {\n      if (borrow && into) throw new EngineError("request", "a result is borrowed or read into an array of the caller, not both");\n      const { header, error, read } = this.readOutput();\n      if (error) return { header, error };\n      if (header.prepared !== void 0) return { header };\n      const { columns, n_rows: nRows } = header;\n      const n = nRows * columns.length;\n      if (8 * n !== read.available) {\n        throw new EngineError(\n          "internal",\n          `the output of the engine does not hold ${nRows} rows of ${columns.length} columns`\n        );\n      }\n      const values = borrow ? read.view(n) : into ? read.into(into, n) : read.doubles(n);\n      const table = { columns, nRows, values };\n      if (borrow) {\n        const generation = this.generation;\n        const instance = this;\n        table.borrowed = true;\n        table.generation = generation;\n        table.valid = () => instance.generation === generation;\n        table.copy = () => {\n          if (instance.generation !== generation) {\n            throw new EngineError("request", `the borrowed result of the generation ${generation} is stale, the engine is at ${instance.generation}; copy a result before the next call of the engine`);\n          }\n          return values.slice();\n        };\n      }\n      if (header.root_guard !== void 0) table.rootGuard = header.root_guard;\n      return { header, table };\n    }\n    /**\n     * The output of the last call, read once for every caller (`output`, `valuesOutput`): its\n     * header, the `EngineError` of a header of an error, and `read`, the bytes after the header\n     * (`available`) and the first `n` values behind the header, which the output being aligned to\n     * 8 makes a view of the memory, in three forms, all of them keeping the bits (NaN payloads\n     * too): `doubles(n)` a new `Float64Array` of its own (the view copied once, since the next\n     * call reuses the memory and growing it detaches every view of it), `into(target, n)` the\n     * values read into an array of the caller, which it reuses across calls (5x the speed of\n     * `doubles` for a result of 3 MiB, since it allocates nothing), and `view(n)` the view\n     * itself, which no copy at all: it is the values of the engine until the next call of it,\n     * see `simulate` and `Instance.generation`.\n     */\n    readOutput() {\n      const ptr = this.exports.engine_output_ptr() >>> 0;\n      const len = this.exports.engine_output_len() >>> 0;\n      const buffer = this.memory.buffer;\n      if (len < 4 || ptr + len > buffer.byteLength) {\n        throw new EngineError("internal", "the output of the engine is outside of the memory");\n      }\n      const view = new DataView(buffer, ptr, len);\n      const headerLength = view.getUint32(0, true);\n      if (4 + headerLength > len) {\n        throw new EngineError("internal", "the header of the output of the engine is cut off");\n      }\n      const header = JSON.parse(this.decoder.decode(new Uint8Array(buffer, ptr + 4, headerLength)));\n      let error = null;\n      if (header.error) {\n        const { kind, message, flag, time } = header.error;\n        const known = ["load", "request", "unsupported", "integration"];\n        error = known.includes(kind) ? new EngineError(kind, message, { flag, time }) : new EngineError("internal", kind === "panic" ? `engine.wasm panicked: ${message}` : `an error of the unknown kind ${kind}: ${message}`);\n        error.detail = message;\n        error.engineKind = kind;\n      }\n      const start = Math.min(4 + headerLength + 7 & ~7, len);\n      const read = {\n        available: len - start,\n        doubles(n) {\n          if (LITTLE_ENDIAN2) return new Float64Array(buffer, ptr + start, n).slice();\n          const values = new Float64Array(n);\n          for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n          return values;\n        },\n        view(n) {\n          if (!LITTLE_ENDIAN2) {\n            throw new EngineError("unsupported", "the memory of the engine is little endian, this host is not, so its values are read with a copy");\n          }\n          return new Float64Array(buffer, ptr + start, n);\n        },\n        into(target, n) {\n          if (target.length < n) {\n            throw new EngineError("request", `the array of ${target.length} values does not hold the ${n} values of the result`);\n          }\n          const values = target.length === n ? target : target.subarray(0, n);\n          if (LITTLE_ENDIAN2) values.set(new Float64Array(buffer, ptr + start, n));\n          else for (let i = 0; i < n; i += 1) values[i] = view.getFloat64(start + 8 * i, true);\n          return values;\n        }\n      };\n      return { header, error, read };\n    }\n  };\n  function trapError(error, panic = null) {\n    const what = error instanceof WebAssembly.RuntimeError ? "trapped" : `failed (${error?.name ?? "Error"})`;\n    const message = `engine.wasm ${what}: ${error?.message ?? String(error)}${panic ? ` (${panic})` : ""}`;\n    const mapped = new EngineError("internal", message);\n    mapped.cause = error;\n    return mapped;\n  }\n\n  // worker.mjs\n  var runtime = null;\n  var models = /* @__PURE__ */ new Map();\n  var post = null;\n  var queue = Promise.resolve();\n  function errorFields(error) {\n    const fields = { name: error?.name ?? "Error", message: error?.message ?? String(error) };\n    for (const name of ["kind", "detail", "flag", "time"]) {\n      if (error?.[name] !== void 0) fields[name] = error[name];\n    }\n    return fields;\n  }\n  async function instanceOf(key) {\n    const model = models.get(key);\n    if (!model) throw new Error(`the pool posted no model ${key} to this worker`);\n    if (!runtime) throw new Error("the pool posted no runtime to this worker");\n    if (!model.instance) model.instance = (await runtime).instantiate(model.module, model.description);\n    try {\n      return await model.instance;\n    } catch (error) {\n      model.instance = null;\n      throw error;\n    }\n  }\n  async function handle(message) {\n    switch (message.type) {\n      case "init":\n        runtime = createRuntime({ engine: message.engine, mathlib: message.mathlib, maxMemoryPages: message.maxMemoryPages });\n        runtime.catch(() => {\n        });\n        return;\n      case "model":\n        models.set(message.key, { module: message.module, description: message.description, instance: null, plans: /* @__PURE__ */ new Map(), definitions: /* @__PURE__ */ new Map() });\n        return;\n      case "releasePrepared": {\n        const model = models.get(message.key);\n        model?.plans.get(message.planId)?.close();\n        model?.plans.delete(message.planId);\n        model?.definitions.delete(message.planId);\n        return;\n      }\n      case "removeModel":\n        for (const plan of models.get(message.key)?.plans.values() ?? []) plan.close();\n        models.delete(message.key);\n        return;\n      case "prepare":\n      case "simulatePrepared":\n      case "simulate": {\n        let instance = null;\n        try {\n          instance = await instanceOf(message.key);\n          const model = models.get(message.key);\n          let plan;\n          if (message.type !== "simulate") {\n            if (message.request !== void 0) model.definitions.set(message.planId, { request: message.request, varying: message.varying });\n            plan = model.plans.get(message.planId);\n            if (!plan) {\n              const definition = model.definitions.get(message.planId);\n              if (!definition) throw new Error("missing prepared request definition");\n              plan = instance.prepare(definition.request, { varying: definition.varying });\n              model.plans.set(message.planId, plan);\n            }\n          }\n          if (message.type === "prepare") {\n            post({ type: "prepared", id: message.id, nValues: plan.nValues });\n            return;\n          }\n          const { columns, nRows, values, rootGuard } = plan ? instance.simulatePrepared(plan, message.values) : instance.simulate(message.request);\n          post({ type: "result", id: message.id, columns, nRows, values, rootGuard }, [values.buffer]);\n        } catch (error) {\n          if (instance?.trapped) {\n            const model = models.get(message.key);\n            model.instance = null;\n            model.plans.clear();\n          }\n          post({ type: "error", id: message.id, error: errorFields(error) });\n        }\n        return;\n      }\n      default:\n        throw new Error(`a message of the unknown type ${message.type}`);\n    }\n  }\n  function receive(message) {\n    queue = queue.then(() => handle(message)).catch((error) => console.error("sbmlsim-core worker:", error));\n  }\n  if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {\n    post = (message, transfer = []) => globalThis.postMessage(message, transfer);\n    globalThis.addEventListener("message", (event) => receive(event.data));\n  } else {\n    const specifier = "node:worker_threads";\n    import(specifier).then(({ parentPort }) => {\n      if (!parentPort) throw new Error("worker.mjs runs as a Web Worker or as a worker thread of Node");\n      post = (message, transfer = []) => parentPort.postMessage(message, transfer);\n      parentPort.on("message", receive);\n    });\n  }\n})();\n';
   var ORIGIN = "https://sbmlsim-core.invalid";
   var BUNDLE_URL = `${ORIGIN}/bundle/bundle.json`;
   function blobWorkers(source = WORKER_SOURCE) {
@@ -6002,13 +7821,23 @@ var sbmlsimCore = (() => {
       return new globalThis.Worker(url);
     };
   }
+  function exactSeed(key, value) {
+    if (key === "seed" && typeof value === "number" && !Number.isSafeInteger(value)) {
+      throw new RangeError(
+        `the bundle holds the seed ${value}, which is no integer below 2^53 and lost its digits to JSON.parse: give createInlineEndpoint the bundle as its JSON text`
+      );
+    }
+    return value;
+  }
   function respond(body, status = 200) {
     return new Response(body, { status });
   }
   function createInlineEndpoint({ bundle, files = {}, engine, mathlib, workers, createWorker = blobWorkers() }) {
-    if (bundle === null || typeof bundle !== "object") throw new Error("createInlineEndpoint needs the bundle as an object");
+    if (typeof bundle !== "string" && (bundle === null || typeof bundle !== "object")) {
+      throw new Error("createInlineEndpoint needs the bundle as its JSON text or an object");
+    }
     if (!engine || !mathlib) throw new Error("createInlineEndpoint needs the engine and the math library");
-    const text2 = JSON.stringify(bundle);
+    const text2 = typeof bundle === "string" ? bundle : stringifyJson(bundle, exactSeed);
     const base = new URL(BUNDLE_URL);
     const load2 = async (url) => {
       const target = new URL(String(url), base);

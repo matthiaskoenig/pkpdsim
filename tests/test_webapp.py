@@ -429,7 +429,8 @@ def test_the_service_serves_the_default_app(sbml: Path, studied: _Studied) -> No
         name="dosed", root=sbml.parent, variants={"model": sbml}, panels=panels, app=app
     )
     bundle = build_app(project)
-    answers = bundle.content["answers"][""]
+    # panelbundle/6 keys the answers by the variant the empty query resolves to
+    answers = bundle.content["answers"][bundle.content["variant"]]
     assert [page["id"] for page in answers["app"]["pages"]] == [
         "dose",
         "protocol",
@@ -699,7 +700,8 @@ def test_a_population_of_a_readout_of_its_own_gets_a_page(
     project = Project(
         name="dosed", root=sbml.parent, variants={"model": sbml}, panels=panels, app=app
     )
-    answers = build_app(project).content["answers"][""]
+    content = build_app(project).content
+    answers = content["answers"][content["variant"]]
     assert "health_differentiated_thyroid_cancer" in [
         p["id"] for p in answers["app"]["pages"]
     ]
