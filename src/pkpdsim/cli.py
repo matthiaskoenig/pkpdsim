@@ -192,6 +192,7 @@ from sbmlsim.fit.result import FIT_ID, fit_id, fit_subset
 from sbmlsim.project import Project, collect_figure_files, load_project, resolve
 from sbmlsim.run import ConfigurationError, execute, list_analyses, plan
 from sbmlsim.run.context import RUN_FILE, SPEC_FILE
+from sbmlsim.run.fit_kinds import IDENTIFIABILITY_FILE, RESULT_FILE
 from sbmlsim.run.profiling import (
     PROFILE_DIR,
     PROFILE_OPTION,
@@ -199,8 +200,8 @@ from sbmlsim.run.profiling import (
     record_exit_code,
     run_profiled,
 )
-from sbmlsim.run.slurm import submit_command
-from sbmlsim.run.slurm_settings import load_slurm_settings
+from sbmlsim.run.slurm import JobSize, fit_job, submit_command
+from sbmlsim.run.slurm_settings import SlurmSettings, load_slurm_settings
 from sbmlsim.utils import paths_text
 from sbmlutils.console import console
 
@@ -228,6 +229,10 @@ class Action(StrEnum):
 PROGRESS_OPTION = "--progress"
 #: the option which submits a command as a job of Slurm, see `main`
 SLURM_OPTION = "--slurm"
+#: the option of `run_fit` which fits every problem of a model
+ALL_SUBSETS_OPTION = "--all-subsets"
+#: the option of `run_fit --adopt` which checks the adoption and adopts nothing
+DRY_RUN_OPTION = "--dry-run"
 
 #: the renderings of the progress and the variable they are set in, the `NAMES`
 #: and the `ENV_NAME` of `sbmlsim.progress`; named here, so that a command runs
@@ -1214,8 +1219,15 @@ def fit_parser(
         description=f"Parameter fitting of the {model.title}. {identifiability_text}",
     )
     fit = p.add_argument_group("fit")
-    fit.add_argument(
+    problems = fit.add_mutually_exclusive_group()
+    problems.add_argument(
         "-x", "--subset", choices=keys, default=keys[0], help="fit problem to run"
+    )
+    problems.add_argument(
+        ALL_SUBSETS_OPTION,
+        action="store_true",
+        help="fit every problem of the model, each as a fit of its own: one "
+        f"after the other, or with {SLURM_OPTION} each as a job of its own",
     )
     fit.add_argument(
         "-n",
@@ -1305,6 +1317,12 @@ def fit_parser(
         "--force",
         action="store_true",
         help="replace the record of an adopted fit of the same id",
+    )
+    adopt.add_argument(
+        DRY_RUN_OPTION,
+        action="store_true",
+        help="with --adopt: check the fit as the adoption does, e.g. one copied "
+        "back from a cluster, and adopt nothing",
     )
     adopt.add_argument(
         "--cross-validation",
@@ -1412,13 +1430,18 @@ def _adopt(
     fit_id: str,
     *,
     force: bool,
+    dry_run: bool = False,
 ) -> Path:
     """Adopt a finished fit and print what the model object needs.
 
     The argument is checked first: the id of a fit, whose records are in the
     output directory. The kind `adopt` checks the fit and writes its record
     into a temporary output, which is copied into the adopted fits of the
-    model (`adopt_fit`); nothing is written into the fit.
+    model (`adopt_fit`); nothing is written into the fit. A dry run stops
+    before the copy: the fit passed every check of the adoption.
+
+    Returns:
+        The record of the adopted fit, the one it would be for a dry run.
 
     Raises:
         SystemExit: a usage error for an argument which is no id of a fit,
@@ -1443,6 +1466,15 @@ def _adopt(
             out,
             inputs={"fit": fit_dir},
         )
+        if dry_run:
+            record = model.fits_dir / summary["opid"]
+            fit_display.key_values({"fit": fit_id, "record": record})
+            console.print(
+                f"The fit '{fit_id}' would be adopted into '{record}' "
+                f"({DRY_RUN_OPTION}, nothing was adopted).",
+                markup=False,
+            )
+            return record
         try:
             record = adopt_fit(
                 out / FITS_DIR / summary["opid"], model.fits_dir, force=force
@@ -1697,19 +1729,175 @@ def fit_command(model: PKPDModel, args: Sequence[str] | None = None) -> dict[str
     definitions = model.load_fit_definitions()
     parser = fit_parser(model, definitions)
     options = parser.parse_args(args)
+    _check_fit_options(parser, options)
     log.enable_rich_logging()
     if options.adopt is not None:
-        _adopt(model, parser, options.output_dir, options.adopt, force=options.force)
+        _adopt(
+            model,
+            parser,
+            options.output_dir,
+            options.adopt,
+            force=options.force,
+            dry_run=options.dry_run,
+        )
         return {}
     if options.cross_validation is not None:
         _cross_validate(model, options)
         return {}
-    # the problems of the fit load the models at the level of the model, in the
-    # process and in every worker of a pool (`PKPDModel.load_fit_definitions`)
-    definition = definitions[options.subset]
-    if options.strategy == OptimizationStrategy.ALL:
-        return _fit(model, parser, options, definition)
-    return _fit_each(model, parser, options, definition)
+    subsets = list(definitions) if options.all_subsets else [options.subset]
+    runs: dict[str, Path] = {}
+    for subset in subsets:
+        problem = argparse.Namespace(**{**vars(options), "subset": subset})
+        # the problems of the fit load the models at the level of the model, in
+        # the process and in every worker of a pool
+        # (`PKPDModel.load_fit_definitions`)
+        definition = definitions[subset]
+        if options.strategy == OptimizationStrategy.ALL:
+            runs |= _fit(model, parser, problem, definition)
+        else:
+            runs |= _fit_each(model, parser, problem, definition)
+    return runs
+
+
+def _check_fit_options(
+    parser: argparse.ArgumentParser, options: argparse.Namespace
+) -> None:
+    """Refuse the options of `run_fit` which do not go together.
+
+    Raises:
+        SystemExit: a usage error for a dry run without an adoption and for
+            `--all-subsets` with an option of one problem.
+    """
+    if options.dry_run and options.adopt is None:
+        parser.error(f"{DRY_RUN_OPTION} checks an adoption, it goes with --adopt")
+    if not options.all_subsets:
+        return
+    for option, value in (
+        ("--experiments", options.experiments),
+        ("--parameter", options.parameter),
+        ("--start", options.start),
+        ("--adopt", options.adopt),
+        ("--cross-validation", options.cross_validation),
+    ):
+        if value is not None:
+            parser.error(
+                f"{ALL_SUBSETS_OPTION} fits every problem of the model, {option} "
+                "is an option of one problem"
+            )
+
+
+def fit_slurm_jobs(
+    model: PKPDModel, args: Sequence[str], settings: SlurmSettings
+) -> list[SlurmJob]:
+    """Get the jobs of `run_fit` with `--slurm`: a job per fit.
+
+    A fit is one job which runs its starts and its profiles on its own CPUs,
+    sized by `sbmlsim.run.slurm.fit_job`: a CPU per start and per scan of its
+    profiles, at most `command_cpus`, `--cores` instead when it is given, and
+    the time its starts and its profiles took in the adopted fit of its
+    problem, if the model has one. The job runs the fit with `--subset` and
+    `--cores` of its size; `--all-subsets` is a job per problem.
+
+    Raises:
+        SystemExit: a usage error for invalid arguments and for `--adopt`,
+            which adopts in the checkout of the model, not in a job.
+    """
+    definitions = model.load_fit_definitions()
+    parser = fit_parser(model, definitions)
+    # the cores of the fit size the job, the ones of the size without
+    parser.set_defaults(cores=None)
+    options = parser.parse_args(args)
+    _check_fit_options(parser, options)
+    if options.adopt is not None:
+        parser.error(
+            f"--adopt adopts a fit in the checkout of the model, without {SLURM_OPTION}"
+        )
+    rest = [arg for arg in args if arg != ALL_SUBSETS_OPTION]
+    if options.cross_validation is not None:
+        size = JobSize(
+            cpus=options.cores or settings.command_cpus,
+            time=settings.time_of("command"),
+        )
+        return [
+            SlurmJob(
+                label=f"cv-{fit_subset(options.cross_validation)}",
+                args=[*rest, "--cores", str(size.cpus)],
+                size=size,
+            )
+        ]
+    try:
+        adopted = model.adopted_fits()
+    except ValueError as err:
+        parser.error(str(err))
+    jobs = []
+    for subset in list(definitions) if options.all_subsets else [options.subset]:
+        profiles = (
+            len(options.parameter or definitions[subset].parameters)
+            if options.identifiability
+            else 0
+        )
+        # a fit of every experiment on its own has no estimate in the record of
+        # a fit of the experiments together
+        records = (
+            _newest_fit(model, subset, adopted, options.output_dir, profiles=profiles)
+            if options.strategy == OptimizationStrategy.ALL
+            else None
+        )
+        size = fit_job(
+            settings,
+            starts=options.runs,
+            profiles=profiles,
+            records=records,
+            cpus=options.cores,
+        )
+        jobs.append(
+            SlurmJob(
+                label=subset,
+                args=[*rest, "--subset", subset, "--cores", str(size.cpus)],
+                size=size,
+                basis=(
+                    f"the fit {records.name}"
+                    if records is not None and size.seconds is not None
+                    else ""
+                ),
+            )
+        )
+    return jobs
+
+
+def _newest_fit(
+    model: PKPDModel,
+    subset: str,
+    adopted: Mapping[str, str],
+    output_dir: Path,
+    *,
+    profiles: int,
+) -> Path | None:
+    """Get the records of the newest fit of a problem, which size its next job.
+
+    The fits are the adopted fit of the problem and the finished fits of the
+    output directory, the newest by the time of its id, so the time of a job
+    follows the time the fits take now, e.g. the fits of the cluster. A fit
+    without profiles does not size a fit which profiles.
+
+    Returns:
+        The records, `None` without a fit of the problem.
+    """
+    candidates = [model.fits_dir / adopted[subset]] if subset in adopted else []
+    if output_dir.is_dir():
+        candidates += [
+            path
+            for path in output_dir.iterdir()
+            if FIT_ID.match(path.name) is not None and fit_subset(path.name) == subset
+        ]
+    candidates = [
+        path
+        for path in candidates
+        if (path / RESULT_FILE).is_file()
+        and (not profiles or (path / IDENTIFIABILITY_FILE).is_file())
+    ]
+    # the date and the time of an id, `<subset>_<date>_<time>__<hash>`, sort
+    return max(candidates, key=lambda path: path.name[len(subset) + 1 :], default=None)
 
 
 def _cross_validate(model: PKPDModel, options: argparse.Namespace) -> None:
@@ -2865,6 +3053,24 @@ def resolve_model(package: str) -> PKPDModel:
 
 
 @dataclasses.dataclass(frozen=True)
+class SlurmJob:
+    """A job of Slurm of a command, see `main`.
+
+    Attributes:
+        label: what the job runs of the command, e.g. the problem of a fit, a
+            part of the name of the job; empty for the whole command.
+        args: the arguments of the command in the job, after the package.
+        size: the CPUs and the time limit of the job.
+        basis: what its size is estimated from, empty for the settings.
+    """
+
+    label: str
+    args: list[str]
+    size: JobSize
+    basis: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
 class Command:
     """A command of the models, a console script of pkpdsim.
 
@@ -2874,12 +3080,18 @@ class Command:
         function: the command as a function of the model and the arguments
             after the model package.
         fits: the command needs the fit definitions of the model.
+        slurm_jobs: the jobs of the command with `--slurm` by the model, the
+            arguments and the settings of the jobs; one job of `command_cpus`
+            CPUs and the time limit of the role `command` without.
     """
 
     name: str
     description: str
     function: Callable[[PKPDModel, Sequence[str]], object]
     fits: bool
+    slurm_jobs: (
+        Callable[[PKPDModel, Sequence[str], SlurmSettings], list[SlurmJob]] | None
+    ) = None
 
 
 COMMANDS: dict[str, Command] = {
@@ -2898,6 +3110,7 @@ COMMANDS: dict[str, Command] = {
             "identifiability, or adopt a finished fit.",
             function=fit_command,
             fits=True,
+            slurm_jobs=fit_slurm_jobs,
         ),
         Command(
             name="run_report",
@@ -2989,8 +3202,10 @@ def command_parser(command: Command) -> argparse.ArgumentParser:
     p.add_argument(
         SLURM_OPTION,
         action="store_true",
-        help="submit the command as a job of Slurm whose analyses run as jobs "
-        "of Slurm (`sbmlsim.run.slurm`, the settings of "
+        help="submit the command as one job of Slurm which runs its analyses "
+        "on its own CPUs, a fit as a job of a CPU per start and the time of "
+        "its adopted fit, every problem of run_fit --all-subsets as a job of "
+        "its own (`sbmlsim.run.slurm`, the settings of "
         "~/.config/sbmlsim/slurm.toml or $SBMLSIM_SLURM_CONFIG); the logs are "
         "in slurm/ of the results of the model",
     )
@@ -3051,35 +3266,66 @@ def _progress_setting(args: Sequence[str]) -> list[str]:
 
 def _submit_to_slurm(
     p: argparse.ArgumentParser,
+    command: Command,
     model: PKPDModel,
-    name: str,
     package: str,
     rest: list[str],
 ) -> None:
-    """Submit a command as a job of Slurm whose analyses run on Slurm.
+    """Submit a command as one job of Slurm, or as its jobs, see `main`.
 
-    The job, the driver, runs the command with `SBMLSIM_EXECUTOR=slurm`
-    (`sbmlsim.run.slurm.submit_command`), so every analysis the command runs
-    with `execute`, and every step of a pipeline, is submitted from it as jobs
-    of Slurm, while the rest of the command (the reports, the figures, the
-    adoption) runs in the driver. The log of the driver is in `slurm/` of the
-    results of the model.
+    A job runs the command on its own CPUs (`sbmlsim.run.slurm.submit_command`),
+    its analyses in its processes. Its size is the one of the command
+    (`Command.slurm_jobs`), e.g. a fit has a CPU per start and the time its
+    adopted fit took, else `command_cpus` and the time limit of the role
+    `command` of the settings. The logs are in `slurm/` of the results of the
+    model.
     """
-    argv = [sys.executable, "-m", "pkpdsim.cli", name, package, *rest]
-    log_dir = model.results_dir / "slurm"
     try:
-        job = submit_command(
-            argv,
-            load_slurm_settings(),
-            name=f"pkpdsim-{name}-{model.name}",
-            log_dir=log_dir,
-        )
+        settings = load_slurm_settings()
     except ConfigurationError as err:
         p.error(str(err))
-    sys.stdout.write(
-        f"submitted {name} of {model.name} as the job {job} of Slurm, its log "
-        f"in {log_dir}\n"
+    jobs = (
+        command.slurm_jobs(model, rest, settings)
+        if command.slurm_jobs is not None
+        else [
+            SlurmJob(
+                label="",
+                args=rest,
+                size=JobSize(
+                    cpus=settings.command_cpus, time=settings.time_of("command")
+                ),
+            )
+        ]
     )
+    log_dir = model.results_dir / "slurm"
+    for job in jobs:
+        argv = [sys.executable, "-m", "pkpdsim.cli", command.name, package, *job.args]
+        what = " ".join(part for part in (command.name, job.label) if part)
+        try:
+            job_id = submit_command(
+                argv,
+                settings,
+                name="-".join(
+                    part
+                    for part in ("pkpdsim", command.name, model.name, job.label)
+                    if part
+                ),
+                log_dir=log_dir,
+                cpus=job.size.cpus,
+                time=job.size.time,
+            )
+        except ConfigurationError as err:
+            p.error(str(err))
+        estimate = (
+            f", {job.size.seconds / 60:.0f} min estimated from {job.basis}"
+            if job.basis and job.size.seconds is not None
+            else ""
+        )
+        sys.stdout.write(
+            f"submitted {what} of {model.name} as the job {job_id} of Slurm: "
+            f"{job.size.cpus} CPUs, time limit {job.size.time}{estimate}; its log "
+            f"in {log_dir}\n"
+        )
 
 
 def main(name: str, argv: Sequence[str] | None = None) -> None:
@@ -3120,7 +3366,7 @@ def main(name: str, argv: Sequence[str] | None = None) -> None:
                 "the command on one machine"
             )
         rest = [arg for arg in rest if arg != SLURM_OPTION]
-        _submit_to_slurm(p, model, name, package, rest)
+        _submit_to_slurm(p, command, model, package, rest)
         return
     if PROFILE_OPTION in rest:
         rest = [arg for arg in rest if arg != PROFILE_OPTION]

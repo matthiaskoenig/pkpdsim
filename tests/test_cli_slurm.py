@@ -1,13 +1,24 @@
-"""`--slurm`: a command submitted as a job whose analyses run on Slurm."""
+"""`--slurm`: a command submitted as one job of Slurm, a fit as a job of its size."""
 
+import json
 import os
+import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from sbmlsim.run.slurm import fit_job
+from sbmlsim.run.slurm_settings import SlurmSettings
 
-from pkpdsim.cli import main
+from pkpdsim.cli import fit_command, main
+from pkpdsim.model import PKPDModel
 from pkpdsim_toy import MODEL
+
+type AsModel = Callable[[PKPDModel], PKPDModel]
+
+#: the default settings of the jobs, the tests have no file of settings
+SETTINGS = SlurmSettings()
 
 
 @pytest.fixture
@@ -21,9 +32,10 @@ def sbatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script = bin_dir / "sbatch"
     script.write_text(
         "#!/bin/bash\n"
-        f'printf "%s\\n" "$@" > "{record}.args"\n'
-        f'cat > "{record}.script"\n'
-        "echo 4242\n",
+        f'n=$(ls "{record}".*.args 2>/dev/null | wc -l)\n'
+        f'printf "%s\\n" "$@" > "{record}.$n.args"\n'
+        f'cat > "{record}.$n.script"\n'
+        'echo "424$n"\n',
         encoding="utf-8",
     )
     script.chmod(0o755)
@@ -33,25 +45,208 @@ def sbatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return record
 
 
-def test_slurm_submits_the_command_as_a_driver_job(
+def _jobs(record: Path) -> list[tuple[list[str], str]]:
+    """Get the arguments and the script of every job the fake sbatch took."""
+    jobs = []
+    for n in range(len(list(record.parent.glob(f"{record.name}.*.args")))):
+        args = Path(f"{record}.{n}.args").read_text(encoding="utf-8").splitlines()
+        script = Path(f"{record}.{n}.script").read_text(encoding="utf-8")
+        jobs.append((args, script))
+    return jobs
+
+
+def _option(args: list[str], name: str) -> str | None:
+    """Get the value of an option of sbatch, `--name=value`."""
+    values = [a.split("=", 1)[1] for a in args if a.startswith(f"--{name}=")]
+    return values[-1] if values else None
+
+
+def _command(script: str) -> str:
+    """Get the command line of the script of a job, its last line."""
+    return script.strip().splitlines()[-1]
+
+
+def test_slurm_submits_the_command_as_one_job(
     sbatch: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main("run_simulation", ["pkpdsim_toy", "--action", "simulate", "--slurm"])
 
-    script = Path(f"{sbatch}.script").read_text(encoding="utf-8")
-    args = Path(f"{sbatch}.args").read_text(encoding="utf-8").splitlines()
-    assert "export SBMLSIM_EXECUTOR=slurm" in script
-    command = script.strip().splitlines()[-1]
+    ((args, script),) = _jobs(sbatch)
+    # the analyses of the command run in the job, not as jobs of their own
+    assert "export SBMLSIM_EXECUTOR=local" in script
+    command = _command(script)
     assert command.endswith(
         "-m pkpdsim.cli run_simulation pkpdsim_toy --action simulate"
     )
     assert "--slurm" not in command
-    assert f"--job-name=pkpdsim-run_simulation-{MODEL.name}" in args
+    assert _option(args, "job-name") == f"pkpdsim-run_simulation-{MODEL.name}"
+    assert _option(args, "cpus-per-task") == str(SETTINGS.command_cpus)
+    assert _option(args, "time") == SETTINGS.time_of("command")
     log = MODEL.results_dir / "slurm"
-    assert any(arg.startswith(f"--output={log}") for arg in args)
+    assert (_option(args, "output") or "").startswith(str(log))
     out = capsys.readouterr().out
-    assert "4242" in out
+    assert "4240" in out
     assert str(log) in out
+
+
+def test_a_fit_is_one_job_of_a_cpu_per_start(
+    sbatch: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--runs", "3", "--no-identifiability"])
+
+    ((args, script),) = _jobs(sbatch)
+    assert "export SBMLSIM_EXECUTOR=local" in script
+    assert _command(script).endswith(
+        "-m pkpdsim.cli run_fit pkpdsim_toy --runs 3 --no-identifiability "
+        "--subset DECAY --cores 3"
+    )
+    assert _option(args, "job-name") == f"pkpdsim-run_fit-{MODEL.name}-DECAY"
+    assert _option(args, "cpus-per-task") == "3"
+    # without an adopted fit of the problem nothing estimates its time
+    assert _option(args, "time") == SETTINGS.time_of("command")
+    out = capsys.readouterr().out
+    assert "DECAY" in out
+    assert "3 CPUs" in out
+
+
+def test_the_profiles_of_a_fit_ask_for_a_cpu_per_scan(sbatch: Path) -> None:
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--runs", "1", "--identifiability"])
+
+    ((args, script),) = _jobs(sbatch)
+    # one parameter, a scan of its profile in each direction
+    assert _option(args, "cpus-per-task") == "2"
+    assert _command(script).endswith("--subset DECAY --cores 2")
+
+
+def test_the_cores_of_a_fit_are_the_cpus_of_its_job(sbatch: Path) -> None:
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--runs", "40", "--cores", "5"])
+
+    ((args, script),) = _jobs(sbatch)
+    assert _option(args, "cpus-per-task") == "5"
+    assert _command(script).endswith("--cores 5 --subset DECAY --cores 5")
+
+
+def test_the_time_of_a_fit_comes_from_its_adopted_fit(
+    sbatch: Path, fits_dir: Path, as_model: AsModel, tmp_path: Path
+) -> None:
+    (record,) = fits_dir.iterdir()
+    as_model(MODEL.replace(fits_dir=fits_dir, adopted_ids=(record.name,)))
+    main(
+        "run_fit",
+        [
+            *("pkpdsim_toy", "--slurm", "--runs", "8", "--identifiability"),
+            *("--output_dir", str(tmp_path)),
+        ],
+    )
+
+    ((args, _),) = _jobs(sbatch)
+    size = fit_job(SETTINGS, starts=8, profiles=1, records=record)
+    assert size.seconds is not None
+    assert _option(args, "cpus-per-task") == "8"
+    assert _option(args, "time") == size.time
+
+
+def test_the_newest_fit_of_a_problem_sizes_its_job(
+    sbatch: Path, fits_dir: Path, as_model: AsModel, tmp_path: Path
+) -> None:
+    (record,) = fits_dir.iterdir()
+    as_model(MODEL.replace(fits_dir=fits_dir, adopted_ids=(record.name,)))
+    # a later fit of the problem, e.g. on the cluster, whose starts took longer
+    newer = tmp_path / "fit" / "DECAY_29990101_000000__abcde"
+    shutil.copytree(record, newer)
+    result = json.loads(
+        (newer / "optimization_result.json").read_text(encoding="utf-8")
+    )
+    for run in result["fits"]:
+        run["duration"] = 3600.0
+    (newer / "optimization_result.json").write_text(
+        json.dumps(result), encoding="utf-8"
+    )
+    # and one of another problem, which sizes nothing
+    shutil.copytree(newer, tmp_path / "fit" / "OTHER_29991231_000000__abcde")
+    main(
+        "run_fit",
+        [
+            *("pkpdsim_toy", "--slurm", "--runs", "8", "--no-identifiability"),
+            *("--output_dir", str(tmp_path / "fit")),
+        ],
+    )
+
+    ((args, _),) = _jobs(sbatch)
+    assert _option(args, "time") == fit_job(SETTINGS, starts=8, records=newer).time
+    assert _option(args, "time") != fit_job(SETTINGS, starts=8, records=record).time
+
+
+def test_every_fit_of_a_model_is_a_job_of_its_own(
+    sbatch: Path, as_model: AsModel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    as_model(MODEL.replace(fits=".fitting:TWO_PROBLEMS"))
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--all-subsets", "--runs", "2"])
+
+    jobs = _jobs(sbatch)
+    assert [_option(args, "job-name") for args, _ in jobs] == [
+        f"pkpdsim-run_fit-{MODEL.name}-DECAY",
+        f"pkpdsim-run_fit-{MODEL.name}-SLOW",
+    ]
+    for (_, script), subset in zip(jobs, ("DECAY", "SLOW"), strict=True):
+        command = _command(script)
+        assert "--all-subsets" not in command
+        assert command.endswith(f"--runs 2 --subset {subset} --cores 2")
+    out = capsys.readouterr().out
+    assert "4240" in out
+    assert "4241" in out
+
+
+def test_an_adoption_is_not_submitted(
+    sbatch: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(
+            "run_fit",
+            ["pkpdsim_toy", "--slurm", "--adopt", "DECAY_20260101_000000__abcde"],
+        )
+    assert exit_info.value.code == 2
+    assert "--adopt" in capsys.readouterr().err
+    assert _jobs(sbatch) == []
+
+
+def test_every_fit_of_a_model_runs_here_one_after_the_other(
+    tmp_path: Path, as_model: AsModel
+) -> None:
+    model = as_model(MODEL.replace(fits=".fitting:TWO_PROBLEMS"))
+    runs = fit_command(
+        model,
+        [
+            "--all-subsets",
+            "--runs",
+            "1",
+            "--no-identifiability",
+            "--no-mapping-figures",
+            "--output_dir",
+            str(tmp_path),
+        ],
+    )
+    assert sorted(key.split("_")[0] for key in runs) == ["DECAY", "SLOW"]
+    for path in runs.values():
+        assert (path / "parameters.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--subset", "DECAY"],
+        ["--experiments", "ToyDecay"],
+        ["--parameter", "k"],
+        ["--start", "start.json"],
+    ],
+)
+def test_every_fit_refuses_the_options_of_one_problem(
+    options: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        fit_command(MODEL, ["--all-subsets", *options])
+    assert exit_info.value.code == 2
+    assert "--all-subsets" in capsys.readouterr().err
 
 
 def test_slurm_and_profile_are_refused_together(
@@ -61,4 +256,4 @@ def test_slurm_and_profile_are_refused_together(
         main("run_simulation", ["pkpdsim_toy", "--slurm", "--profile"])
     assert exit_info.value.code == 2
     assert "--slurm" in capsys.readouterr().err
-    assert not Path(f"{sbatch}.args").exists()
+    assert _jobs(sbatch) == []

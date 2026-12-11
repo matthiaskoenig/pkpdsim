@@ -35,3 +35,10 @@ FIT_DEFINITIONS: dict[str, FitDefinition] = {
         settings=default_fit_settings(absolute_tolerance=1e-8),
     ),
 }
+
+
+#: two fit problems, of the tests of the commands which run every problem
+TWO_PROBLEMS: dict[str, FitDefinition] = {
+    "DECAY": FIT_DEFINITIONS["DECAY"],
+    "SLOW": FIT_DEFINITIONS["DECAY"],
+}
