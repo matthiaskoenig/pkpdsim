@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pytest
 from sbmlsim.licenses import License
-from sbmlsim.panel import KNOB_ICONS
+from sbmlsim.panel import KNOB_ICONS, Knob
 from sbmlsim.project import Project
 from sbmlutils.factory import (
     Compartment,
@@ -23,6 +23,7 @@ from sbmlutils.factory import (
 )
 
 from pkpdsim import webapp
+from pkpdsim.metadata import Health
 from pkpdsim.sex import Sex
 
 if TYPE_CHECKING:
@@ -31,7 +32,9 @@ from pkpdsim.webapp import (
     DISEASES,
     INTERVALS,
     PROTOCOL_DAYS,
+    READOUTS,
     _disease_knob,
+    _Population,
     _scan_knob,
     _Studied,
     default_app,
@@ -104,6 +107,13 @@ def _dosed_model() -> Model:
             Parameter("f_renal_function", 1.0, unit=U.dimensionless),
             Parameter("BW", 75.0, unit=U.kg, name="body weight"),
             Parameter("Mr", 100.0, unit=U.dimensionless),
+            Parameter(
+                "PD__Tg_ratio",
+                1.0,
+                unit=U.dimensionless,
+                constant=False,
+                name="thyroglobulin ratio",
+            ),
         ],
         rate_rules=[
             RateRule("PODOSE_x", "-ka * PODOSE_x", unit=U.mg_per_min),
@@ -116,6 +126,7 @@ def _dosed_model() -> Model:
             RateRule(
                 "Aurine_x", "f_renal_function * kr * Cve_x * Vve", unit=U.mmole_per_min
             ),
+            RateRule("PD__Tg_ratio", "-kr * PD__Tg_ratio", unit=U.per_min),
         ],
     )
 
@@ -623,3 +634,231 @@ def test_a_dose_stop_is_labelled_to_3_significant_digits(
 ) -> None:
     """A studied dose of many digits, a dose per body weight, is labelled short."""
     assert webapp._dose_label(dose) == label
+
+
+#: the thyroid cancer patients of the toy: their thyroglobulin is no general readout
+DTC = _Population(
+    health=Health.DTC.value,
+    readouts=("PD__Tg_ratio", "[Cve_x]", "[Cve_y]"),
+    end=671.5 * 24.0,
+)
+
+
+def test_a_population_of_a_readout_of_its_own_gets_a_page(
+    sbml: Path, studied: _Studied, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The readouts of one population, which the general readouts leave out."""
+    monkeypatch.setattr(
+        webapp, "_studied", lambda model, ids: replace(studied, populations=(DTC,))
+    )
+    panels, app = default_app(_model(sbml, {"model": sbml}), sbml)
+    assert app is not None
+    # after the pages of the diseases, before the pages of the scans
+    assert [page.id for page in app.pages] == [
+        "dose",
+        "protocol",
+        "renal",
+        "health_differentiated_thyroid_cancer",
+        "scan_BW",
+    ]
+    page = app.pages[3]
+    assert page.title == "Differentiated thyroid cancer"
+    assert page.size == "small"
+    # the readouts the population compares which the model has, the most compared
+    # first, and no general readout it does not compare
+    curves = [panels[i].curves[0] for i in page.panels]
+    assert [c.id for c in curves] == ["PD__Tg_ratio", "[Cve_x]"]
+    # a ratio is drawn as the model gives it, dimensionless, under its name
+    assert (curves[0].label, curves[0].unit) == ("thyroglobulin ratio", None)
+    assert panels[page.panels[0]].title == "thyroglobulin ratio"
+    assert curves[1].unit == "uM"
+    # the general readouts stay on every other page
+    assert [panels[i].curves[0].id for i in app.pages[0].panels] == [
+        "[Cve_x]",
+        "Aurine_x",
+    ]
+    # the doses once daily over the days of its longest simulation, rounded up
+    first = panels[page.panels[0]]
+    oral, iv, interval, days = first.knobs
+    assert (oral.target, iv.target) == ("PODOSE_x", "IVDOSE_x")
+    assert interval.default == 24.0
+    assert [(c.label, c.value) for c in interval.choices] == list(INTERVALS)
+    assert (days.min, days.max, days.default) == (1.0, 672.0, 672.0)
+    assert days.steps == webapp.MAX_GRID
+    simulation = first.simulation
+    assert simulation.end == 672 * 24 * 60.0
+    assert simulation.x_unit == "day"
+    assert simulation.points == webapp.MAX_POINTS
+    assert [(d.target, d.duration) for d in simulation.dosing] == [
+        ("PODOSE_x", "days"),
+        ("IVDOSE_x", "days"),
+    ]
+
+    # the service answers the page of the population
+    from sbmlsim.webapp.page import build_app
+
+    project = Project(
+        name="dosed", root=sbml.parent, variants={"model": sbml}, panels=panels, app=app
+    )
+    answers = build_app(project).content["answers"][""]
+    assert "health_differentiated_thyroid_cancer" in [
+        p["id"] for p in answers["app"]["pages"]
+    ]
+    assert answers["panels"][page.panels[0]]["run"]["end"] == simulation.end
+
+
+def test_a_population_of_a_model_without_a_dose_shows_its_time_course(
+    sbml: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No dose, no dosing knobs: the readouts of the population over its day."""
+    studied = _Studied(
+        ("[Cve_x]",), {}, (), frozenset(), (), None, (replace(DTC, end=20.0),)
+    )
+    monkeypatch.setattr(webapp, "_studied", lambda model, ids: studied)
+    panels, app = default_app(_model(sbml, {"model": sbml}), sbml)
+    assert app is not None
+    assert [page.id for page in app.pages] == ["health_differentiated_thyroid_cancer"]
+    first = panels[app.pages[0].panels[0]]
+    assert first.knobs == ()
+    assert first.simulation.dosing == ()
+    assert (first.simulation.end, first.simulation.x_unit) == (24 * 60.0, "day")
+
+
+def test_a_population_of_the_general_readouts_gets_no_page(
+    sbml: Path, studied: _Studied, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page of the readouts of every page would show nothing new."""
+    general = _Population(
+        health=Health.HYPERTENSION.value,
+        readouts=("Aurine_x", "[Cve_x]", "[Cve_y]"),
+        end=24.0,
+    )
+    monkeypatch.setattr(
+        webapp, "_studied", lambda model, ids: replace(studied, populations=(general,))
+    )
+    _, app = default_app(_model(sbml, {"model": sbml}), sbml)
+    assert app is not None
+    assert [page.id for page in app.pages] == ["dose", "protocol", "renal", "scan_BW"]
+
+
+def test_a_population_of_more_readouts_shows_the_most_compared(
+    sbml: Path, studied: _Studied, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A readout of its own beyond the `READOUTS` most compared shows no page."""
+    beyond = _Population(
+        health=Health.HYPERTENSION.value,
+        readouts=("[Cve_x]",) * READOUTS + ("PD__Tg_ratio",),
+        end=24.0,
+    )
+    monkeypatch.setattr(
+        webapp, "_studied", lambda model, ids: replace(studied, populations=(beyond,))
+    )
+    _, app = default_app(_model(sbml, {"model": sbml}), sbml)
+    assert app is not None
+    assert "health_hypertension" not in {page.id for page in app.pages}
+
+
+def _mapping(selection: str, health: Health) -> SimpleNamespace:
+    """A fit mapping of a selection in subjects of a health."""
+    return SimpleNamespace(
+        observable=SimpleNamespace(
+            task_id="task", y=SimpleNamespace(selection=selection)
+        ),
+        metadata=SimpleNamespace(health=health),
+    )
+
+
+def _experiment(
+    mappings: dict[str, SimpleNamespace], ends_in_days: tuple[float, ...]
+) -> SimpleNamespace:
+    """An experiment of fit mappings with simulations of an oral dose."""
+    return SimpleNamespace(
+        _fit_mappings=mappings,
+        _simulations={
+            f"sim{k}": SimpleNamespace(
+                end=end * 24 * 60, time_unit="min", preinit_changes={"PODOSE_x": 24.0}
+            )
+            for k, end in enumerate(ends_in_days)
+        },
+    )
+
+
+def test_the_page_of_a_population_ends_with_its_longest_simulation(
+    sbml: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ends of the experiments of the population, not of the others.
+
+    The healthy subjects and the ones of no reported health are no population
+    of their own, whatever they compare and however long they are simulated.
+    """
+    from sbmlsim.fit.helpers import FitMappings
+
+    experiments = {
+        "pk": _experiment(
+            {
+                "plasma": _mapping("[Cve_x]", Health.HEALTHY),
+                "urine": _mapping("Aurine_x", Health.HEALTHY),
+            },
+            (1.0, 900.0),
+        ),
+        "select": _experiment(
+            {"tg": _mapping("PD__Tg_ratio", Health.DTC)}, (223.2, 99.0)
+        ),
+        "plasma": _experiment({"plasma": _mapping("[Cve_x]", Health.DTC)}, (13.0,)),
+        "nr": _experiment({"urine": _mapping("Aurine_x", Health.NR)}, (1000.0,)),
+    }
+    monkeypatch.setattr(webapp, "_classes", lambda model: [])
+    monkeypatch.setattr(
+        FitMappings,
+        "for_project",
+        classmethod(
+            lambda cls, project, classes: SimpleNamespace(experiments=experiments)
+        ),
+    )
+    model = _model(sbml, {"model": sbml})
+    studied = webapp._studied(model, webapp._entities(sbml))
+    assert [(p.health, p.readouts) for p in studied.populations] == [
+        (Health.DTC.value, ("PD__Tg_ratio", "[Cve_x]"))
+    ]
+    assert studied.populations[0].end == 223.2 * 24
+    # two general readouts, the plasma and the urine, which the thyroglobulin is not
+    monkeypatch.setattr(webapp, "READOUTS", 2)
+    panels, app = default_app(model, sbml)
+    assert app is not None
+    assert [page.id for page in app.pages] == [
+        "dose",
+        "protocol",
+        "health_differentiated_thyroid_cancer",
+    ]
+    assert [panels[i].curves[0].id for i in app.pages[0].panels] == [
+        "[Cve_x]",
+        "Aurine_x",
+    ]
+    page = app.pages[2]
+    assert [panels[i].curves[0].id for i in page.panels] == [
+        "PD__Tg_ratio",
+        "[Cve_x]",
+    ]
+    # 223.2 days are 224 whole days
+    first = panels[page.panels[0]]
+    assert first.simulation.end == 224 * 24 * 60.0
+    assert first.knobs[-1].max == 224.0
+
+
+def test_a_protocol_of_one_day_doses_to_its_end() -> None:
+    """A range of the days needs two days, a page of one day doses through it."""
+    oral = Knob(
+        id="PODOSE_x",
+        label="oral dose",
+        target="PODOSE_x",
+        default=1.0,
+        min=0.0,
+        max=2.0,
+    )
+    key, title, knobs, simulation = webapp._protocol_page(
+        [oral], {}, "min", key="health_pain", title="Pain", days=1
+    )
+    assert (key, title) == ("health_pain", "Pain")
+    assert [knob.id for knob in knobs] == ["PODOSE_x", "interval"]
+    assert simulation.end == 24 * 60.0
+    assert [(d.target, d.duration) for d in simulation.dosing] == [("PODOSE_x", None)]
