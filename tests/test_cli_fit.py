@@ -213,12 +213,8 @@ def test_the_identifiability_writes_the_report_of_the_old_command(
     )
     assert report == tmp_path / "identifiability" / "identifiability"
     files = _files(report)
-    # the identifiability of stored parameters profiles the parameters of the
-    # definition, not the s_g of the error model (sbmlsim#934): the expectation
-    # is `files >= FIT_FILES` once it is fixed
-    sigma = {f for f in FIT_FILES if "profile_sigma_" in f}
-    assert files >= FIT_FILES - sigma
-    assert not files & sigma
+    # the profiles of the fitted parameters and of the s_g of the error model
+    assert files >= FIT_FILES
     # the runs of the kinds `identifiability` and `report`
     assert {f"report/{name}" for name in RUN_FILES} <= files
     assert {f"analysis/{name}" for name in RUN_FILES} <= files
