@@ -46,6 +46,9 @@ FIT_FILES = {
     "plots/goodness_of_fit.svg",
     "plots/profile_k.json",
     "plots/profile_k.svg",
+    # the profile of the s_g of the log-normal noise of the default error model
+    "plots/profile_sigma_s__A.json",
+    "plots/profile_sigma_s__A.svg",
     "plots/profiles.json",
     "plots/profiles.png",
     "plots/profiles.svg",
@@ -210,6 +213,7 @@ def test_the_identifiability_writes_the_report_of_the_old_command(
     )
     assert report == tmp_path / "identifiability" / "identifiability"
     files = _files(report)
+    # the profiles of the fitted parameters and of the s_g of the error model
     assert files >= FIT_FILES
     # the runs of the kinds `identifiability` and `report`
     assert {f"report/{name}" for name in RUN_FILES} <= files
@@ -271,7 +275,8 @@ def test_the_identifiability_of_stored_parameters(tmp_path: Path) -> None:
     assert report.is_relative_to(tmp_path / "identifiability")
     content = json.loads((report / "identifiability.json").read_text(encoding="utf-8"))
     assert content["opid"] == parameters.parent.name
-    assert content["parameter_set"]["values"].keys() == {"k"}
+    # the fitted parameter and the s_g of the log-normal noise of the toy data
+    assert content["parameter_set"]["values"].keys() == {"k", "sigma_s__A"}
 
 
 def test_the_reports_write_into_the_results_of_the_model(
@@ -457,7 +462,10 @@ def _optimization(directory: Path) -> dict:
 
 
 def test_a_fit_starts_from_a_parameters_file(tmp_path: Path) -> None:
-    """Least squares starts every run from the given point, not from a sample."""
+    """Least squares starts every run from the given point, not from a sample.
+
+    The s_g of the error model starts from the start of its error model.
+    """
     start = tmp_path / "start.json"
     start.write_text(json.dumps({"k": 0.3}), encoding="utf-8")
     output = tmp_path / "fit"
@@ -466,9 +474,9 @@ def test_a_fit_starts_from_a_parameters_file(tmp_path: Path) -> None:
         [*ONE_RUN, "--start", str(start), "--output_dir", str(output)],
     )
     result = _optimization(output)
-    assert result["provenance"]["start_values"] == {"k": 0.3}
+    assert result["provenance"]["start_values"] == {"k": 0.3, "sigma_s__A": 0.1}
     (run,) = result["fits"]
-    assert run["x0"] == [0.3]
+    assert run["x0"] == [0.3, 0.1]
     assert result["provenance"]["arguments"]["start"] == str(start)
     # the definition of the model keeps its own start value
     (parameter,) = MODEL.load_fit_definitions()["DECAY"].parameters
@@ -476,7 +484,11 @@ def test_a_fit_starts_from_a_parameters_file(tmp_path: Path) -> None:
 
 
 def test_a_fit_starts_from_another_fit(toy_fit: Path) -> None:
-    """A fit id is the best parameters of a finished fit in the output directory."""
+    """A fit id is the best parameters of a finished fit in the output directory.
+
+    The s_g of the error model is no parameter of the definition, it starts
+    from the start of its error model.
+    """
     best = json.loads((toy_fit / "parameters.json").read_text(encoding="utf-8"))
     k = best["sets"][0]["values"]["k"]
     runs = fit_command(
@@ -487,7 +499,10 @@ def test_a_fit_starts_from_another_fit(toy_fit: Path) -> None:
     result = json.loads(
         (toy_fit.parent / opid / "optimization_result.json").read_text("utf-8")
     )
-    assert result["provenance"]["start_values"] == {"k": pytest.approx(k, rel=1e-12)}
+    assert result["provenance"]["start_values"] == {
+        "k": pytest.approx(k, rel=1e-12),
+        "sigma_s__A": 0.1,
+    }
 
 
 def test_a_fit_starts_from_an_adopted_fit(
@@ -503,7 +518,8 @@ def test_a_fit_starts_from_an_adopted_fit(
     )
     best = json.loads((record / "parameters.json").read_text(encoding="utf-8"))
     assert _optimization(output)["provenance"]["start_values"] == {
-        "k": pytest.approx(best["sets"][0]["values"]["k"], rel=1e-12)
+        "k": pytest.approx(best["sets"][0]["values"]["k"], rel=1e-12),
+        "sigma_s__A": 0.1,
     }
 
 
