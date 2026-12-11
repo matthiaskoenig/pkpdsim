@@ -54,9 +54,9 @@ FIT_DEFINITIONS: dict[str, FitDefinition] = {
         ],
         base_path=TOY_PATH,
         data_path=DATA_PATHS,
-        # least squares: the data of zeros (`ZERO`) is evidence of the fold
-        # errors which are not evaluable, which the log-normal noise of the
-        # default leaves out of the problem
+        # least squares: the evidence of the credibility, e.g. the fold errors
+        # of the data of zeros (`ZERO`) which are not evaluable, is the one of
+        # a fit of least squares, not of the noise of the default
         settings=default_fit_settings(
             absolute_tolerance=1e-8, objective=ObjectiveType.LEAST_SQUARES
         ),

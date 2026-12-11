@@ -51,7 +51,7 @@ PK_ERROR_MODEL = ErrorModel(kind="log", on_nonpositive="exclude")
 def default_fit_settings(
     absolute_tolerance: float | AbsoluteTolerance,
     relative_tolerance: float = 1e-6,
-    objective: ObjectiveType = ObjectiveType.LIKELIHOOD,
+    objective: ObjectiveType | str = ObjectiveType.LIKELIHOOD,
 ) -> FitSettings:
     """Get the settings of the fits of a model.
 
@@ -68,7 +68,13 @@ def default_fit_settings(
     change of the default does not change the fits. The residuals and the
     weights of the metrics are the same for either, but the likelihood leaves
     the rows of data <= 0 out of the cost and the metrics, which least squares
-    keeps.
+    keeps. The likelihood refuses training data of which no value is positive
+    and a left out start of a curve whose next point is at a change which
+    assigns a state (a bolus, the reset of a collected urine, a change of the
+    medium of a perfusion); such data, and data which is not positive by its
+    nature (a change from a baseline, whose negative rows would be left out),
+    is fitted with least squares (`objective`), an error model of its mapping
+    (`FitMapping(error_model=...)`) or left out of the fit.
 
     Args:
         absolute_tolerance: the absolute tolerance of the integrator, one value or
@@ -81,6 +87,7 @@ def default_fit_settings(
     Returns:
         The settings, stored with the result of a fit and read back by its report.
     """
+    objective = ObjectiveType(objective)
     return FitSettings(
         objective=objective,
         error_model=None

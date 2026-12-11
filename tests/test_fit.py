@@ -63,6 +63,8 @@ def test_the_default_settings_are_those_of_the_models() -> None:
         default_fit_settings(tolerance, objective=ObjectiveType.POSTERIOR).error_model
         is PK_ERROR_MODEL
     )
+    # the value of an objective selects it as well
+    assert default_fit_settings(tolerance, objective="least_squares") == least_squares
     assert (
         default_fit_settings(1e-6, relative_tolerance=1e-8).relative_tolerance == 1e-8
     )
