@@ -1,4 +1,4 @@
-"""The default web app of a model: pages of its doses, its diseases and its scans.
+"""The default web app of a model: pages of its doses, diseases, populations and scans.
 
 The factory of a model writes its web app with its models (`sbmlsim.webapp`,
 `sbmlsim.project.Project.create_models`). A model which declares its own
@@ -31,6 +31,18 @@ experiments state, so it needs nothing written by hand:
   healthy GFR of the model) on the parameter of the model
   (`f_renal_function` or `KI__f_renal_function`, `CP_severity` or
   `f_cirrhosis`, `HF_severity` or `f_cardiac_function`);
+- a page per population the model is studied in whose studies compare a
+  readout of their own (`health_<health>`, e.g.
+  `health_differentiated_thyroid_cancer`): the subjects of a health of the
+  metadata of the fit mappings other than healthy and not reported
+  (`GENERAL_HEALTH`), whose most compared readouts (`READOUTS` at most) include
+  one which is none of the readouts of every page, e.g. the thyroglobulin and
+  the tumour size of patients with a thyroid cancer, which a few studies
+  compare while the PK of many fills the readouts of every page. The page
+  shows these readouts, the readouts of every page only where the population
+  compares them, under the doses of the page `protocol` once daily over the
+  longest simulation of the experiments of the population, in whole days
+  rounded up (at most `MAX_END`);
 - a page per other scan of the scan experiments of the model (their
   `scan_map`, e.g. the body weight) as a range knob over the scanned range.
 
@@ -44,7 +56,11 @@ of another parameter has none.
 
 Every page shows the readouts as small panels (`AppPage.size`) under the
 knobs it shares, the dose knobs on every page, and the app names the variants
-of the model (the builds of the sexes), which a reader switches between.
+of the model (the builds of the sexes), which a reader switches between. The
+pages come in the order of this list, the page of the lobes of the liver of a
+model with lobes before the scans, and the pages of the populations the most
+compared first. A readout of no house unit, e.g. a ratio to the baseline, is
+drawn in the unit of the model, and a dimensionless one under its name alone.
 """
 
 from __future__ import annotations
@@ -66,6 +82,8 @@ from pint.errors import PintError
 from sbmlsim.panel import (
     MAX_CURVES,
     MAX_END,
+    MAX_GRID,
+    MAX_POINTS,
     App,
     AppPage,
     AppVariant,
@@ -79,6 +97,7 @@ from sbmlsim.panel import (
 from sbmlsim.panel_figure import AppFigure, panels_from_figure, restrict_to_model
 from sbmlsim.units import Quantity, ureg
 
+from pkpdsim.metadata import Health
 from pkpdsim.sex import Sex
 
 if TYPE_CHECKING:
@@ -91,6 +110,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "DOSE_KNOBS",
     "DOSE_TARGETS",
+    "GENERAL_HEALTH",
     "HOUSE_UNITS",
     "INTERVALS",
     "PROTOCOL_DAYS",
@@ -159,6 +179,11 @@ PROTOCOL_DAYS: Final = 6
 #: the output points of a page of single doses and of the page `protocol`
 POINTS: Final = 300
 PROTOCOL_POINTS: Final = 600
+#: the output points per day of a dosing protocol longer than `PROTOCOL_DAYS`,
+#: those of the page `protocol`, at most `MAX_POINTS`
+POINTS_PER_DAY: Final = PROTOCOL_POINTS // PROTOCOL_DAYS
+#: the health of the subjects of a study which is no population of its own
+GENERAL_HEALTH: Final = frozenset({Health.HEALTHY.value, Health.NR.value})
 
 
 @dataclass(frozen=True)
@@ -221,6 +246,24 @@ DISEASES: Final = (
 
 
 @dataclass(frozen=True)
+class _Population:
+    """The subjects of the studies of one health and what their studies state.
+
+    Attributes:
+        health: the health of the subjects (`pkpdsim.metadata.Health`), the
+            value of the metadata of the fit mappings.
+        readouts: the selections the fit mappings of that health compare with
+            data, the most compared first.
+        end: the longest end of the simulations of the experiments with a fit
+            mapping of that health, in hours.
+    """
+
+    health: str
+    readouts: tuple[str, ...]
+    end: float
+
+
+@dataclass(frozen=True)
 class _Studied:
     """What the simulation experiments with data of a model state.
 
@@ -234,6 +277,8 @@ class _Studied:
         scans: the scans of the scan experiments, the `scan_map` entries.
         base: the base class of the experiments of the model, whose maps give
             the classes of the diseases, `None` for none.
+        populations: the subjects of every health other than the healthy and
+            the not reported (`GENERAL_HEALTH`), the most compared first.
     """
 
     readouts: tuple[str, ...]
@@ -242,6 +287,7 @@ class _Studied:
     health: frozenset[str]
     scans: tuple[Mapping[str, Any], ...]
     base: type | None
+    populations: tuple[_Population, ...] = ()
 
 
 def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | None]:
@@ -264,9 +310,11 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
             model.name,
         )
         return model.default_panels(sbml), None
-    units = _units(sbml, readouts)
+    populations = _populations(studied.populations, readouts, ids)
+    shown = list(dict.fromkeys([*readouts, *(r for _, rs in populations for r in rs)]))
+    units = _units(sbml, shown)
     substances = _substance_names(sbml)
-    labels = {r: _named(_label(sbml, r), substances) for r in readouts}
+    labels = {r: _named(_label(sbml, r), substances) for r in shown}
     time_unit = _time_unit(sbml)
     dose_knobs = _dose_knobs(
         studied.doses,
@@ -285,6 +333,7 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
     single = PanelSimulation(end=end, points=POINTS, x_unit="hr", preinit=zero)
 
     pages: list[tuple[str, str, tuple[Knob, ...], PanelSimulation]] = []
+    page_readouts: dict[str, Sequence[str]] = {}
     if dose_knobs:
         pages.append(("dose", "Dose", tuple(dose_knobs), single))
         pages.append(_protocol_page(dose_knobs, zero, time_unit))
@@ -298,6 +347,10 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
         if knob is not None:
             covered.add(target)
             pages.append((disease.key, disease.title, (knob, *first), single))
+    for population, of_population in populations:
+        page = _population_page(population, dose_knobs, zero, time_unit)
+        page_readouts[page[0]] = of_population
+        pages.append(page)
     lobe_knobs = _lobe_knobs(sbml, ids)
     if lobe_knobs:
         covered |= {str(knob.target) for knob in lobe_knobs}
@@ -316,7 +369,7 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
     app_pages = []
     for page, title, knobs, simulation in pages:
         ids_of_page = []
-        for k, readout in enumerate(readouts):
+        for k, readout in enumerate(page_readouts.get(page, readouts)):
             panel_id = f"{page}_{k}"
             panels[panel_id] = Panel(
                 id=panel_id,
@@ -661,21 +714,35 @@ def _studied(model: PKPDModel, ids: set[str]) -> _Studied:
     health: set[str] = set()
     doses: dict[str, Counter[float]] = {}
     ends: list[float] = []
+    population_readouts: dict[str, Counter[str]] = {}
+    population_ends: dict[str, float] = {}
     for experiment in mappings.experiments.values():
         fit_mappings = getattr(experiment, "_fit_mappings", {}) or {}
         if not fit_mappings:
             continue
+        populations: set[str] = set()
         for mapping in fit_mappings.values():
             # the selection as given, `[S]` the concentration and `S` the amount
             selection = getattr(
                 getattr(mapping.observable, "y", None), "selection", None
             )
-            if mapping.observable.task_id is not None and isinstance(selection, str):
+            if mapping.observable.task_id is None or not isinstance(selection, str):
+                selection = None
+            if selection is not None:
                 readouts[selection] += 1
             value = getattr(getattr(mapping, "metadata", None), "health", None)
-            if value is not None:
-                health.add(str(getattr(value, "value", value)))
+            if value is None:
+                continue
+            name = str(getattr(value, "value", value))
+            health.add(name)
+            if name not in GENERAL_HEALTH:
+                populations.add(name)
+                counter = population_readouts.setdefault(name, Counter())
+                if selection is not None:
+                    counter[selection] += 1
+        longest = 0.0
         for simulation in _simulations(experiment):
+            longest = max(longest, _hours(simulation.end, simulation.time_unit))
             dosed = False
             for target, value in (simulation.preinit_changes or {}).items():
                 if not DOSE_TARGETS.fullmatch(target) or target not in ids:
@@ -686,6 +753,8 @@ def _studied(model: PKPDModel, ids: set[str]) -> _Studied:
                     dosed = True
             if dosed:
                 ends.append(_hours(simulation.end, simulation.time_unit))
+        for name in populations:
+            population_ends[name] = max(population_ends.get(name, 0.0), longest)
     ordered = sorted(doses, key=lambda t: -sum(doses[t].values()))
     return _Studied(
         readouts=tuple(r for r, _ in readouts.most_common()),
@@ -694,6 +763,17 @@ def _studied(model: PKPDModel, ids: set[str]) -> _Studied:
         health=frozenset(health),
         scans=scans,
         base=base,
+        populations=tuple(
+            _Population(
+                health=name,
+                readouts=tuple(r for r, _ in counter.most_common()),
+                end=population_ends.get(name, 0.0),
+            )
+            for name, counter in sorted(
+                population_readouts.items(),
+                key=lambda item: (-item[1].total(), item[0]),
+            )
+        ),
     )
 
 
@@ -906,9 +986,46 @@ def _number(value: float) -> str:
 
 
 def _protocol_page(
-    dose_knobs: Sequence[Knob], zero: Mapping[str, float], time_unit: str
+    dose_knobs: Sequence[Knob],
+    zero: Mapping[str, float],
+    time_unit: str,
+    *,
+    key: str = "protocol",
+    title: str = "Dosing protocol",
+    days: int = PROTOCOL_DAYS,
 ) -> tuple[str, str, tuple[Knob, ...], PanelSimulation]:
-    """The page of the dosing protocols: the dose knobs repeated at an interval."""
+    """A page of a dosing protocol: the dose knobs repeated at an interval.
+
+    The interval is a choice of `INTERVALS`, once daily by default, and the
+    days of the dosing a range from one day to the days of the page, all of
+    them by default; the output points are `POINTS_PER_DAY` per day, at least
+    `PROTOCOL_POINTS` and at most `MAX_POINTS`.
+
+    Args:
+        dose_knobs: the dose knobs, each dose repeated by the protocol; none
+            for a page of the time course of the model without doses.
+        zero: the dose targets without a knob, which are not dosed.
+        time_unit: the time unit of the model.
+        key: the id of the page.
+        title: the title of the page.
+        days: the days of the page, at most the days of `MAX_END`.
+
+    Returns:
+        The id, the title, the knobs and the simulation of the page.
+    """
+    end = min(float(ureg.Quantity(days, "day").to(time_unit).magnitude), MAX_END)
+    # whole days, robust against the rounding of the conversion (6 days are 8640
+    # min, which convert back to 6.000000000000001 or 5.999999999999999 days)
+    days_max = max(
+        math.floor(float(ureg.Quantity(end, time_unit).to("day").magnitude) + 1e-9),
+        1,
+    )
+    points = min(MAX_POINTS, max(PROTOCOL_POINTS, POINTS_PER_DAY * days_max))
+    if not dose_knobs:
+        simulation = PanelSimulation(
+            end=end, points=points, x_unit="day", preinit=dict(zero)
+        )
+        return (key, title, (), simulation)
     interval = Knob(
         id="interval",
         label="dosing",
@@ -918,28 +1035,25 @@ def _protocol_page(
         default=24.0,
         icon="clock",
     )
-    end = min(
-        float(ureg.Quantity(PROTOCOL_DAYS, "day").to(time_unit).magnitude), MAX_END
-    )
-    # whole days, robust against the rounding of the conversion (6 days are 8640
-    # min, which convert back to 6.000000000000001 or 5.999999999999999 days)
-    days_max = math.floor(
-        float(ureg.Quantity(end, time_unit).to("day").magnitude) + 1e-9
-    )
-    days = Knob(
-        id="days",
-        label="days of dosing",
-        unit="day",
-        kind="range",
-        min=1.0,
-        max=float(days_max),
-        steps=days_max,
-        default=float(days_max),
-        icon="clock",
+    # a page of one day doses to its end, a range knob has two values at least
+    duration = (
+        Knob(
+            id="days",
+            label="days of dosing",
+            unit="day",
+            kind="range",
+            min=1.0,
+            max=float(days_max),
+            steps=min(days_max, MAX_GRID),
+            default=float(days_max),
+            icon="clock",
+        )
+        if days_max > 1
+        else None
     )
     simulation = PanelSimulation(
         end=end,
-        points=PROTOCOL_POINTS,
+        points=points,
         x_unit="day",
         preinit=dict(zero),
         dosing=tuple(
@@ -947,12 +1061,67 @@ def _protocol_page(
                 target=str(knob.target),
                 dose=knob.id,
                 interval="interval",
-                duration="days",
+                duration=None if duration is None else duration.id,
             )
             for knob in dose_knobs
         ),
     )
-    return ("protocol", "Dosing protocol", (*dose_knobs, interval, days), simulation)
+    knobs = (
+        (*dose_knobs, interval)
+        if duration is None
+        else (*dose_knobs, interval, duration)
+    )
+    return (key, title, knobs, simulation)
+
+
+def _populations(
+    populations: Sequence[_Population], readouts: Sequence[str], ids: set[str]
+) -> list[tuple[_Population, list[str]]]:
+    """The populations of a page of their own and the readouts of their pages.
+
+    The readouts of a population are the ones its fit mappings compare which
+    the model has, the most compared first, `READOUTS` at most; a population
+    whose readouts are all among the readouts of every page (`readouts`) gets
+    no page, its page would repeat them.
+
+    Args:
+        populations: the populations of the studies, the most compared first.
+        readouts: the readouts of every page.
+        ids: the ids of the entities of the model.
+
+    Returns:
+        Every population of a page with the readouts of its page.
+    """
+    general = set(readouts)
+    shown = []
+    for population in populations:
+        of_population = [r for r in population.readouts if r in ids][:READOUTS]
+        if any(r not in general for r in of_population):
+            shown.append((population, of_population))
+    return shown
+
+
+def _population_page(
+    population: _Population,
+    dose_knobs: Sequence[Knob],
+    zero: Mapping[str, float],
+    time_unit: str,
+) -> tuple[str, str, tuple[Knob, ...], PanelSimulation]:
+    """The page of a population: its doses once daily over its longest simulation.
+
+    The id of the page is `health_<the health in lower case words joined by
+    underscores>`, its title the health, and its days the longest end of the
+    simulations of its experiments, in whole days rounded up.
+    """
+    words = re.sub(r"\W+", "_", population.health.lower()).strip("_")
+    return _protocol_page(
+        dose_knobs,
+        zero,
+        time_unit,
+        key=f"health_{words}",
+        title=population.health[:1].upper() + population.health[1:],
+        days=max(math.ceil(population.end / 24.0 - 1e-9), 1),
+    )
 
 
 def _studies(studied: _Studied, disease: _Disease, target: str) -> bool:
