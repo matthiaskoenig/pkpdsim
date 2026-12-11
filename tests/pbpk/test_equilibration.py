@@ -733,6 +733,90 @@ def test_an_equilibrated_simulation_exports_to_petab(
         assert start[target] == 0.0, target
 
 
+@pytest.mark.parametrize("on_predose", ["exclude", "keep"])
+def test_a_predose_value_of_a_drug_free_zero_is_left_out(
+    builds: dict[str, BuildResult], on_predose: str
+) -> None:
+    """The row at the start of an equilibrated simulation, before the dose.
+
+    The drug is a drug-free zero after the equilibration, exactly 0 at the
+    start of the dosed simulation for every value of the parameters, so the
+    error model of the pharmacokinetics leaves out a predose value > 0 there
+    (`on_predose="exclude"` of `PK_ERROR_MODEL`) and the log-likelihood at the
+    start is finite; with `"keep"` the row has none.
+    """
+    from dataclasses import replace
+
+    from sbmlsim.data import DataSet
+    from sbmlsim.fit import FitData, FitMapping, FitMappingCollection, FitParameter
+    from sbmlsim.fit.optimization import OptimizationProblem
+    from sbmlsim.fit.petab_v2.likelihood import log_likelihood, nominal_parameters
+
+    from pkpdsim.fit import PK_ERROR_MODEL, default_fit_settings
+
+    path = builds["sink"].flat_path
+    model = _model(builds["sink"])
+
+    class Predose(PBPKSimulationExperiment):
+        pkpd_model = model
+        selections = ("time", "Carm_drg")
+
+        def datasets(self) -> dict[str, DataSet]:
+            df = pd.DataFrame(
+                {
+                    "time": [0.0, 60.0, 120.0, 240.0],
+                    "time_unit": "min",
+                    "drg": [1e-6, 0.02, 0.01, 0.005],
+                    "drg_unit": "mM",
+                }
+            )
+            return {"data_drg": DataSet.from_df(df, ureg=self.ureg)}
+
+        def simulations(self) -> dict[str, Simulation | Scan]:
+            return {"dosed": self.equilibrated(_dosed(), resets={"HOMEO__V": 0.0})}
+
+        def fit_mappings(self) -> dict[str, FitMapping]:
+            return {
+                "fm_drg": FitMapping(
+                    self,
+                    reference=FitData(self, dataset="data_drg", xid="time", yid="drg"),
+                    observable=FitData(
+                        self, task="task_dosed", xid="time", yid="Carm_drg"
+                    ),
+                )
+            }
+
+    problem = OptimizationProblem(
+        opid="predose",
+        mapping_collections=[FitMappingCollection(Predose, mappings=["fm_drg"])],
+        fit_parameters=[
+            FitParameter(
+                pid="Kp_drg",
+                start_value=2.0,
+                lower_bound=0.5,
+                upper_bound=5.0,
+                unit="dimensionless",
+            )
+        ],
+        base_path=path.parent,
+        data_path=path.parent,
+    )
+    settings = default_fit_settings(absolute_tolerance=1e-10)
+    settings = replace(
+        settings, error_model=replace(PK_ERROR_MODEL, on_predose=on_predose)
+    )
+    problem.initialize(settings)
+    values = nominal_parameters(problem)
+    if on_predose == "exclude":
+        np.testing.assert_array_equal(problem.x_left_out[0], [0.0])
+        np.testing.assert_array_equal(problem.x_references[0], [60.0, 120.0, 240.0])
+        assert np.isfinite(log_likelihood(problem, values))
+    else:
+        assert problem.x_left_out[0].size == 0
+        with pytest.raises(ValueError, match="no log-likelihood"):
+            log_likelihood(problem, values)
+
+
 # --- the equilibration outside an experiment -------------------------
 
 
