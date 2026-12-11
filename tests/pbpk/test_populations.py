@@ -68,12 +68,12 @@ def test_european_reproduces_defaults() -> None:
         }
         assert default.keys() == explicit.keys()
         for pid in (ids.BW, ids.HEIGHT):
-            assert default[pid].value == explicit[pid].value  # ty: ignore[unresolved-attribute]
+            assert default[pid].value == explicit[pid].value  # ty: ignore[missing-attribute]
     # the age is a covariate of a build over age only (`PBPKDefinition.age`)
     assert ids.AGE not in default
     over = {str(o.sid): o for o in physiology_objects(Sex.MALE, over_age=True)}
     age = over[ids.AGE]
-    assert age.value == 35.0  # ty: ignore[unresolved-attribute]
+    assert age.value == 35.0  # ty: ignore[missing-attribute]
     assert "the reference individual of the sex" in str(age.notes)
 
 

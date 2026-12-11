@@ -345,7 +345,7 @@ def result_frame(result: object) -> pd.DataFrame:
     if columns is not None and hasattr(result, "values"):
         selections, values = list(columns), np.asarray(result.values)
     else:
-        selections, values = list(result.colnames), np.asarray(result)  # ty: ignore[unresolved-attribute]
+        selections, values = list(result.colnames), np.asarray(result)  # ty: ignore[missing-attribute]
     names = [str(c).removeprefix("[").removesuffix("]") for c in selections]
     return pd.DataFrame(values, columns=names)
 

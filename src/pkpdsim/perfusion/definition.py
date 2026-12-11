@@ -380,7 +380,7 @@ class _Zonated(ABC):
         values = getattr(profile, "values", None)
         if callable(values):
             return values(self.zones)
-        return profile  # ty: ignore[invalid-return-type]
+        return profile  # ty: ignore[invalid-explicit-return]
 
     def weights(self) -> dict[str, tuple[float, ...]]:
         """Get the weight of every zone of every profile, the first zone first."""

@@ -28,7 +28,7 @@ def _total(**kwargs: object) -> float:
 
 def _table_mass() -> float:
     """The reference liver mass (kg) of the physiology table of the rat."""
-    return entry("physiology_rat", "male.organs.li", "mass").value  # ty: ignore[invalid-return-type]
+    return entry("physiology_rat", "male.organs.li", "mass").value  # ty: ignore[invalid-explicit-return]
 
 
 def _compartments(**kwargs: object) -> list[Compartment]:
