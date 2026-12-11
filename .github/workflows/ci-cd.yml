@@ -134,7 +134,7 @@ jobs:
       run: |
         cp .test_durations "$RUNNER_TEMP/test_durations.json"
         uv run --no-sync pytest --durations=15 --splits "$SPLITS" --group "$GROUP" \
-          --splitting-algorithm least_duration \
+          --splitting-algorithm duration_based_chunks \
           --durations-path="$RUNNER_TEMP/test_durations.json" --store-durations --clean-durations
         du -sh "$PKPDSIM_TEST_BUILD_CACHE"/* || true
     - name: Save the cache of the PBPK builds

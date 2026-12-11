@@ -266,7 +266,7 @@ packages = ["src/pkpdsim"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one process
-addopts = "-n auto"
+addopts = "-n auto --dist loadgroup"
 markers = [
     "slow: slow tests, deselect with -m \"not slow\"",
     "uncached_build: a test whose PBPK builds validate and flatten, without the cache of the flat models",

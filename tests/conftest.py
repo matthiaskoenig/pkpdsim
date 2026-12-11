@@ -80,6 +80,36 @@ def pytest_configure(config: pytest.Config) -> None:
     prune_build_cache()
 
 
+#: the scopes of a fixture which the tests of one module share
+SHARED_SCOPES = frozenset({"module", "class", "package"})
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Keep the tests of a module which share a fixture on one worker.
+
+    A fixture of the module (e.g. the builds of `test_equilibration.py`) is
+    made once per worker of pytest-xdist which runs one of its tests; spread
+    over the workers, the same models were built and simulated by each of
+    them. The tests which use such a fixture are a group of `--dist loadgroup`
+    (`addopts` of pyproject.toml) by their module, every other test is
+    distributed on its own. It runs before pytest-xdist, which appends the
+    group to the id of a test (`<id>@<module>`, the key of `.test_durations`
+    as well).
+    """
+    for item in items:
+        info = getattr(item, "_fixtureinfo", None)
+        module = getattr(item, "module", None)
+        if info is None or module is None or item.get_closest_marker("xdist_group"):
+            continue
+        if any(
+            definitions[-1].scope in SHARED_SCOPES
+            for definitions in info.name2fixturedefs.values()
+            if definitions
+        ):
+            item.add_marker(pytest.mark.xdist_group(module.__name__))
+
+
 def prune_build_cache() -> None:
     """Remove the entries of a lasting build cache made by other flattening code."""
     configured = os.environ.get("PKPDSIM_TEST_BUILD_CACHE")
