@@ -32,7 +32,8 @@ def sbatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script = bin_dir / "sbatch"
     script.write_text(
         "#!/bin/bash\n"
-        f'n=$(ls "{record}".*.args 2>/dev/null | wc -l)\n'
+        # the arithmetic drops the padding of the count of BSD wc (macOS)
+        f'n=$(($(ls "{record}".*.args 2>/dev/null | wc -l)))\n'
         f'printf "%s\\n" "$@" > "{record}.$n.args"\n'
         f'cat > "{record}.$n.script"\n'
         'echo "424$n"\n',
