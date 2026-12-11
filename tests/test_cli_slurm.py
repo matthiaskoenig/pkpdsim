@@ -162,8 +162,15 @@ def test_the_newest_fit_of_a_problem_sizes_its_job(
     (newer / "optimization_result.json").write_text(
         json.dumps(result), encoding="utf-8"
     )
-    # and one of another problem, which sizes nothing
+    spec = {"algorithm": "LSQ", "studies": None, "start": None, "timeout": None}
+    (newer / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    # one of another problem and a short trial of the problem size nothing
     shutil.copytree(newer, tmp_path / "fit" / "OTHER_29991231_000000__abcde")
+    trial = tmp_path / "fit" / "DECAY_29991231_000000__abcde"
+    shutil.copytree(newer, trial)
+    (trial / "spec.json").write_text(
+        json.dumps({**spec, "studies": ["ToyDecay"]}), encoding="utf-8"
+    )
     main(
         "run_fit",
         [
@@ -238,6 +245,7 @@ def test_every_fit_of_a_model_runs_here_one_after_the_other(
         ["--experiments", "ToyDecay"],
         ["--parameter", "k"],
         ["--start", "start.json"],
+        ["--name", "report"],
     ],
 )
 def test_every_fit_refuses_the_options_of_one_problem(
@@ -257,3 +265,59 @@ def test_slurm_and_profile_are_refused_together(
     assert exit_info.value.code == 2
     assert "--slurm" in capsys.readouterr().err
     assert _jobs(sbatch) == []
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--all"],
+        ["--cores", "0"],
+        ["--cross-validation", "DECAY_20260101_000000__abcde"],
+        ["--cross-validation", "nofit"],
+    ],
+)
+def test_a_fit_job_of_invalid_options_is_not_submitted(
+    sbatch: Path, options: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # an abbreviation would reach the job as it is given, so none is taken
+    with pytest.raises(SystemExit) as exit_info:
+        main("run_fit", ["pkpdsim_toy", "--slurm", *options])
+    assert exit_info.value.code == 2
+    assert _jobs(sbatch) == []
+
+
+def test_the_cross_validation_of_an_adopted_fit_is_a_job(
+    sbatch: Path, fits_dir: Path, as_model: AsModel
+) -> None:
+    (record,) = fits_dir.iterdir()
+    as_model(MODEL.replace(fits_dir=fits_dir, adopted_ids=(record.name,)))
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--cross-validation", record.name])
+
+    ((args, script),) = _jobs(sbatch)
+    assert _option(args, "job-name") == f"pkpdsim-run_fit-{MODEL.name}-cv-DECAY"
+    assert _option(args, "cpus-per-task") == str(SETTINGS.command_cpus)
+    assert _command(script).endswith(
+        f"--cross-validation {record.name} --cores {SETTINGS.command_cpus}"
+    )
+
+
+def test_a_fit_of_every_experiment_on_its_own_has_the_time_of_a_command(
+    sbatch: Path, fits_dir: Path, as_model: AsModel
+) -> None:
+    (record,) = fits_dir.iterdir()
+    as_model(MODEL.replace(fits_dir=fits_dir, adopted_ids=(record.name,)))
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--strategy", "SINGLE"])
+
+    ((args, _),) = _jobs(sbatch)
+    assert _option(args, "time") == SETTINGS.time_of("command")
+
+
+def test_the_progress_of_the_command_reaches_its_job(
+    sbatch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # restored after the test, `main` sets the variable of the option
+    monkeypatch.setenv("SBMLSIM_PROGRESS", "none")
+    main("run_fit", ["pkpdsim_toy", "--slurm", "--progress", "log", "--runs", "2"])
+
+    ((_, script),) = _jobs(sbatch)
+    assert "run_fit pkpdsim_toy --progress log --runs 2" in _command(script)

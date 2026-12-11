@@ -176,6 +176,7 @@ from sbmlsim.fit.cli import (
 from sbmlsim.fit.fisher import FisherInformation
 from sbmlsim.fit.identifiability import IdentifiabilityResult, ProfileSettings
 from sbmlsim.fit.options import (
+    RUN_IN_THE_ENGINE,
     OptimizationAlgorithmType,
     OptimizationStrategy,
     SamplingType,
@@ -1191,6 +1192,17 @@ def with_output_dir(args: Sequence[str], output_dir: Path) -> list[str]:
     return ["--output_dir", str(output_dir), *args]
 
 
+def _positive_int(text: str) -> int:
+    """Read a positive integer of an option, e.g. the cores of a fit."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{text}' is no integer") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{value} is not positive")
+    return value
+
+
 def fit_parser(
     model: PKPDModel, definitions: Mapping[str, FitDefinition]
 ) -> argparse.ArgumentParser:
@@ -1246,7 +1258,7 @@ def fit_parser(
     fit.add_argument(
         "-c",
         "--cores",
-        type=int,
+        type=_positive_int,
         default=1,
         help="number of cores for the fitting and the profile scans",
     )
@@ -1474,6 +1486,11 @@ def _adopt(
                 f"({DRY_RUN_OPTION}, nothing was adopted).",
                 markup=False,
             )
+            if record.name not in model.adopted_ids:
+                console.print(
+                    f"Once adopted, add '{record.name}' to `fits` of the model object.",
+                    style="warning",
+                )
             return record
         try:
             record = adopt_fit(
@@ -1773,6 +1790,7 @@ def _check_fit_options(
     if not options.all_subsets:
         return
     for option, value in (
+        ("--name", options.name),
         ("--experiments", options.experiments),
         ("--parameter", options.parameter),
         ("--start", options.start),
@@ -1792,18 +1810,23 @@ def fit_slurm_jobs(
     """Get the jobs of `run_fit` with `--slurm`: a job per fit.
 
     A fit is one job which runs its starts and its profiles on its own CPUs,
-    sized by `sbmlsim.run.slurm.fit_job`: a CPU per start and per scan of its
+    sized by `sbmlsim.run.slurm.fit_job`: a CPU per start or per scan of its
     profiles, at most `command_cpus`, `--cores` instead when it is given, and
-    the time its starts and its profiles took in the adopted fit of its
-    problem, if the model has one. The job runs the fit with `--subset` and
-    `--cores` of its size; `--all-subsets` is a job per problem.
+    a time limit estimated from the newest fit of its problem
+    (`_newest_fit`). The job runs the fit with `--subset` and `--cores` of its
+    size; `--all-subsets` is a job per problem. The arguments are parsed
+    without abbreviations, so the job runs the arguments which were checked.
 
     Raises:
-        SystemExit: a usage error for invalid arguments and for `--adopt`,
-            which adopts in the checkout of the model, not in a job.
+        SystemExit: a usage error for invalid arguments, for `--adopt`, which
+            adopts in the checkout of the model, not in a job, and for the
+            cross-validation of a fit which is not adopted.
     """
     definitions = model.load_fit_definitions()
     parser = fit_parser(model, definitions)
+    # an abbreviation, e.g. `--all` of `--all-subsets`, would reach the job as
+    # it is given, where it means what the arguments of the job do not say
+    parser.allow_abbrev = False
     # the cores of the fit size the job, the ones of the size without
     parser.set_defaults(cores=None)
     options = parser.parse_args(args)
@@ -1813,7 +1836,16 @@ def fit_slurm_jobs(
             f"--adopt adopts a fit in the checkout of the model, without {SLURM_OPTION}"
         )
     rest = [arg for arg in args if arg != ALL_SUBSETS_OPTION]
+    try:
+        adopted = model.adopted_fits()
+    except ValueError as err:
+        parser.error(str(err))
     if options.cross_validation is not None:
+        if options.cross_validation not in adopted.values():
+            parser.error(
+                f"--cross-validation: '{options.cross_validation}' is no adopted "
+                f"fit of the model ({', '.join(adopted.values()) or 'none'})"
+            )
         size = JobSize(
             cpus=options.cores or settings.command_cpus,
             time=settings.time_of("command"),
@@ -1825,10 +1857,6 @@ def fit_slurm_jobs(
                 size=size,
             )
         ]
-    try:
-        adopted = model.adopted_fits()
-    except ValueError as err:
-        parser.error(str(err))
     jobs = []
     for subset in list(definitions) if options.all_subsets else [options.subset]:
         profiles = (
@@ -1839,7 +1867,7 @@ def fit_slurm_jobs(
         # a fit of every experiment on its own has no estimate in the record of
         # a fit of the experiments together
         records = (
-            _newest_fit(model, subset, adopted, options.output_dir, profiles=profiles)
+            _newest_fit(model, subset, adopted, options, profiles=profiles)
             if options.strategy == OptimizationStrategy.ALL
             else None
         )
@@ -1869,35 +1897,66 @@ def _newest_fit(
     model: PKPDModel,
     subset: str,
     adopted: Mapping[str, str],
-    output_dir: Path,
+    options: argparse.Namespace,
     *,
     profiles: int,
 ) -> Path | None:
     """Get the records of the newest fit of a problem, which size its next job.
 
     The fits are the adopted fit of the problem and the finished fits of the
-    output directory, the newest by the time of its id, so the time of a job
-    follows the time the fits take now, e.g. the fits of the cluster. A fit
-    without profiles does not size a fit which profiles.
+    output directory of the options, the newest by the time of its id, so the
+    time of a job follows the time the fits take now, e.g. the fits of the
+    cluster. A fit of the output directory counts only as a fit of the whole
+    problem like the adopted one: of the algorithm of the options, of every
+    study, without a start and without a timeout (its `spec.json`), so a
+    short trial does not shorten the limit of a fit. A fit whose optimizer ran
+    in python, before the engine of sbmlsim-core, and a fit without profiles
+    for a fit which profiles do not count.
 
     Returns:
         The records, `None` without a fit of the problem.
     """
     candidates = [model.fits_dir / adopted[subset]] if subset in adopted else []
-    if output_dir.is_dir():
+    if options.output_dir.is_dir():
         candidates += [
             path
-            for path in output_dir.iterdir()
-            if FIT_ID.match(path.name) is not None and fit_subset(path.name) == subset
+            for path in options.output_dir.iterdir()
+            if FIT_ID.match(path.name) is not None
+            and fit_subset(path.name) == subset
+            and _whole_fit(path, options.method)
         ]
     candidates = [
         path
         for path in candidates
-        if (path / RESULT_FILE).is_file()
-        and (not profiles or (path / IDENTIFIABILITY_FILE).is_file())
+        if _in_the_engine(path / RESULT_FILE, "optimizer_of")
+        and (not profiles or _in_the_engine(path / IDENTIFIABILITY_FILE, "profiles_of"))
     ]
     # the date and the time of an id, `<subset>_<date>_<time>__<hash>`, sort
     return max(candidates, key=lambda path: path.name[len(subset) + 1 :], default=None)
+
+
+def _whole_fit(path: Path, method: str) -> bool:
+    """Say whether the records of a finished fit are of a fit of the whole problem."""
+    try:
+        spec = json.loads((path / SPEC_FILE).read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return False
+    return (
+        isinstance(spec, dict)
+        and spec.get("algorithm") == method
+        and spec.get("studies") is None
+        and spec.get("start") is None
+        and spec.get("timeout") is None
+    )
+
+
+def _in_the_engine(path: Path, key: str) -> bool:
+    """Say whether a record of a fit was computed in the engine of sbmlsim-core."""
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return False
+    return isinstance(record, dict) and record.get(key) == RUN_IN_THE_ENGINE
 
 
 def _cross_validate(model: PKPDModel, options: argparse.Namespace) -> None:
@@ -3203,8 +3262,8 @@ def command_parser(command: Command) -> argparse.ArgumentParser:
         SLURM_OPTION,
         action="store_true",
         help="submit the command as one job of Slurm which runs its analyses "
-        "on its own CPUs, a fit as a job of a CPU per start and the time of "
-        "its adopted fit, every problem of run_fit --all-subsets as a job of "
+        "on its own CPUs, a fit as a job of a CPU per start and the time "
+        "estimated from its newest fit, every problem of run_fit --all-subsets as a job of "
         "its own (`sbmlsim.run.slurm`, the settings of "
         "~/.config/sbmlsim/slurm.toml or $SBMLSIM_SLURM_CONFIG); the logs are "
         "in slurm/ of the results of the model",
@@ -3298,8 +3357,16 @@ def _submit_to_slurm(
         ]
     )
     log_dir = model.results_dir / "slurm"
+    # the progress of the command, which `main` took out of its arguments
+    progress = os.environ.get(PROGRESS_ENV)
+    shown = [PROGRESS_OPTION, progress] if progress in PROGRESS_NAMES else []
+    submitted: list[str] = []
     for job in jobs:
-        argv = [sys.executable, "-m", "pkpdsim.cli", command.name, package, *job.args]
+        argv = [
+            *(sys.executable, "-m", "pkpdsim.cli", command.name, package),
+            *shown,
+            *job.args,
+        ]
         what = " ".join(part for part in (command.name, job.label) if part)
         try:
             job_id = submit_command(
@@ -3315,7 +3382,13 @@ def _submit_to_slurm(
                 time=job.size.time,
             )
         except ConfigurationError as err:
-            p.error(str(err))
+            if not submitted:
+                p.error(str(err))
+            _failed(
+                f"{what} of {model.name} was not submitted: {err}; the jobs "
+                f"{', '.join(submitted)} were submitted, the jobs after it not."
+            )
+        submitted.append(job_id)
         estimate = (
             f", {job.size.seconds / 60:.0f} min estimated from {job.basis}"
             if job.basis and job.size.seconds is not None
