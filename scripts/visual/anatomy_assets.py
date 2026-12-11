@@ -30,11 +30,11 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-import svgelements as se  # ty: ignore[unresolved-import]
-from lxml import etree  # ty: ignore[unresolved-import]
+import svgelements as se  # ty: ignore[import-not-found]
+from lxml import etree  # ty: ignore[missing-module-member]
 from PIL import Image, ImageDraw
-from shapely.geometry import LineString, Point, Polygon, box  # ty: ignore[unresolved-import]
-from shapely.ops import unary_union  # ty: ignore[unresolved-import]
+from shapely.geometry import LineString, Point, Polygon, box  # ty: ignore[import-not-found]
+from shapely.ops import unary_union  # ty: ignore[import-not-found]
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "src" / "pkpdsim" / "resources" / "anatomy"
@@ -418,7 +418,7 @@ PIG_ATTRIBUTION = (
 
 
 def ellipse(cx: float, cy: float, rx: float, ry: float, rot: float = 0.0) -> Polygon:
-    from shapely.affinity import rotate, scale  # ty: ignore[unresolved-import]
+    from shapely.affinity import rotate, scale  # ty: ignore[import-not-found]
 
     e = scale(Point(cx, cy).buffer(1.0, 64), rx, ry)
     return rotate(e, rot, origin=(cx, cy)) if rot else e

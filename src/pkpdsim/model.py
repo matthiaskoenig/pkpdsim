@@ -537,9 +537,9 @@ class PKPDModel(Project):
     """
 
     # the fields of the project a model always has, narrowed: a model is frozen
-    package: str  # ty: ignore[invalid-mutable-override]
-    factory_dir: Path  # ty: ignore[invalid-mutable-override]
-    fits_dir: Path  # ty: ignore[invalid-mutable-override]
+    package: str  # ty: ignore[incompatible-mutable-override]
+    factory_dir: Path  # ty: ignore[incompatible-mutable-override]
+    fits_dir: Path  # ty: ignore[incompatible-mutable-override]
     archive_path: Path | None = None
     results_path: Path | None = None
     reduced_selections: bool = True
@@ -916,7 +916,7 @@ class PKPDModel(Project):
     # (`experiment_classes`, `output_dir`, the result a `Path`); the run layer
     # of sbmlsim calls `Project.run_experiments` unbound, so it is not affected
     @override
-    def run_experiments(  # ty: ignore[invalid-method-override]
+    def run_experiments(  # ty: ignore[incompatible-method-override]
         self,
         experiment_classes: type[SimulationExperiment]
         | Sequence[type[SimulationExperiment]],

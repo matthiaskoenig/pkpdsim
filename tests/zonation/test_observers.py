@@ -180,7 +180,7 @@ def _run(
 
 def _weights_in(objects: object, site: str) -> list[tuple[int, float]]:
     """The weights of the zones in the rule of the mean of the drug at a site."""
-    rule = next(rule for rule in objects.rules if rule.variable == f"drg_{site}")  # ty: ignore[unresolved-attribute]
+    rule = next(rule for rule in objects.rules if rule.variable == f"drg_{site}")  # ty: ignore[missing-attribute]
     terms = re.findall(
         r"(?:([0-9.e-]+) dimensionless \* )?drg_plasma_z(\d+)", rule.value
     )

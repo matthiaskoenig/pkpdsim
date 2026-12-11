@@ -418,7 +418,7 @@ def test_a_process_with_a_zonal_factor_has_the_port_of_it(tmp_path: Path) -> Non
     } | {f"{q}_ext" for q in ids.perfusate_quantities(ids.RELEASABLE)}
     factors = {p.sid: p.value for p in model.parameters if p.sid.startswith("p_")}
     assert factors == {"p_OXPHOS": 1.0, "p_BILE": 1.0}
-    rates = {r.sid: str(r.formula.math) for r in model.reactions}  # ty: ignore[unresolved-attribute]
+    rates = {r.sid: str(r.formula.math) for r in model.reactions}  # ty: ignore[missing-union-attribute]
     assert "p_OXPHOS" in rates["OXPHOS"]
     assert "p_OXPHOS" not in rates["GLC2PYR"]
     (bile,) = [r for r in model.rate_rules if r.variable == "Vbile"]
