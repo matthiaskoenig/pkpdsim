@@ -46,16 +46,19 @@ if TYPE_CHECKING:
 #: of quantification which was entered as 0 has no logarithm, the data only says
 #: that the value is below a limit. The rows before the first dose, at the start
 #: of the simulation (shifted by its `time_shift`, so the trough before the last
-#: dose of a multiple dosing is kept), are left out as well, whatever their
-#: value (`on_predose="exclude"`):
-#: a drug without a baseline is exactly 0 in the model before its first dose
-#: (the drug-free species of the equilibration), for every value of the
-#: parameters, so the row holds no information on them, and a value > 0 there
-#: (a dietary or an endogenous baseline the model does not describe, a
-#: carryover, the residue of the assay or of a digitization) has no finite
-#: log-likelihood. The population pharmacokinetics leaves these samples out of
-#: the estimation as well. A model of a substance with a baseline, whose predose
-#: rows inform it, takes `replace(PK_ERROR_MODEL, on_predose="keep")`
+#: dose of a multiple dosing is kept), are left out where the model is 0 there
+#: for every value of the parameters (`on_predose="exclude"`, which sbmlsim
+#: decides from the model at the start values and at the middle of the bounds):
+#: a drug without a baseline is exactly 0 before its first dose, e.g. a
+#: drug-free species of `PBPKSimulationExperiment.equilibrated`, so the row
+#: holds no information on the parameters, and a value > 0 there (a dietary or
+#: an endogenous baseline the model does not describe, a carryover, the residue
+#: of the assay or of a digitization) has no finite log-likelihood. The
+#: population pharmacokinetics leaves these samples out of the estimation as
+#: well. A baseline of the model (an endogenous substance), a dose into the
+#: observed compartment at the start and an effect are > 0 at the start and keep
+#: their rows; a simulation which starts before its first dose (a run-in) keeps
+#: its rows before the dose.
 PK_ERROR_MODEL = ErrorModel(kind="log", on_nonpositive="exclude", on_predose="exclude")
 
 
@@ -78,9 +81,11 @@ def default_fit_settings(
     the change (`data_at_change`), sbmlsim's default, written out so that a
     change of the default does not change the fits. The residuals and the
     weights of the metrics are the same for either, but the likelihood leaves
-    the rows of data <= 0 out of the cost and the metrics, which least squares
-    keeps. The likelihood refuses training data of which no value is positive
-    and a left out start of a curve whose next point is at a change which
+    the rows of data <= 0 and the rows before the first dose where the model is
+    0 (see `PK_ERROR_MODEL`) out of the cost and the metrics, which least
+    squares keeps. The likelihood refuses training data of which every row is
+    left out (no value is positive, or only rows before the first dose) and a
+    left out start of a curve whose next point is at a change which
     assigns a state (a bolus, the reset of a collected urine, a change of the
     medium of a perfusion); such data, and data which is not positive by its
     nature (a change from a baseline, whose negative rows would be left out),
