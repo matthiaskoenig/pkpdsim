@@ -44,8 +44,10 @@ if TYPE_CHECKING:
 #: The rows of the data which are not positive are left out with a log line
 #: (`on_nonpositive="exclude"`): a predose value of 0 or a value below the limit
 #: of quantification which was entered as 0 has no logarithm, the data only says
-#: that the value is below a limit. The rows before the first dose, at a time
-#: <= 0, are left out as well, whatever their value (`on_predose="exclude"`):
+#: that the value is below a limit. The rows before the first dose, at the start
+#: of the simulation (shifted by its `time_shift`, so the trough before the last
+#: dose of a multiple dosing is kept), are left out as well, whatever their
+#: value (`on_predose="exclude"`):
 #: a drug without a baseline is exactly 0 in the model before its first dose
 #: (the drug-free species of the equilibration), for every value of the
 #: parameters, so the row holds no information on them, and a value > 0 there
