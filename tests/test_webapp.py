@@ -418,7 +418,8 @@ def test_the_service_serves_the_default_app(sbml: Path, studied: _Studied) -> No
         name="dosed", root=sbml.parent, variants={"model": sbml}, panels=panels, app=app
     )
     bundle = build_app(project)
-    answers = bundle.content["answers"][""]
+    # panelbundle/6 keys the answers by the variant the empty query resolves to
+    answers = bundle.content["answers"][bundle.content["variant"]]
     assert [page["id"] for page in answers["app"]["pages"]] == [
         "dose",
         "protocol",
