@@ -44,8 +44,17 @@ if TYPE_CHECKING:
 #: The rows of the data which are not positive are left out with a log line
 #: (`on_nonpositive="exclude"`): a predose value of 0 or a value below the limit
 #: of quantification which was entered as 0 has no logarithm, the data only says
-#: that the value is below a limit
-PK_ERROR_MODEL = ErrorModel(kind="log", on_nonpositive="exclude")
+#: that the value is below a limit. The rows before the first dose, at a time
+#: <= 0, are left out as well, whatever their value (`on_predose="exclude"`):
+#: a drug without a baseline is exactly 0 in the model before its first dose
+#: (the drug-free species of the equilibration), for every value of the
+#: parameters, so the row holds no information on them, and a value > 0 there
+#: (a dietary or an endogenous baseline the model does not describe, a
+#: carryover, the residue of the assay or of a digitization) has no finite
+#: log-likelihood. The population pharmacokinetics leaves these samples out of
+#: the estimation as well. A model of a substance with a baseline, whose predose
+#: rows inform it, takes `replace(PK_ERROR_MODEL, on_predose="keep")`
+PK_ERROR_MODEL = ErrorModel(kind="log", on_nonpositive="exclude", on_predose="exclude")
 
 
 def default_fit_settings(

@@ -51,9 +51,12 @@ def test_the_default_settings_are_those_of_the_models() -> None:
     assert default_fit_settings(absolute_tolerance=tolerance) == dataclasses.replace(
         least_squares,
         objective=ObjectiveType.LIKELIHOOD,
-        error_model=ErrorModel(kind="log", on_nonpositive="exclude"),
+        error_model=ErrorModel(
+            kind="log", on_nonpositive="exclude", on_predose="exclude"
+        ),
     )
     assert PK_ERROR_MODEL.excludes_nonpositive
+    assert PK_ERROR_MODEL.excludes_predose
     # least squares on request, without an error model
     assert (
         default_fit_settings(tolerance, objective=ObjectiveType.LEAST_SQUARES)
