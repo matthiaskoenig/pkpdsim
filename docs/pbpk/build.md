@@ -329,6 +329,9 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `D50_dis_<s>` | the undissolved amount of half the dissolution rate (mg) | `ids.dissolution_dose50(s)` |
 | `age_dis_<s>` | the mean age of the undissolved dose (min, local id) | `ids.dissolution_age(s)` |
 | `W_dis_<s>` | the age-weighted undissolved amount (mmole*min, local id) | `ids.dissolution_clock(s)` |
+| `u_dis_<s>` | the position in the onset window of a Weibull dissolution (local id) | `ids.dissolution_onset(s)` |
+| `tau_dis_<s>` | the time since the lag time of a Weibull dissolution, smoothed over its onset (min, local id) | `ids.dissolution_time(s)` |
+| `fon_dis_<s>` | the factor of the hazard of a Weibull dissolution in its onset window (local id) | `ids.dissolution_onset_factor(s)` |
 | `Asolid_<seg>_<s>` | the undissolved amount in a lumen segment (local id) | `ids.solid(s, seg)` |
 | `Vlumen_<seg>` | the volume of a lumen segment (local id) | `ids.lumen_volume(seg)` |
 | `T_<seg>` | the transit time of a lumen segment (local id) | `ids.transit_time(seg)` |

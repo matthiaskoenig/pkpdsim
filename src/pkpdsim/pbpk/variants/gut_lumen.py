@@ -33,6 +33,7 @@ from pkpdsim.pbpk.routes import (
     dissolution_reads_fed,
     is_enteric,
     is_weibull,
+    weibull_onset,
 )
 from pkpdsim.pbpk.sex_differences import (
     COLON_TRANSIT,
@@ -568,6 +569,16 @@ class LumenBuilder(StandardBuilder):
         else:
             undissolved = dose
         age = ids.dissolution_age(sid)
+        if is_weibull(route):
+            for rule in weibull_onset(route, age):
+                self._rule(
+                    rule.pid,
+                    rule.formula,
+                    rule.unit,
+                    rule.name,
+                    rule.text,
+                    kind="dissolution",
+                )
         kdis, reads = dissolution_rate(route, undissolved, age)
         if reads:
             kdis = self._rule(

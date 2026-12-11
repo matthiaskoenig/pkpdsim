@@ -7,6 +7,7 @@ intestine, the bile into the duodenum, the feces.
 """
 
 import dataclasses
+import itertools
 import math
 from collections.abc import Mapping
 from pathlib import Path
@@ -43,6 +44,7 @@ from pkpdsim.pbpk import (
 )
 from pkpdsim.pbpk.chemistry import Direction, Membrane
 from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING, SI_TRANSIT
+from pkpdsim.pbpk.routes import WEIBULL_ONSET
 from pkpdsim.pbpk.variants import lookup, names
 from pkpdsim.pbpk.variants.intestine import PerSubstance
 
@@ -432,7 +434,7 @@ def test_add_doses_compatible(tmp_path: Path) -> None:
     assert total == pytest.approx(20.0 / mr, rel=1e-6)
 
 
-@pytest.mark.parametrize("shape", [1.0, 2.0])
+@pytest.mark.parametrize("shape", [0.8, 1.0, 2.0])
 def test_weibull_dissolution(shape: float, tmp_path: Path) -> None:
     """The undissolved fraction follows `exp(-ln2*((t - lag)/t50)^shape)` after the lag.
 
@@ -456,6 +458,41 @@ def test_weibull_dissolution(shape: float, tmp_path: Path) -> None:
     r.simulate(lag + t50, lag + 2 * t50, 20)
     expected = math.exp(-math.log(2) * 2**shape)
     assert undissolved() / (10.0 / mr) == pytest.approx(expected, abs=1e-4)
+
+
+def test_the_onset_of_a_weibull_dissolution_is_smooth(tmp_path: Path) -> None:
+    """The hazard rises from 0 over the window `WEIBULL_ONSET*t50` around the lag time.
+
+    It jumped from 0 to a pole at the end of the lag time (shape < 1), where
+    CVODE stalled with `|h| = hmin` (the lenvatinib model of pkdb_models,
+    16 min after a daily dose). Now it is 0 before the window, the Weibull
+    hazard after it and rises without a jump in between.
+    """
+    lag, t50, shape = 20.0, 40.0, 0.8
+    w = WEIBULL_ONSET * t50
+    route = Route.oral(S, WeibullDissolution(t50=t50, shape=shape, lag=lag))
+    r = _build(tmp_path, _definition("weibullonset", routes=[route]))
+    rate = _gu(ids.dissolution_rate(S))
+    r[ids.po_dose(S)] = 10.0
+    times = [lag - w, lag - w / 2, *(lag - w / 2 + w * k / 20 for k in range(1, 21))]
+    rates = []
+    start = 0.0
+    for t in times:
+        r.simulate(start, t, 2)
+        rates.append(r[rate])
+        start = t
+    # 0 before the window, and at its start (the age is the time up to its
+    # numerical error)
+    assert rates[0] == 0.0
+    assert rates[1] == pytest.approx(0.0, abs=1e-20)
+    assert all(math.isfinite(k) for k in rates)
+    # it rises in the window to the Weibull hazard at its end, in steps
+    # which are small against it and without a pole (the Weibull hazard
+    # falls after the window for shape < 1, the smoothed one meets it there)
+    exact = math.log(2) * shape / t50 * ((w / 2) / t50) ** (shape - 1)
+    assert rates[-1] == pytest.approx(exact, rel=1e-6)
+    assert max(rates) < 1.1 * exact
+    assert max(abs(b - a) for a, b in itertools.pairwise(rates[1:])) < (exact / 5)
 
 
 def test_the_age_of_a_weibull_dissolution_goes_to_0_with_the_solid(
