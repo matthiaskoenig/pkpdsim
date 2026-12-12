@@ -188,7 +188,7 @@ from sbmlsim.fit.project_fits import (
     start_point,
     with_start,
 )
-from sbmlsim.fit.records import adopt_fit
+from sbmlsim.fit.records import NotConvergedError, adopt_fit
 from sbmlsim.fit.result import FIT_ID, fit_id, fit_subset
 from sbmlsim.project import Project, collect_figure_files, load_project, resolve
 from sbmlsim.run import ConfigurationError, execute, list_analyses, plan
@@ -1496,7 +1496,7 @@ def _adopt(
             record = adopt_fit(
                 out / FITS_DIR / summary["opid"], model.fits_dir, force=force
             )
-        except (FileNotFoundError, FileExistsError) as err:
+        except (FileNotFoundError, FileExistsError, NotConvergedError) as err:
             _failed(str(err))
     fit_display.key_values({"fit": record.name, "record": record})
     if record.name not in model.adopted_ids:

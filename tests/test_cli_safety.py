@@ -8,6 +8,7 @@ anything happens.
 
 import json
 import math
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -383,6 +384,32 @@ def test_an_adoption_writes_nothing_into_the_fit(
     fit_command(model, ["--adopt", fit.name, "--output_dir", str(fit.parent)])
     assert (tmp_path / "fits" / fit.name / "parameters.json").is_file()
     assert _snapshot(fit) == before
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_fit_which_did_not_converge_is_not_adopted(
+    fit: Path,
+    dry_run: bool,
+    as_model: AsModel,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A profile found a better optimum beyond the threshold: exit 1, no record."""
+    fits = tmp_path / "results"
+    copy = fits / fit.name
+    copy.parent.mkdir()
+    shutil.copytree(fit, copy)
+    path = copy / "identifiability.json"
+    content = json.loads(path.read_text(encoding="utf-8"))
+    content["cost"] += 1000.0
+    path.write_text(json.dumps(content), encoding="utf-8")
+    model = as_model(MODEL.replace(fits_dir=tmp_path / "fits"))
+    args = ["--adopt", fit.name, "--output_dir", str(fits)]
+    with pytest.raises(SystemExit) as info:
+        fit_command(model, [*args, "--dry-run"] if dry_run else args)
+    assert info.value.code == 1
+    assert "did not converge" in capsys.readouterr().out
+    assert not (tmp_path / "fits").exists()
 
 
 def test_the_default_workers_are_the_old_default() -> None:
