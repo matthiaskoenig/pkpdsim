@@ -11,7 +11,7 @@ run_fit pkdb_models.models.hctz --subset PK --runs 40 --cores 10 --identifiabili
 run_fit pkdb_models.models.hctz --adopt PK_20261015_235422__7a62a
 ```
 
-The record is the part of the results which the model needs (`sbmlsim.fit.records.RECORD_FILES`, `adopt_fit`, see [Adopting a fit](https://matthiaskoenig.github.io/sbmlsim/uncertainty/#adopting-a-fit)). A fit without a profile likelihood and without a Fisher information cannot be adopted (run it with `--identifiability`); an adopted fit is only replaced with `--force`. The model object lists its adopted fits:
+The record is the part of the results which the model needs (`sbmlsim.fit.records.RECORD_FILES`, `adopt_fit`, see [Adopting a fit](https://matthiaskoenig.github.io/sbmlsim/uncertainty/#adopting-a-fit)). A fit without a profile likelihood and without a Fisher information cannot be adopted (run it with `--identifiability`), and neither can a fit whose profiles found a better optimum beyond the threshold: its parameters are `not_converged` and have no confidence intervals, fit it again, e.g. from the better optimum; an adopted fit is only replaced with `--force`. The model object lists its adopted fits:
 
 ```python
 # not executed
