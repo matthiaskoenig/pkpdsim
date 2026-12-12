@@ -134,6 +134,9 @@ jobs:
         PKPDSIM_TEST_BUILD_CACHE: ${{ runner.temp }}/pbpk-builds
       run: |
         cp .test_durations "$RUNNER_TEMP/test_durations.json"
+        # the folder exists without a restored cache too: `find` of a missing
+        # folder fails, which ends the step under `-e -o pipefail`
+        mkdir -p "$PKPDSIM_TEST_BUILD_CACHE"
         builds() { find "$PKPDSIM_TEST_BUILD_CACHE" -name '*.zip' 2>/dev/null | sort | cksum; }
         before=$(builds)
         uv run --no-sync pytest -m "not slow" --durations=15 --splits "$SPLITS" --group "$GROUP" \
