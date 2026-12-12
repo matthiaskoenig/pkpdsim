@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 30
     env:
       # the number of shares of the platform, see the comment of the matrix
-      SPLITS: ${{ (matrix.os == 'windows-latest' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request')) && 8 || 4 }}
+      SPLITS: ${{ (matrix.os == 'windows-latest' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request')) && 8 || (matrix.os == 'ubuntu-latest' && 6 || 4) }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,21 +56,21 @@ jobs:
         # 3.15 is tested locally with `tox run-parallel`, see
         # docs/development.md. The tests of pkpdsim.pbpk build and compile
         # about 500 models, so every platform runs the suite in shares
-        # (pytest-split), balanced by the durations of the tests in
-        # `.test_durations`; together the shares of a platform run every test.
-        # Windows is about twice as slow as linux and has twice the shares,
-        # 8, linux and macos have 4 (`exclude` drops the others, the step
-        # `Test` splits the suite into as many). A pull request runs one job
-        # on macos, the first of 8 shares, an eighth of the suite: the
-        # runners of macos are few for all repositories of the account and a
-        # job waits up to half an hour for one. A push to develop runs all 4
-        # shares of macos, and a release waits for that run
+        # (pytest-split), contiguous chunks of the suite balanced by the
+        # durations of the tests in `.test_durations`, so that the tests of a
+        # module stay in one share; together the shares of a platform run
+        # every test which is not `slow` (slow.yml runs those). Windows is
+        # about twice as slow as linux and has 8 shares, linux 6 and macos 4
+        # (`exclude` drops the others, the step `Test` splits the suite into
+        # as many), each a few minutes. A pull request runs one job on macos,
+        # the first of 8 shares, an eighth of the suite: the runners of macos
+        # are few for all repositories of the account and a job waits up to
+        # half an hour for one. A push to develop runs all 4 shares of macos,
+        # and a release waits for that run
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.14"]
         group: [1, 2, 3, 4, 5, 6, 7, 8]
         exclude:
-          - {os: ubuntu-latest, group: 5}
-          - {os: ubuntu-latest, group: 6}
           - {os: ubuntu-latest, group: 7}
           - {os: ubuntu-latest, group: 8}
           - {os: macos-latest, group: 5}
