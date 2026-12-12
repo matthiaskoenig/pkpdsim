@@ -126,22 +126,29 @@ jobs:
       # `.test_durations` again, see docs/development.md. The path of the copy
       # is given with `=`: pytest takes a separate argument which names a file
       # for a path of the tests, and the rootdir would move out of the
-      # repository, without the configuration of pyproject.toml
+      # repository, without the configuration of pyproject.toml. The tests
+      # marked `slow` run in slow.yml
       shell: bash
       env:
         GROUP: ${{ matrix.group }}
         PKPDSIM_TEST_BUILD_CACHE: ${{ runner.temp }}/pbpk-builds
       run: |
         cp .test_durations "$RUNNER_TEMP/test_durations.json"
+        builds() { find "$PKPDSIM_TEST_BUILD_CACHE" -name '*.zip' 2>/dev/null | sort | cksum; }
+        before=$(builds)
         uv run --no-sync pytest -m "not slow" --durations=15 --splits "$SPLITS" --group "$GROUP" \
           --splitting-algorithm duration_based_chunks \
           --durations-path="$RUNNER_TEMP/test_durations.json" --store-durations --clean-durations
-        du -sh "$PKPDSIM_TEST_BUILD_CACHE"/* || true
+        # the save of the build cache is skipped when the run built nothing new
+        if [ "$(builds)" = "$before" ]; then changed=false; else changed=true; fi
+        echo "PBPK_BUILDS_CHANGED=$changed" >> "$GITHUB_ENV"
     - name: Save the cache of the PBPK builds
-      # a push to develop only, every run an entry of its own, which the next
-      # pull request restores (the cache of a repository holds 10 GB, an entry
-      # of every pull request would evict the ones of develop)
-      if: ${{ !cancelled() }}
+      # a push to develop only, an entry of its own for every run which built
+      # models the cache did not have (or pruned the entries of other
+      # flattening code), which the next pull request restores (the cache of
+      # a repository holds 10 GB, an entry of every pull request would evict
+      # the ones of develop)
+      if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' && env.PBPK_BUILDS_CHANGED != 'false' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0  # zizmor: ignore[cache-poisoning]
       with:
         path: ${{ runner.temp }}/pbpk-builds
