@@ -119,6 +119,16 @@ def test_the_heart_failure_severity_of_the_library() -> None:
     assert impairment.HEART_FAILURE_COLORS["Normal cardiac function"] == "black"
 
 
+def test_the_cancer_severity_of_the_library() -> None:
+    """Healthy and advanced cancer are the severities `CA_severity` 0 and 1 of the library."""
+    assert list(impairment.CANCER.items()) == [
+        ("Healthy", 0),
+        ("Advanced cancer", 1),
+    ]
+    assert list(impairment.CANCER) == list(impairment.CANCER_COLORS)
+    assert impairment.CANCER_COLORS["Healthy"] == "black"
+
+
 def test_old_maps_unchanged() -> None:
     """The maps of the models not built on the library keep their values."""
     assert dict(impairment.CIRRHOSIS) == {
