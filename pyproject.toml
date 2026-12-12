@@ -151,8 +151,10 @@ dependencies = [
     # serves the analyses of the run layer on the unit ABI of simrun
     # (`python -m sbmlsim.run serve`) and interpolates a large result in blocks;
     # 0.75.0 reports a fit whose profile finds a better optimum as `not_converged`
-    # without intervals, pages the profile figures and draws the additive Bland-Altman
-    "sbmlsim>=0.75.0",
+    # without intervals, pages the profile figures and draws the additive Bland-Altman;
+    # 0.75.1 rebuilds the app of a model with the adopted fits of its class
+    # (`PKPDModel.adopted_ids`), so the panels of the app have their fitted noise
+    "sbmlsim>=0.75.1",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
