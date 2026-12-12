@@ -1,4 +1,4 @@
-"""Tests of the impaired organ function: Child-Pugh, CKD and heart failure."""
+"""Tests of the impaired organ function: Child-Pugh, CKD, heart failure and cancer."""
 
 import dataclasses
 import itertools
@@ -32,6 +32,8 @@ from pkpdsim.pbpk.builder import BuildResult
 from pkpdsim.pbpk.chemistry import MM
 from pkpdsim.pbpk.impairment import (
     MELD_HEALTHY,
+    cancer_factors,
+    cancer_proteins,
     child_pugh_protein,
     class_factors,
     cp_severity_of_meld,
@@ -760,7 +762,7 @@ def test_healthy_is_identity(tmp_path: Path, model: BuildResult) -> None:
     factors = [
         p
         for p in r.model.getGlobalParameterIds()
-        if p.startswith(("fimp_", "fcp_", "fckd_", "fhf_"))
+        if p.startswith(("fimp_", "fcp_", "fckd_", "fhf_", "fca_"))
         and p != ids.condition_factor("cp", "shunt")
     ]
     assert factors
@@ -782,7 +784,7 @@ def _without_impairment(path: Path, out: Path) -> Path:
     model = doc.getModel()
     for ia in list(model.getListOfInitialAssignments()):
         symbol = ia.getSymbol()
-        if symbol.startswith(("fimp_", "fcp_", "fckd_", "fhf_")):
+        if symbol.startswith(("fimp_", "fcp_", "fckd_", "fhf_", "fca_")):
             value = 0.0 if symbol == ids.condition_factor("cp", "shunt") else 1.0
             model.getParameter(symbol).setValue(value)
             model.removeInitialAssignment(symbol)
@@ -1152,3 +1154,223 @@ def test_the_conditions_combine_continuously(model: BuildResult) -> None:
         gfr_base * r[ids.impairment_factor(ids.GFR)] * f, rel=1e-6
     )
     _assert_flows_sum(r)
+
+
+CA = {key: f.values[0] for key, f in cancer_factors().items()}
+"""The factors of cancer at `CA_severity` 1 (advanced solid cancer)."""
+
+
+def test_cancer_factors_of_the_data() -> None:
+    """The factors of cancer are those of the table, each with its source.
+
+    Albumin and the hematocrit fall, alpha-1-acid glycoprotein rises and the
+    CYPs of the liver and the small intestine fall; a factor states one value
+    (the class `advanced`) and no model choice.
+    """
+    data = DATA["cancer"]
+    assert CA["albumin"] == data["albumin"]["value"][0] == 0.80
+    assert CA["agp"] == data["agp"]["value"][0] == 1.77
+    assert CA["hematocrit"] == data["hematocrit"]["value"][0] == 0.90
+    assert (CA["li_cyp3a4"], CA["li_cyp1a2"], CA["li_cyp2c19"]) == (0.70, 0.80, 0.67)
+    assert (CA["si_cyp3a4"], CA["si_cyp2c19"]) == (0.70, 0.67)
+    assert cancer_proteins() == {
+        (Organ.LIVER, "CYP3A4"),
+        (Organ.LIVER, "CYP1A2"),
+        (Organ.LIVER, "CYP2C19"),
+        (Organ.SMALL_INTESTINE, "CYP3A4"),
+        (Organ.SMALL_INTESTINE, "CYP2C19"),
+    }
+    for key, factors in cancer_factors().items():
+        assert len(factors.values) == 1, key
+        assert not factors.choice, key
+        assert "ModelChoice" not in factors.sources, key
+    assert cancer_factors()["li_cyp3a4"].sources == (
+        "Wang2022",
+        "Rivory2002",
+        "Coutant2025",
+    )
+
+
+def _cancer_definition() -> PBPKDefinition:
+    """The impaired definition with CYP3A4 and CYP2D6 of the small intestine as well."""
+    d = _impaired_definition()
+    gut = [
+        Metabolism(
+            sid=f"DRGSI{protein}",
+            organ=Organ.SMALL_INTESTINE,
+            substrate="drg",
+            products={"drg_m": 1.0},
+            kinetics=MM(vmax=1e-3, km=0.01),
+            protein=protein,
+        )
+        for protein in ("CYP3A4", "CYP2D6")
+    ]
+    return dataclasses.replace(d, chemistry=[*d.chemistry, *gut])
+
+
+@pytest.fixture(scope="module")
+def cancer_model(tmp_path_factory: pytest.TempPathFactory) -> BuildResult:
+    """The definition with CYP3A4 and CYP2D6 of the liver and the small intestine."""
+    return build(_cancer_definition(), tmp_path_factory.mktemp("cancer"))
+
+
+def test_cancer_factors_at_the_severities(cancer_model: BuildResult) -> None:
+    """Every factor of cancer is 1 at `CA_severity` 0 and the value of the data at 1.
+
+    Linear in between and constant above 1; a protein without a factor of
+    cancer (CYP2D6) has none, a protein of the data which no process uses
+    (CYP1A2) is not built.
+    """
+    person = individuals(cancer_model.flat_path)
+    keys = ["albumin", "agp", "hematocrit", "li_cyp3a4", "si_cyp3a4"]
+    r = person()
+    assert r[ids.CA_SEVERITY] == 0.0
+    for key in keys:
+        assert r[ids.condition_factor("ca", key)] == 1.0, key
+    for severity, weight in ((1.0, 1.0), (0.5, 0.5), (0.25, 0.25), (2.0, 1.0)):
+        r = person(CA_severity=severity)
+        for key in keys:
+            expected = 1.0 + weight * (CA[key] - 1.0)
+            assert r[ids.condition_factor("ca", key)] == pytest.approx(
+                expected, rel=1e-14
+            ), (key, severity)
+    parameters = set(r.model.getGlobalParameterIds())
+    for absent in ("li_cyp2d6", "si_cyp2d6", "li_cyp1a2", "li_cyp2c19"):
+        assert ids.condition_factor("ca", absent) not in parameters
+
+
+def test_cancer_acts_on_the_quantities(cancer_model: BuildResult) -> None:
+    """Advanced cancer multiplies the hematocrit, the binding proteins and the CYPs.
+
+    The factors of all conditions on a quantity carry the factor of cancer:
+    the hematocrit of the build, albumin and AGP, CYP3A4 of the liver and of
+    the small intestine; CYP2D6 and the flows and the GFR stay as healthy.
+    """
+    person = individuals(cancer_model.flat_path)
+    healthy = person()
+    before = {
+        pid: healthy[pid]
+        for pid in (
+            ids.HCT,
+            ids.CO,
+            ids.GFR,
+            ids.impairment_factor("albumin"),
+            ids.impairment_factor("agp"),
+            ids.impairment_activity("CYP3A4", Organ.LIVER),
+            ids.impairment_activity("CYP3A4", Organ.SMALL_INTESTINE),
+            ids.impairment_activity("CYP2D6", Organ.LIVER),
+        )
+    }
+    r = person(CA_severity=1.0)
+    assert r[ids.HCT] == pytest.approx(before[ids.HCT] * CA["hematocrit"], rel=1e-14)
+    for key in ("albumin", "agp"):
+        pid = ids.impairment_factor(key)
+        assert r[pid] == pytest.approx(before[pid] * CA[key], rel=1e-14)
+    for organ in (Organ.LIVER, Organ.SMALL_INTESTINE):
+        pid = ids.impairment_activity("CYP3A4", organ)
+        assert r[pid] == pytest.approx(
+            before[pid] * CA[f"{organ.value}_cyp3a4"], rel=1e-14
+        )
+    for pid in (ids.CO, ids.GFR, ids.impairment_activity("CYP2D6", Organ.LIVER)):
+        assert r[pid] == pytest.approx(before[pid], rel=1e-14), pid
+    _assert_flows_sum(r)
+
+
+def test_cancer_lowers_the_rate_of_cyp3a4(cancer_model: BuildResult) -> None:
+    """The rate of a CYP3A4 metabolism of the liver falls by the factor of cancer.
+
+    The substrate binds to albumin, whose fall raises its unbound fraction, so
+    the rate of CYP3A4 is compared with that of CYP2D6 of the same kinetics at
+    the same concentration: their ratio falls by the factor of cancer on
+    CYP3A4. A lower local activity (`LI__f_cyp3a4`, an interaction) acts on
+    top of it.
+    """
+    person = individuals(cancer_model.flat_path)
+    ratios: dict[tuple[float, float], float] = {}
+    for severity, local in ((0.0, 1.0), (1.0, 1.0), (1.0, 0.5)):
+        r = person(CA_severity=severity, LI__f_cyp3a4=local)
+        r["[LI__Cti_drg]"] = 0.001
+        assert r["LI__DRG2D6"] > 0
+        ratios[severity, local] = r["LI__DRG2M"] / r["LI__DRG2D6"]
+    assert ratios[0.0, 1.0] == pytest.approx(1.0, rel=1e-12)
+    assert ratios[1.0, 1.0] == pytest.approx(CA["li_cyp3a4"], rel=1e-12)
+    assert ratios[1.0, 0.5] == pytest.approx(0.5 * CA["li_cyp3a4"], rel=1e-12)
+
+
+def test_cancer_combines_with_cirrhosis(cancer_model: BuildResult) -> None:
+    """Cancer and cirrhosis multiply: the factor of a quantity is their product.
+
+    Child-Pugh B with advanced cancer (CA_severity 1) and with half of it
+    (0.5): the hepatic CYP3A4, the hematocrit and albumin of both conditions
+    are the products of the factors of each.
+    """
+    person = individuals(cancer_model.flat_path)
+    healthy = person()
+    base = {key: healthy[ids.impairment_factor(key)] for key in ("albumin", ids.HCT)}
+    for severity in (1.0, 0.5):
+        r = person(CP_severity=2.0, CA_severity=severity)
+
+        def ca(key: str, s: float = severity) -> float:
+            return 1.0 + s * (CA[key] - 1.0)
+
+        assert r[ids.impairment_activity("CYP3A4", Organ.LIVER)] == pytest.approx(
+            r[ids.condition_factor("cp", "CYP3A4")] * ca("li_cyp3a4"), rel=1e-14
+        )
+        assert r[ids.impairment_factor(ids.HCT)] == pytest.approx(
+            base[ids.HCT] * CP["hematocrit"]["value"][1] * ca("hematocrit"),
+            rel=1e-12,
+        )
+        assert r[ids.impairment_factor("albumin")] == pytest.approx(
+            base["albumin"] * CP["albumin"]["value"][1] * ca("albumin"), rel=1e-12
+        )
+    _assert_flows_sum(r)
+
+
+@pytest.mark.parametrize("fu_ref", [0.001, 0.05, 0.3, 0.9])
+def test_fu_follows_cancer(tmp_path: Path, fu_ref: float) -> None:
+    """fu of a substance bound to albumin rises, of one bound to AGP falls in cancer.
+
+    The binding factor of fu (McNamara 2002) is the factor of cancer on its
+    protein; an unknown protein and an unbound substance do not change; with
+    cirrhosis the binding factor is the product of both.
+    """
+    substances = [
+        Substance(
+            sid="alb",
+            name="alb",
+            mr=300.0,
+            binding=Binding(fu=fu_ref, protein="albumin"),
+        ),
+        Substance(
+            sid="agp", name="agp", mr=300.0, binding=Binding(fu=fu_ref, protein="agp")
+        ),
+        Substance(sid="unk", name="unk", mr=300.0, binding=Binding(fu=fu_ref)),
+        Substance(sid="free", name="free", mr=300.0),
+    ]
+    path = build(PBPKDefinition(sid="binding", substances=substances), tmp_path)
+    person = individuals(path.flat_path)
+    r = person(CA_severity=1.0)
+    assert r[ids.fu("alb")] == pytest.approx(_fu(fu_ref, CA["albumin"]), rel=1e-12)
+    assert r[ids.fu("agp")] == pytest.approx(_fu(fu_ref, CA["agp"]), rel=1e-12)
+    assert r[ids.fu("unk")] == pytest.approx(fu_ref, rel=1e-14)
+    assert r[ids.fu("free")] == 1.0
+    assert fu_ref < r[ids.fu("alb")] < 1.0
+    assert r[ids.fu("agp")] < fu_ref
+    r = person(CA_severity=1.0, CP_severity=1.0)
+    albumin = CP["albumin"]["value"][0] * CA["albumin"]
+    assert r[ids.fu("alb")] == pytest.approx(_fu(fu_ref, albumin), rel=1e-12)
+
+
+def test_the_factors_of_cancer_cite_their_sources(cancer_model: BuildResult) -> None:
+    """The notes of a factor of cancer give its value and cite every source read."""
+    doc = libsbml.readSBMLFromFile(str(cancer_model.flat_path))
+    model = doc.getModel()
+    notes = model.getParameter(ids.condition_factor("ca", "li_cyp3a4")).getNotesString()
+    for text in ("advanced 0.7", "Schwenger 2018", "Wang L", "Rivory LP", "Coutant DE"):
+        assert text in notes, text
+    notes = model.getParameter(ids.condition_factor("ca", "agp")).getNotesString()
+    for text in ("advanced 1.77", "Cheeti 2013", "Pilla Reddy V", "Yang X"):
+        assert text in notes, text
+    severity = model.getParameter(ids.CA_SEVERITY)
+    assert severity.getValue() == 0.0
+    assert severity.getConstant()

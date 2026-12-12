@@ -187,9 +187,9 @@ def max_after_dose(time: np.ndarray, values: Mapping[str, np.ndarray]) -> float:
 
 
 #: the ids of the severities of the impairments of a library model, 0 in the
-#: healthy individual; their largest value (Child-Pugh C 3, NYHA IV 4) is the
-#: upper bound of their domain in the model
-SEVERITY_IDS: tuple[str, ...] = ("CP_severity", "HF_severity")
+#: healthy individual; their largest value (Child-Pugh C 3, NYHA IV 4, advanced
+#: cancer 1) is the upper bound of their domain in the model
+SEVERITY_IDS: tuple[str, ...] = ("CP_severity", "HF_severity", "CA_severity")
 
 
 @dataclass(frozen=True, kw_only=True)

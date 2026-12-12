@@ -627,7 +627,13 @@ def assert_reference_sbml(result: BuildResult) -> None:
     `metaid` and `sboTerm`, where 5.21 wrote `comp:id`, `comp:name` and
     `distrib:name` after the attributes of the package, and the `id` and
     the `name` of a model definition first, where 5.21 wrote them after its
-    units (the spelling and the order of these attributes only).
+    units (the spelling and the order of these attributes only). All twelve
+    were rebuilt with the condition cancer (`CA_severity` 0 and its factors
+    `fca_albumin`, `fca_agp`, `fca_hematocrit` and `fca_<o>_<protein>` of the
+    proteins the definition uses, 1 at the severity 0, in the products
+    `fimp_HCT`, `fimp_albumin`, `fimp_agp` and `fimp_<o>_<protein>`, whose
+    notes name cancer; no value changed, the flat models order their elements
+    anew around the added ones).
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

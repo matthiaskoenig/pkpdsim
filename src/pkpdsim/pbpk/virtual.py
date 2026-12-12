@@ -43,6 +43,7 @@ SEVERITIES: Mapping[str, tuple[float, float]] = MappingProxyType(
     {
         ids.CP_SEVERITY: (0.0, 3.0),
         ids.HF_SEVERITY: (0.0, 4.0),
+        ids.CA_SEVERITY: (0.0, 1.0),
         ids.F_RENAL_FUNCTION: (0.0, 1.5),
     }
 )
@@ -60,7 +61,8 @@ class VirtualIndividual:
         bw: the body weight (kg).
         height: the height (cm).
         conditions: the severities of the impairments by parameter id
-            (`CP_severity`, `f_renal_function`, `HF_severity`).
+            (`CP_severity`, `f_renal_function`, `HF_severity`,
+            `CA_severity`).
     """
 
     index: int

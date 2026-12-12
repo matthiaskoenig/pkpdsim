@@ -72,6 +72,7 @@ from pkpdsim.pbpk.data import load, sources
 from pkpdsim.pbpk.experiment import PBPKSimulationExperiment
 from pkpdsim.pbpk.impairment import (
     _HF_ORGANS,
+    cancer_factors,
     child_pugh_protein,
     child_pugh_proteins,
     class_factors,
@@ -1340,6 +1341,28 @@ def impairment_heart_failure() -> str:
     return _generated(_SOURCES, [*lines, "", _CONSENSUS], cited)
 
 
+def impairment_cancer() -> str:
+    """The factors of advanced solid cancer (`CA_severity` 1)."""
+    rows: list[list[str]] = []
+    cited: list[str] = []
+    for key, factors in cancer_factors().items():
+        cited += factors.sources
+        rows.append(
+            [
+                f"`{ids.condition_factor('ca', key)}`",
+                _number(factors.values[0]),
+                ", ".join(f"`{k}`" for k in factors.sources),
+            ]
+        )
+    lines = _table(["factor", "advanced cancer", "sources"], rows)
+    note = (
+        "The first source gives the value, the others are compared in the notes "
+        "of the factor; a protein factor is named by its organ (`li` the liver, "
+        "`si` the small intestine)."
+    )
+    return _generated(_SOURCES, [*lines, "", note], cited)
+
+
 def arm_vein() -> str:
     """The presets of the arm vein sampling site."""
     data = load("arm_vein")
@@ -2341,6 +2364,7 @@ TABLES: dict[str, Callable[[], str]] = {
     "impairment-ckd-binding": impairment_ckd_binding,
     "impairment-ckd-proteins": impairment_ckd_proteins,
     "impairment-heart-failure": impairment_heart_failure,
+    "impairment-cancer": impairment_cancer,
     "arm-vein": arm_vein,
     "intestine-segments": intestine_segments,
     "nephron-segments": nephron_segments,

@@ -473,6 +473,7 @@ _DISEASES: dict[str, Term] = {
     "child_pugh": (BQB.IS, "ncit/C121007"),  # Child-Pugh clinical classification
     "ckd": (BQB.IS_PROPERTY_OF, "ncit/C80078"),  # chronic kidney disease
     "heart_failure": (BQB.IS_PROPERTY_OF, "ncit/C50577"),  # heart failure
+    "cancer": (BQB.IS_PROPERTY_OF, "ncit/C9305"),  # malignant neoplasm
 }
 
 KINDS: dict[str, Kind] = {
@@ -769,6 +770,13 @@ KINDS: dict[str, Kind] = {
         requested="severity of heart failure",
         domain=Domain(0.0, 4.0),
     ),
+    "cancer": Kind(
+        _P,
+        _PHYS,
+        terms=(_DISEASES["cancer"],),
+        requested="severity of cancer",
+        domain=Domain(0.0, 1.0),
+    ),
     "ckd": Kind(
         _P,
         _PHYS,
@@ -794,6 +802,13 @@ KINDS: dict[str, Kind] = {
         _P,
         _PHYS,
         terms=(_DISEASES["heart_failure"],),
+        requested="impairment factor",
+        domain=NONNEGATIVE,
+    ),
+    "cancer_factor": Kind(
+        _P,
+        _PHYS,
+        terms=(_DISEASES["cancer"],),
         requested="impairment factor",
         domain=NONNEGATIVE,
     ),

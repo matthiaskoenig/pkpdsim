@@ -21,6 +21,7 @@ __all__ = [
     "BW_EFFECT",
     "BW_SET",
     "BW_TOTAL",
+    "CA_SEVERITY",
     "CKD_HEPATIC",
     "CLOCK",
     "CO",
@@ -398,6 +399,8 @@ CP_SEVERITY = "CP_severity"
 """The severity of liver cirrhosis: 0 healthy, 1, 2, 3 the Child-Pugh classes A, B, C."""
 HF_SEVERITY = "HF_severity"
 """The severity of heart failure: 0 healthy, 1 to 4 the NYHA classes I to IV."""
+CA_SEVERITY = "CA_severity"
+"""The severity of cancer: 0 healthy, 1 the typical patient with advanced solid cancer."""
 CKD_HEPATIC = "CKD_hepatic"
 """The switch (0 off, 1 on) of the hepatic changes of chronic kidney disease."""
 EGFR = "eGFR"
@@ -502,7 +505,7 @@ def impairment_factor(pid: str) -> str:
     """The id of the factor of all impairments on a quantity, `fimp_GFR`.
 
     The product of the factors of the conditions (Child-Pugh, chronic kidney
-    disease, heart failure) on the quantity `pid` of the body.
+    disease, heart failure, cancer) on the quantity `pid` of the body.
     """
     return f"fimp_{pid}"
 
@@ -512,7 +515,7 @@ def condition_factor(condition: str, key: str) -> str:
 
     Args:
         condition: the condition, `cp` (Child-Pugh), `ckd` (chronic kidney
-            disease) or `hf` (heart failure).
+            disease), `hf` (heart failure) or `ca` (cancer).
         key: the key of the factor in `database/tables/impairment.toml`, a protein in
             lower case.
     """

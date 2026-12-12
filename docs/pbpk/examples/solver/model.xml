@@ -6353,6 +6353,34 @@ Pressure-driven flow of the optional cardiovascular network.
           </distrib:uncertainty>
         </distrib:listOfUncertainties>
       </parameter>
+      <parameter metaid="meta_CA_severity" sboTerm="SBO:0000002" id="CA_severity" name="severity of cancer" value="0" units="dimensionless" constant="true">
+        <notes>
+          <body xmlns="http://www.w3.org/1999/xhtml">
+            <p>0 healthy, 1 the typical patient with advanced solid cancer against healthy volunteers; every factor interpolates linearly in between and is constant above 1. An initial value, as the covariates.</p>
+          </body>
+        </notes>
+        <annotation>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:vCard4="http://www.w3.org/2006/vcard/ns#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/">
+            <rdf:Description rdf:about="#meta_CA_severity">
+              <bqbiol:is>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://bioregistry.io/PBPKO:00006"/>
+                </rdf:Bag>
+              </bqbiol:is>
+              <bqbiol:isPropertyOf>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://identifiers.org/ncit:C9305"/>
+                </rdf:Bag>
+              </bqbiol:isPropertyOf>
+            </rdf:Description>
+          </rdf:RDF>
+        </annotation>
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty name="domain">
+            <distrib:uncertSpan distrib:type="range" distrib:valueLower="0" distrib:valueUpper="1"/>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
       <parameter metaid="meta_CKD_hepatic" sboTerm="SBO:0000002" id="CKD_hepatic" name="hepatic changes of chronic kidney disease" value="0" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
@@ -7101,10 +7129,117 @@ Pressure-driven flow of the optional cardiovascular network.
           </distrib:uncertainty>
         </distrib:listOfUncertainties>
       </parameter>
+      <parameter metaid="meta_fca_albumin" sboTerm="SBO:0000002" id="fca_albumin" name="cancer factor albumin" units="dimensionless" constant="true">
+        <notes>
+          <body xmlns="http://www.w3.org/1999/xhtml">
+            <p>Factor of cancer on the plasma albumin (CA_severity 1 the typical patient with advanced solid cancer, linear from healthy at 0, constant above 1), the values of the classes: advanced 0.8; plasma albumin of patients with advanced solid cancer relative to healthy volunteers, the binding protein factor of fu: the oncology population of Cheeti 2013 (not read), human serum albumin 20 % lower in patients with cancer; the cancer population of Simcyp V21 (after Cheeti 2013) has 15 % less (Yang 2023, Methods 2.4.1); interval 0.80 to 0.85</p>
+            <p>
+              <code>fca_albumin = piecewise(1.0 dimensionless, CA_severity &lt;= 0 dimensionless, 1.0 dimensionless + -0.19999999999999996 dimensionless * (CA_severity - 0 dimensionless), CA_severity &lt; 1 dimensionless, 0.8 dimensionless)</code>
+            </p>
+            <p>Sources:</p>
+            <ul>
+              <li>Pilla Reddy V, Walker M, Sharma P, Ballard P, Vishwanathan K. Development, verification, and prediction of osimertinib drug-drug interactions using PBPK modeling approach to inform drug label. CPT Pharmacometrics Syst Pharmacol 7(5):321-330, 2018. doi:10.1002/psp4.12289</li>
+              <li>Yang X, Grimstein M, Pressly M, Fletcher EP, Shord S, Leong R. Utility of physiologically based pharmacokinetic modeling to investigate the impact of physiological changes of pregnancy and cancer on oncology drug pharmacokinetics. Pharmaceutics 15(12):2727, 2023. doi:10.3390/pharmaceutics15122727</li>
+            </ul>
+          </body>
+        </notes>
+        <annotation>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:vCard4="http://www.w3.org/2006/vcard/ns#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/">
+            <rdf:Description rdf:about="#meta_fca_albumin">
+              <bqbiol:is>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://bioregistry.io/PBPKO:00006"/>
+                </rdf:Bag>
+              </bqbiol:is>
+              <bqbiol:isPropertyOf>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://identifiers.org/ncit:C9305"/>
+                </rdf:Bag>
+              </bqbiol:isPropertyOf>
+            </rdf:Description>
+          </rdf:RDF>
+        </annotation>
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty name="domain">
+            <distrib:uncertSpan distrib:type="range" distrib:valueLower="0" distrib:valueUpper="INF"/>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
+      <parameter metaid="meta_fca_agp" sboTerm="SBO:0000002" id="fca_agp" name="cancer factor agp" units="dimensionless" constant="true">
+        <notes>
+          <body xmlns="http://www.w3.org/1999/xhtml">
+            <p>Factor of cancer on the plasma alpha-1-acid glycoprotein (CA_severity 1 the typical patient with advanced solid cancer, linear from healthy at 0, constant above 1), the values of the classes: advanced 1.77; plasma alpha-1-acid glycoprotein of patients with advanced solid cancer relative to healthy volunteers (acute-phase protein), the binding protein factor of fu: the oncology population of Cheeti 2013 (not read), 77 % higher in patients with cancer; the cancer population of Simcyp V21 (after Cheeti 2013) has 100 % more (Yang 2023, Methods 2.4.1); interval 1.77 to 2.0</p>
+            <p>
+              <code>fca_agp = piecewise(1.0 dimensionless, CA_severity &lt;= 0 dimensionless, 1.0 dimensionless + 0.77 dimensionless * (CA_severity - 0 dimensionless), CA_severity &lt; 1 dimensionless, 1.77 dimensionless)</code>
+            </p>
+            <p>Sources:</p>
+            <ul>
+              <li>Pilla Reddy V, Walker M, Sharma P, Ballard P, Vishwanathan K. Development, verification, and prediction of osimertinib drug-drug interactions using PBPK modeling approach to inform drug label. CPT Pharmacometrics Syst Pharmacol 7(5):321-330, 2018. doi:10.1002/psp4.12289</li>
+              <li>Yang X, Grimstein M, Pressly M, Fletcher EP, Shord S, Leong R. Utility of physiologically based pharmacokinetic modeling to investigate the impact of physiological changes of pregnancy and cancer on oncology drug pharmacokinetics. Pharmaceutics 15(12):2727, 2023. doi:10.3390/pharmaceutics15122727</li>
+            </ul>
+          </body>
+        </notes>
+        <annotation>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:vCard4="http://www.w3.org/2006/vcard/ns#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/">
+            <rdf:Description rdf:about="#meta_fca_agp">
+              <bqbiol:is>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://bioregistry.io/PBPKO:00006"/>
+                </rdf:Bag>
+              </bqbiol:is>
+              <bqbiol:isPropertyOf>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://identifiers.org/ncit:C9305"/>
+                </rdf:Bag>
+              </bqbiol:isPropertyOf>
+            </rdf:Description>
+          </rdf:RDF>
+        </annotation>
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty name="domain">
+            <distrib:uncertSpan distrib:type="range" distrib:valueLower="0" distrib:valueUpper="INF"/>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
+      <parameter metaid="meta_fca_hematocrit" sboTerm="SBO:0000002" id="fca_hematocrit" name="cancer factor hematocrit" units="dimensionless" constant="true">
+        <notes>
+          <body xmlns="http://www.w3.org/1999/xhtml">
+            <p>Factor of cancer on the hematocrit (CA_severity 1 the typical patient with advanced solid cancer, linear from healthy at 0, constant above 1), the values of the classes: advanced 0.9; hematocrit of patients with advanced solid cancer relative to healthy volunteers (the anaemia of cancer): the oncology population of Cheeti 2013 (not read), 10 % lower in patients with cancer; no other publication read gives it</p>
+            <p>
+              <code>fca_hematocrit = piecewise(1.0 dimensionless, CA_severity &lt;= 0 dimensionless, 1.0 dimensionless + -0.09999999999999998 dimensionless * (CA_severity - 0 dimensionless), CA_severity &lt; 1 dimensionless, 0.9 dimensionless)</code>
+            </p>
+            <p>Sources:</p>
+            <ul>
+              <li>Pilla Reddy V, Walker M, Sharma P, Ballard P, Vishwanathan K. Development, verification, and prediction of osimertinib drug-drug interactions using PBPK modeling approach to inform drug label. CPT Pharmacometrics Syst Pharmacol 7(5):321-330, 2018. doi:10.1002/psp4.12289</li>
+            </ul>
+          </body>
+        </notes>
+        <annotation>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:vCard4="http://www.w3.org/2006/vcard/ns#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/">
+            <rdf:Description rdf:about="#meta_fca_hematocrit">
+              <bqbiol:is>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://bioregistry.io/PBPKO:00006"/>
+                </rdf:Bag>
+              </bqbiol:is>
+              <bqbiol:isPropertyOf>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="https://identifiers.org/ncit:C9305"/>
+                </rdf:Bag>
+              </bqbiol:isPropertyOf>
+            </rdf:Description>
+          </rdf:RDF>
+        </annotation>
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty name="domain">
+            <distrib:uncertSpan distrib:type="range" distrib:valueLower="0" distrib:valueUpper="INF"/>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
       <parameter metaid="meta_fimp_Qhe" sboTerm="SBO:0000002" id="fimp_Qhe" name="impairment factor Qhe" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qhe</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qhe</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qhe = fcp_rest_flow</code>
             </p>
@@ -7138,7 +7273,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qbr" sboTerm="SBO:0000002" id="fimp_Qbr" name="impairment factor Qbr" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qbr</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qbr</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qbr = 1 dimensionless</code>
             </p>
@@ -7170,7 +7305,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qli" sboTerm="SBO:0000002" id="fimp_Qli" name="impairment factor Qli" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qli</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qli</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qli = fcp_hepatic_artery_flow * fhf_liver_flow</code>
             </p>
@@ -7204,7 +7339,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qki" sboTerm="SBO:0000002" id="fimp_Qki" name="impairment factor Qki" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qki</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qki</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qki = fcp_kidney_flow * fckd_kidney_flow * fhf_kidney_flow</code>
             </p>
@@ -7238,7 +7373,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qst" sboTerm="SBO:0000002" id="fimp_Qst" name="impairment factor Qst" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qst</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qst</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qst = fhf_liver_flow</code>
             </p>
@@ -7272,7 +7407,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qsi" sboTerm="SBO:0000002" id="fimp_Qsi" name="impairment factor Qsi" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qsi</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qsi</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qsi = fhf_liver_flow</code>
             </p>
@@ -7304,7 +7439,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qla" sboTerm="SBO:0000002" id="fimp_Qla" name="impairment factor Qla" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qla</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qla</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qla = fhf_liver_flow</code>
             </p>
@@ -7336,7 +7471,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qsp" sboTerm="SBO:0000002" id="fimp_Qsp" name="impairment factor Qsp" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qsp</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qsp</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qsp = fhf_liver_flow</code>
             </p>
@@ -7370,7 +7505,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qpa" sboTerm="SBO:0000002" id="fimp_Qpa" name="impairment factor Qpa" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qpa</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qpa</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qpa = fhf_liver_flow</code>
             </p>
@@ -7404,7 +7539,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qmu" sboTerm="SBO:0000002" id="fimp_Qmu" name="impairment factor Qmu" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qmu</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qmu</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qmu = fcp_rest_flow * fhf_peripheral_flow</code>
             </p>
@@ -7438,7 +7573,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qsk" sboTerm="SBO:0000002" id="fimp_Qsk" name="impairment factor Qsk" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qsk</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qsk</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qsk = fcp_rest_flow * fhf_peripheral_flow</code>
             </p>
@@ -7470,7 +7605,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qad" sboTerm="SBO:0000002" id="fimp_Qad" name="impairment factor Qad" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qad</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qad</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qad = fcp_rest_flow * fhf_peripheral_flow</code>
             </p>
@@ -7502,7 +7637,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qbo" sboTerm="SBO:0000002" id="fimp_Qbo" name="impairment factor Qbo" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qbo</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qbo</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qbo = fcp_rest_flow</code>
             </p>
@@ -7534,7 +7669,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Qgo" sboTerm="SBO:0000002" id="fimp_Qgo" name="impairment factor Qgo" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the blood flow <code>Qgo</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the blood flow <code>Qgo</code>; the cardiac output is the sum of the flows (<code>fimp_CO</code>).</p>
             <p>
               <code>fimp_Qgo = fcp_rest_flow</code>
             </p>
@@ -7566,7 +7701,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_CO" sboTerm="SBO:0000002" id="fimp_CO" name="impairment factor cardiac output" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the cardiac output: the sum of the blood flows of the organs with their factors as fractions of the healthy cardiac output (cirrhosis: the cardiac index; heart failure: the sum of the reduced flows, Gu 2025).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the cardiac output: the sum of the blood flows of the organs with their factors as fractions of the healthy cardiac output (cirrhosis: the cardiac index; heart failure: the sum of the reduced flows, Gu 2025).</p>
             <p>
               <code>fimp_CO = 1 dimensionless + fQbr * (fimp_Qbr - 1 dimensionless) + fQli * (fimp_Qli - 1 dimensionless) + fQki * (fimp_Qki - 1 dimensionless) + fQst * (fimp_Qst - 1 dimensionless) + fQsi * (fimp_Qsi - 1 dimensionless) + fQla * (fimp_Qla - 1 dimensionless) + fQsp * (fimp_Qsp - 1 dimensionless) + fQpa * (fimp_Qpa - 1 dimensionless) + (fQhe + fQbo + fQgo) * (fcp_rest_flow - 1 dimensionless) + (fQmu + fQsk + fQad) * (fcp_rest_flow * fhf_peripheral_flow - 1 dimensionless)</code>
             </p>
@@ -7596,7 +7731,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_GFR" sboTerm="SBO:0000002" id="fimp_GFR" name="impairment factor GFR" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the GFR (heart failure: the GFR follows the renal blood flow; chronic kidney disease is <code>f_renal_function</code>).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the GFR (heart failure: the GFR follows the renal blood flow; chronic kidney disease is <code>f_renal_function</code>).</p>
             <p>
               <code>fimp_GFR = fcp_gfr * fhf_kidney_flow</code>
             </p>
@@ -7622,9 +7757,9 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_HCT" sboTerm="SBO:0000002" id="fimp_HCT" name="impairment factor HCT" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the hematocrit of the sex of the build; the anaemia of cirrhosis and of chronic kidney disease combine multiplicatively.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the hematocrit of the sex of the build; the anaemia of cirrhosis, of chronic kidney disease and of cancer combine multiplicatively.</p>
             <p>
-              <code>fimp_HCT = fcp_hematocrit * fckd_hematocrit</code>
+              <code>fimp_HCT = fcp_hematocrit * fckd_hematocrit * fca_hematocrit</code>
             </p>
           </body>
         </notes>
@@ -7648,7 +7783,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_Mki" sboTerm="SBO:0000002" id="fimp_Mki" name="impairment factor Mki" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the kidney mass (adipose, the remainder, takes the difference).</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the kidney mass (adipose, the remainder, takes the difference).</p>
             <p>
               <code>fimp_Mki = fckd_kidney_volume</code>
             </p>
@@ -7674,9 +7809,9 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_albumin" sboTerm="SBO:0000002" id="fimp_albumin" name="impairment factor albumin" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the plasma albumin.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the plasma albumin.</p>
             <p>
-              <code>fimp_albumin = fcp_albumin</code>
+              <code>fimp_albumin = fcp_albumin * fca_albumin</code>
             </p>
           </body>
         </notes>
@@ -7700,9 +7835,9 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_agp" sboTerm="SBO:0000002" id="fimp_agp" name="impairment factor agp" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the plasma alpha-1-acid glycoprotein.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the plasma alpha-1-acid glycoprotein.</p>
             <p>
-              <code>fimp_agp = fcp_agp</code>
+              <code>fimp_agp = fcp_agp * fca_agp</code>
             </p>
           </body>
         </notes>
@@ -7726,7 +7861,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_plasma_protein" sboTerm="SBO:0000002" id="fimp_plasma_protein" name="impairment factor plasma_protein" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the binding capacity of the plasma proteins: it divides the binding factor of fu, so fu of a strongly bound drug rises by it.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the binding capacity of the plasma proteins: it divides the binding factor of fu, so fu of a strongly bound drug rises by it.</p>
             <p>
               <code>fimp_plasma_protein = fckd_plasma_protein</code>
             </p>
@@ -7752,7 +7887,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_t_stomach" sboTerm="SBO:0000002" id="fimp_t_stomach" name="impairment factor t_stomach" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the gastric emptying time.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the gastric emptying time.</p>
             <p>
               <code>fimp_t_stomach = fckd_gastric_emptying_time</code>
             </p>
@@ -7778,7 +7913,7 @@ Pressure-driven flow of the optional cardiovascular network.
       <parameter metaid="meta_fimp_t_si" sboTerm="SBO:0000002" id="fimp_t_si" name="impairment factor t_si" units="dimensionless" constant="true">
         <notes>
           <body xmlns="http://www.w3.org/1999/xhtml">
-            <p>The factor of all impairments (cirrhosis, CKD, heart failure) on the transit times of the small intestine.</p>
+            <p>The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on the transit times of the small intestine.</p>
             <p>
               <code>fimp_t_si = fckd_si_transit_time</code>
             </p>
@@ -13577,6 +13712,123 @@ Pressure-driven flow of the optional cardiovascular network.
           </piecewise>
         </math>
       </initialAssignment>
+      <initialAssignment sboTerm="SBO:0000064" name="cancer factor albumin" symbol="fca_albumin">
+        <math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:sbml="http://www.sbml.org/sbml/level3/version2/core">
+          <piecewise>
+            <piece>
+              <cn sbml:units="dimensionless"> 1 </cn>
+              <apply>
+                <leq/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+              </apply>
+            </piece>
+            <piece>
+              <apply>
+                <plus/>
+                <cn sbml:units="dimensionless"> 1 </cn>
+                <apply>
+                  <times/>
+                  <apply>
+                    <minus/>
+                    <cn sbml:units="dimensionless"> 0.2 </cn>
+                  </apply>
+                  <apply>
+                    <minus/>
+                    <ci> CA_severity </ci>
+                    <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+                  </apply>
+                </apply>
+              </apply>
+              <apply>
+                <lt/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 1 </cn>
+              </apply>
+            </piece>
+            <otherwise>
+              <cn sbml:units="dimensionless"> 0.8 </cn>
+            </otherwise>
+          </piecewise>
+        </math>
+      </initialAssignment>
+      <initialAssignment sboTerm="SBO:0000064" name="cancer factor agp" symbol="fca_agp">
+        <math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:sbml="http://www.sbml.org/sbml/level3/version2/core">
+          <piecewise>
+            <piece>
+              <cn sbml:units="dimensionless"> 1 </cn>
+              <apply>
+                <leq/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+              </apply>
+            </piece>
+            <piece>
+              <apply>
+                <plus/>
+                <cn sbml:units="dimensionless"> 1 </cn>
+                <apply>
+                  <times/>
+                  <cn sbml:units="dimensionless"> 0.77 </cn>
+                  <apply>
+                    <minus/>
+                    <ci> CA_severity </ci>
+                    <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+                  </apply>
+                </apply>
+              </apply>
+              <apply>
+                <lt/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 1 </cn>
+              </apply>
+            </piece>
+            <otherwise>
+              <cn sbml:units="dimensionless"> 1.77 </cn>
+            </otherwise>
+          </piecewise>
+        </math>
+      </initialAssignment>
+      <initialAssignment sboTerm="SBO:0000064" name="cancer factor hematocrit" symbol="fca_hematocrit">
+        <math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:sbml="http://www.sbml.org/sbml/level3/version2/core">
+          <piecewise>
+            <piece>
+              <cn sbml:units="dimensionless"> 1 </cn>
+              <apply>
+                <leq/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+              </apply>
+            </piece>
+            <piece>
+              <apply>
+                <plus/>
+                <cn sbml:units="dimensionless"> 1 </cn>
+                <apply>
+                  <times/>
+                  <apply>
+                    <minus/>
+                    <cn sbml:units="dimensionless"> 0.1 </cn>
+                  </apply>
+                  <apply>
+                    <minus/>
+                    <ci> CA_severity </ci>
+                    <cn sbml:units="dimensionless" type="integer"> 0 </cn>
+                  </apply>
+                </apply>
+              </apply>
+              <apply>
+                <lt/>
+                <ci> CA_severity </ci>
+                <cn sbml:units="dimensionless" type="integer"> 1 </cn>
+              </apply>
+            </piece>
+            <otherwise>
+              <cn sbml:units="dimensionless"> 0.9 </cn>
+            </otherwise>
+          </piecewise>
+        </math>
+      </initialAssignment>
       <initialAssignment sboTerm="SBO:0000064" name="impairment factor Qhe" symbol="fimp_Qhe">
         <math xmlns="http://www.w3.org/1998/Math/MathML">
           <ci> fcp_rest_flow </ci>
@@ -13795,6 +14047,7 @@ Pressure-driven flow of the optional cardiovascular network.
             <times/>
             <ci> fcp_hematocrit </ci>
             <ci> fckd_hematocrit </ci>
+            <ci> fca_hematocrit </ci>
           </apply>
         </math>
       </initialAssignment>
@@ -13805,12 +14058,20 @@ Pressure-driven flow of the optional cardiovascular network.
       </initialAssignment>
       <initialAssignment sboTerm="SBO:0000064" name="impairment factor albumin" symbol="fimp_albumin">
         <math xmlns="http://www.w3.org/1998/Math/MathML">
-          <ci> fcp_albumin </ci>
+          <apply>
+            <times/>
+            <ci> fcp_albumin </ci>
+            <ci> fca_albumin </ci>
+          </apply>
         </math>
       </initialAssignment>
       <initialAssignment sboTerm="SBO:0000064" name="impairment factor agp" symbol="fimp_agp">
         <math xmlns="http://www.w3.org/1998/Math/MathML">
-          <ci> fcp_agp </ci>
+          <apply>
+            <times/>
+            <ci> fcp_agp </ci>
+            <ci> fca_agp </ci>
+          </apply>
         </math>
       </initialAssignment>
       <initialAssignment sboTerm="SBO:0000064" name="impairment factor plasma_protein" symbol="fimp_plasma_protein">

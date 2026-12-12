@@ -93,6 +93,25 @@
 # as NYHA II, III and IV, as Rasool 2015 and Gu 2025 take them. The renal blood
 # flow is not monotonic in the class (the severe subgroup above the moderate
 # one, as measured), and the GFR follows it.
+#
+# [cancer]: the typical patient with advanced solid cancer against healthy
+# volunteers (`CA_severity` 1, 0 healthy; one class, `advanced`, so a vector
+# has one value; a severity between 0 and 1 interpolates linearly, constant
+# above 1). The acute-phase response of advanced cancer (IL-6, CRP) lowers the
+# activity of hepatic and intestinal CYPs, albumin and the hematocrit fall,
+# alpha-1-acid glycoprotein rises. The reference populations of the PBPK
+# tools are Cheeti 2013 (Biopharm Drug Dispos 34:141, doi:10.1002/bdd.1830,
+# the demography, albumin, AAG and hematocrit of about 2500 patients with
+# cancer) and Schwenger 2018 (Clin Pharmacol Ther 103:271, doi:10.1002/cpt.917,
+# a meta-analysis of the clearance of CYP probe drugs in patients with cancer
+# against healthy volunteers, which reduces the hepatic and intestinal CYP1A2,
+# CYP2C19 and CYP3A4); both are paywalled and were not read. The factors are
+# their values as the open publications read tabulate them (`source`; the
+# further publications read in `sources`, their values in the notes): the
+# binding proteins and the hematocrit of the population of Cheeti 2013 by
+# Pilla Reddy 2018, the CYPs of Schwenger 2018 by Wang 2022. The renal
+# function of a cancer population is not a factor: it is `f_renal_function`
+# of the measured clearance of the study, as for every population.
 
 [child_pugh]
 functional_liver = { consensus = "liver_volume_per_bw", notes = "the liver tissue of the classes A, B, C relative to healthy, `f_functional`, which scales the tissue volume of the liver and the capacity of its processes: the liver volume, so that the loss of hepatocytes is counted once; the factors of the enzymes and transporters are abundances per amount of liver tissue, of cirrhotic tissue with fewer hepatocytes per gram, and the capacity of the liver is that abundance times the amount of tissue. The functional liver mass of Edginton & Willmann 2008 (Table I: 0.69, 0.55, 0.28, a hepatocyte radioligand, Virgolini et al.) counts the hepatocytes and would count their loss a second time with the abundances per tissue; Johnson 2010 (Table III) take the functional hepatocyte volume (0.81, 0.65, 0.53) with abundances per mg of microsomal protein of the functional liver; the hepatocyte volume of Kwon 2001 is 0.86 and 0.82 (A, B)" }
@@ -131,3 +150,17 @@ agp = { consensus = "agp", protein = "agp", quantity = "plasma alpha-1-acid glyc
 liver_flow = { consensus = "hepatic_blood_flow_per_bsa", notes = "hepatic blood flow of the liver and the portal organs relative to healthy: the indocyanine green clearance of Leithe 1984 (Figure 1C, the subgroups of the cardiac index taken as NYHA II to IV), the only study with the flow of single classes against controls; NYHA I has no study and is interpolated; heart failure of several classes against controls in the database: 0.61 (Myers 1948, bromsulphalein), the flow of the superior mesenteric artery in NYHA II-III 0.74 (Muller 1992)" }
 kidney_flow = { consensus = "renal_blood_flow_per_bsa", notes = "renal blood flow relative to healthy: the PAH clearance of Leithe 1984 (Figure 1E, the subgroups of the cardiac index taken as NYHA II to IV), not monotonic in the class (the severe subgroup above the moderate one, as measured); NYHA I has no study and is interpolated; heart failure of several classes against controls in the database: the renal plasma flow of advanced congestive failure 0.30 (Mokotoff 1948) and of stable heart failure of NYHA I-III 0.90 (Jung 2021), the flow of the right renal artery in NYHA II-III 0.70 (Muller 1992)" }
 peripheral_flow = { consensus = "forearm_blood_flow", notes = "blood flow of skin, adipose and muscle relative to healthy: the limb (forearm) flow of Leithe 1984 by plethysmography (Figure 1G, the subgroups of the cardiac index taken as NYHA II to IV); NYHA I has no study and is interpolated; Gu 2025 give 0.57, 0.44 and 0.28 for NYHA II to IV, which is not the limb flow of Leithe 1984 (0.66, 0.57, 0.45 of the normal mean of the text); heart failure of several classes against controls in the database: forearm in NYHA III-IV 0.46 and 0.51 (Mason 1964, Zelis 1968), calf 0.62 (Zelis 1968) and 0.70 in NYHA II-III (Muller 1992)" }
+
+[cancer]
+albumin = { value = [0.80], unit = "dimensionless", source = "PillaReddy2018", sources = ["Yang2023"], notes = "plasma albumin of patients with advanced solid cancer relative to healthy volunteers, the binding protein factor of fu: the oncology population of Cheeti 2013 (not read), human serum albumin 20 % lower in patients with cancer; the cancer population of Simcyp V21 (after Cheeti 2013) has 15 % less (Yang 2023, Methods 2.4.1); interval 0.80 to 0.85" }
+agp = { value = [1.77], unit = "dimensionless", source = "PillaReddy2018", sources = ["Yang2023"], notes = "plasma alpha-1-acid glycoprotein of patients with advanced solid cancer relative to healthy volunteers (acute-phase protein), the binding protein factor of fu: the oncology population of Cheeti 2013 (not read), 77 % higher in patients with cancer; the cancer population of Simcyp V21 (after Cheeti 2013) has 100 % more (Yang 2023, Methods 2.4.1); interval 1.77 to 2.0" }
+hematocrit = { value = [0.90], unit = "dimensionless", source = "PillaReddy2018", notes = "hematocrit of patients with advanced solid cancer relative to healthy volunteers (the anaemia of cancer): the oncology population of Cheeti 2013 (not read), 10 % lower in patients with cancer; no other publication read gives it" }
+
+[cancer.proteins.li]
+CYP3A4 = { value = [0.70], unit = "dimensionless", source = "Wang2022", sources = ["Rivory2002", "Coutant2025"], notes = "activity of hepatic CYP3A4 in patients with cancer relative to healthy volunteers: Methods (Eq. 2), the cancer-induced reduction of the basal hepatic CYP3A4 abundance by 30 % of Schwenger 2018 (not read), from the meta-analysis of the clearance of midazolam and simvastatin; the erythromycin breath test of 40 patients with advanced cancer (Rivory 2002) is 30 % lower in those with an acute-phase response (CRP > 10 mg/l, n = 26, 1/Tmax 0.049 +- 0.022 against 0.070 +- 0.024 1/min of the patients without, n = 14), and falls with CRP and AAG; the midazolam of 44 patients with advanced solid tumours before treatment needs a 40 % lower hepatic CYP3A4 in a PBPK model at low and at high inflammation (Coutant 2025, abstract: CL/F 33 l/h at a neutrophil-to-lymphocyte ratio < 5, 20 l/h at >= 5); Cheeti 2013 (abstract) predict an unchanged midazolam exposure with unchanged CYP3A; interval 0.60 to 1.0" }
+CYP1A2 = { value = [0.80], unit = "dimensionless", source = "Wang2022", notes = "activity of hepatic CYP1A2 in patients with cancer relative to healthy volunteers: Methods (Eq. 2), the cancer-induced reduction of the basal hepatic CYP1A2 abundance by 20 % of Schwenger 2018 (not read), from the meta-analysis of the clearance of caffeine and theophylline; no other publication read gives it" }
+CYP2C19 = { value = [0.67], unit = "dimensionless", source = "Wang2022", notes = "activity of hepatic CYP2C19 in patients with cancer relative to healthy volunteers: Methods (Eq. 2), the cancer-induced reduction of the basal hepatic CYP2C19 abundance by 33 % of Schwenger 2018 (not read), from the meta-analysis of the clearance of omeprazole; no other publication read gives it" }
+
+[cancer.proteins.si]
+CYP3A4 = { value = [0.70], unit = "dimensionless", source = "Wang2022", sources = ["Coutant2025"], notes = "activity of CYP3A4 of the small intestine in patients with cancer relative to healthy volunteers: Methods (Eq. 2), the cancer-induced reduction of the basal intestinal CYP3A4 abundance by 30 % of Schwenger 2018 (not read); the midazolam of 44 patients with advanced solid tumours needs a 40 % lower intestinal CYP3A4 at a neutrophil-to-lymphocyte ratio < 5 and at least 90 % lower at >= 5 (Coutant 2025, abstract); interval 0.1 to 0.70" }
+CYP2C19 = { value = [0.67], unit = "dimensionless", source = "Wang2022", notes = "activity of CYP2C19 of the small intestine in patients with cancer relative to healthy volunteers: Methods (Eq. 2), the cancer-induced reduction of the basal intestinal CYP2C19 abundance by 33 % of Schwenger 2018 (not read); no other publication read gives it" }
