@@ -148,7 +148,7 @@ jobs:
       # flattening code), which the next pull request restores (the cache of
       # a repository holds 10 GB, an entry of every pull request would evict
       # the ones of develop)
-      if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' && env.PBPK_BUILDS_CHANGED != 'false' }}
+      if: ${{ !cancelled() && env.PBPK_BUILDS_CHANGED != 'false' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0  # zizmor: ignore[cache-poisoning]
       with:
         path: ${{ runner.temp }}/pbpk-builds
