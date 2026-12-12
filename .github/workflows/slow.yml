@@ -10,6 +10,8 @@ on:
     # every night, on the default branch develop
     - cron: "17 2 * * *"
   workflow_dispatch:
+  pull_request:  # TEMP: check the workflow once
+    branches: [develop]
 
 permissions:
   contents: read
