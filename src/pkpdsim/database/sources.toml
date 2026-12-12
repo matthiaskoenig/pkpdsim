@@ -1246,3 +1246,23 @@ doi = "10.1016/0016-5085(90)90029-z"
 [Rocheleau1999]
 citation = "Rocheleau B, Ethier C, Houle R, Huet PM, Bilodeau M. Hepatic artery buffer response following left portal vein ligation: its role in liver tissue homeostasis. Am J Physiol 277(5):G1000-G1007, 1999."
 doi = "10.1152/ajpgi.1999.277.5.G1000"
+
+[Wang2022]
+citation = "Wang L, Chen Y, Zhou W, Miao X, Zhou H. Utilization of physiologically-based pharmacokinetic model to assess disease-mediated therapeutic protein-disease-drug interaction in immune-mediated inflammatory diseases. Clin Transl Sci 15(2):464-476, 2022."
+doi = "10.1111/cts.13164"
+
+[PillaReddy2018]
+citation = "Pilla Reddy V, Walker M, Sharma P, Ballard P, Vishwanathan K. Development, verification, and prediction of osimertinib drug-drug interactions using PBPK modeling approach to inform drug label. CPT Pharmacometrics Syst Pharmacol 7(5):321-330, 2018."
+doi = "10.1002/psp4.12289"
+
+[Rivory2002]
+citation = "Rivory LP, Slaviero KA, Clarke SJ. Hepatic cytochrome P450 3A drug metabolism is reduced in cancer patients who have an acute-phase response. Br J Cancer 87(3):277-280, 2002."
+doi = "10.1038/sj.bjc.6600448"
+
+[Coutant2025]
+citation = "Coutant DE, Rehmel J, Edwards DM, Hall SD. A novel physiologically-based pharmacokinetic model to estimate reduced CYP3A4 activity in cancer patients utilizing the neutrophil-to-lymphocyte ratio as an inflammatory marker. Eur J Clin Pharmacol 81(6):853-862, 2025."
+doi = "10.1007/s00228-025-03839-1"
+
+[Yang2023]
+citation = "Yang X, Grimstein M, Pressly M, Fletcher EP, Shord S, Leong R. Utility of physiologically based pharmacokinetic modeling to investigate the impact of physiological changes of pregnancy and cancer on oncology drug pharmacokinetics. Pharmaceutics 15(12):2727, 2023."
+doi = "10.3390/pharmaceutics15122727"

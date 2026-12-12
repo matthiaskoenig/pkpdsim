@@ -21,6 +21,7 @@ __all__ = [
     "BW_EFFECT",
     "BW_SET",
     "BW_TOTAL",
+    "CA_SEVERITY",
     "CKD_HEPATIC",
     "CLOCK",
     "CO",
@@ -133,11 +134,14 @@ __all__ = [
     "dissolution_dose50",
     "dissolution_fed_factor",
     "dissolution_lag",
+    "dissolution_onset",
+    "dissolution_onset_factor",
     "dissolution_rate",
     "dissolution_reaction",
     "dissolution_release_factor",
     "dissolution_shape",
     "dissolution_t50",
+    "dissolution_time",
     "dose_reaction",
     "ec50",
     "efflux_rate",
@@ -395,6 +399,8 @@ CP_SEVERITY = "CP_severity"
 """The severity of liver cirrhosis: 0 healthy, 1, 2, 3 the Child-Pugh classes A, B, C."""
 HF_SEVERITY = "HF_severity"
 """The severity of heart failure: 0 healthy, 1 to 4 the NYHA classes I to IV."""
+CA_SEVERITY = "CA_severity"
+"""The severity of cancer: 0 healthy, 1 the typical patient with advanced solid cancer."""
 CKD_HEPATIC = "CKD_hepatic"
 """The switch (0 off, 1 on) of the hepatic changes of chronic kidney disease."""
 EGFR = "eGFR"
@@ -499,7 +505,7 @@ def impairment_factor(pid: str) -> str:
     """The id of the factor of all impairments on a quantity, `fimp_GFR`.
 
     The product of the factors of the conditions (Child-Pugh, chronic kidney
-    disease, heart failure) on the quantity `pid` of the body.
+    disease, heart failure, cancer) on the quantity `pid` of the body.
     """
     return f"fimp_{pid}"
 
@@ -509,7 +515,7 @@ def condition_factor(condition: str, key: str) -> str:
 
     Args:
         condition: the condition, `cp` (Child-Pugh), `ckd` (chronic kidney
-            disease) or `hf` (heart failure).
+            disease), `hf` (heart failure) or `ca` (cancer).
         key: the key of the factor in `database/tables/impairment.toml`, a protein in
             lower case.
     """
@@ -1530,6 +1536,33 @@ def dissolution_rate(s: str) -> str:
 def dissolution_age(s: str) -> str:
     """The local id of the mean age of the undissolved dose (min), `age_dis_<s>`."""
     return f"age_dis_{s}"
+
+
+def dissolution_onset(s: str) -> str:
+    """The local id of the position in the onset window of a Weibull dissolution, `u_dis_<s>`.
+
+    Dimensionless, 0 at the start and 1 at the end of the window
+    `WEIBULL_ONSET*t50` centred on the lag time (`pkpdsim.pbpk.routes`).
+    """
+    return f"u_dis_{s}"
+
+
+def dissolution_time(s: str) -> str:
+    """The local id of the smoothed time since the lag time (min), `tau_dis_<s>`.
+
+    0 before the onset window of a Weibull dissolution, the time since the
+    lag time after it (`pkpdsim.pbpk.routes`).
+    """
+    return f"tau_dis_{s}"
+
+
+def dissolution_onset_factor(s: str) -> str:
+    """The local id of the derivative of the smoothed time, `fon_dis_<s>`.
+
+    The factor of the hazard of a Weibull dissolution in its onset window,
+    0 before and 1 after it (`pkpdsim.pbpk.routes`).
+    """
+    return f"fon_dis_{s}"
 
 
 def dissolution_clock(s: str) -> str:

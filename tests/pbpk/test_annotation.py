@@ -689,6 +689,7 @@ _WITHOUT_DOMAIN = [
 #: the kinds whose element is a share, a probability or a switch of 0 and 1
 _FRACTIONS = [
     "arm_weight",
+    "cancer",
     "depot_fraction_im",
     "depot_fraction_inhaled",
     "depot_fraction_rectal",
@@ -759,6 +760,7 @@ def test_the_kinds_which_take_both_signs() -> None:
 def test_the_kinds_with_an_interval_of_their_own() -> None:
     assert KINDS["child_pugh"].domain == Domain(0.0, 3.0)
     assert KINDS["heart_failure"].domain == Domain(0.0, 4.0)
+    assert KINDS["cancer"].domain == Domain(0.0, 1.0)
     assert KINDS["clock_time"].domain == Domain(0.0, 24.0)
 
 
@@ -800,7 +802,7 @@ def test_the_severities_stay_continuous_between_their_classes() -> None:
     # the model interpolates every factor linearly between the classes and a
     # scan or the severity of a MELD score takes values like 1.5, so an integer
     # domain would forbid what the model computes
-    for kind in ("child_pugh", "heart_failure"):
+    for kind in ("child_pugh", "heart_failure", "cancer"):
         domain = KINDS[kind].domain
         assert domain is not None
         assert domain.values is Values.CONTINUOUS

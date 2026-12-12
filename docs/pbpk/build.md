@@ -198,6 +198,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `f_cardiac_function` | the cardiac function, a factor on the cardiac output | `ids.F_CARDIAC_FUNCTION` |
 | `CP_severity` | the severity of liver cirrhosis (0, Child-Pugh A 1, B 2, C 3) | `ids.CP_SEVERITY` |
 | `HF_severity` | the severity of heart failure (0, NYHA I to IV 1 to 4) | `ids.HF_SEVERITY` |
+| `CA_severity` | the severity of cancer (0 healthy, 1 the typical patient with advanced solid cancer) | `ids.CA_SEVERITY` |
 | `f_shunt` | the portosystemic shunt of the liver | `ids.F_SHUNT` |
 | `f_functional` | the functional fraction of the liver tissue | `ids.F_FUNCTIONAL` |
 | `f_tubular` | the share of the tubular capacity of the kidney which follows the renal function (`KI__f_tubular`) | `ids.F_TUBULAR` |
@@ -291,7 +292,8 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `f_int_<o>` | the interstitial fraction of the organ volume | `ids.interstitial_fraction(o)` |
 | `GFR_ref` | the reference value of a parameter (`GFR_ref`, `Mli_ref`) | `ids.ref(ids.GFR)` |
 | `fimp_GFR` | the factor of all impairments on a quantity | `ids.impairment_factor(ids.GFR)` |
-| `fcp_albumin` | the factor of one condition (Child-Pugh, CKD) on a quantity | `ids.condition_factor('cp', 'albumin')` |
+| `fcp_albumin` | the factor of one condition (Child-Pugh, CKD, heart failure, cancer) on a quantity | `ids.condition_factor('cp', 'albumin')` |
+| `fca_<o>_<protein>` | the factor of cancer on a protein of an organ | `ids.condition_factor('ca', f'{o.value}_{protein}')` |
 | `Vti_total_ref_<s>` | the reference tissue volume of the organs the substance enters | `ids.tissue_volume_total_ref(s)` |
 | `K_int_pls_<s>` | the interstitial to plasma coefficient (local id) | `ids.k_int_pls(s)` |
 | `K_cell_pls_<s>` | the intracellular to plasma coefficient (local id) | `ids.k_cell_pls(s)` |
@@ -329,6 +331,9 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `D50_dis_<s>` | the undissolved amount of half the dissolution rate (mg) | `ids.dissolution_dose50(s)` |
 | `age_dis_<s>` | the mean age of the undissolved dose (min, local id) | `ids.dissolution_age(s)` |
 | `W_dis_<s>` | the age-weighted undissolved amount (mmole*min, local id) | `ids.dissolution_clock(s)` |
+| `u_dis_<s>` | the position in the onset window of a Weibull dissolution (local id) | `ids.dissolution_onset(s)` |
+| `tau_dis_<s>` | the time since the lag time of a Weibull dissolution, smoothed over its onset (min, local id) | `ids.dissolution_time(s)` |
+| `fon_dis_<s>` | the factor of the hazard of a Weibull dissolution in its onset window (local id) | `ids.dissolution_onset_factor(s)` |
 | `Asolid_<seg>_<s>` | the undissolved amount in a lumen segment (local id) | `ids.solid(s, seg)` |
 | `Vlumen_<seg>` | the volume of a lumen segment (local id) | `ids.lumen_volume(seg)` |
 | `T_<seg>` | the transit time of a lumen segment (local id) | `ids.transit_time(seg)` |

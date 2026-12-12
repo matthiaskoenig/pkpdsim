@@ -141,20 +141,21 @@ def fraction(
 
 
 def test_severities_are_ids_in_a_fixed_order() -> None:
-    assert SEVERITY_IDS == ("CP_severity", "HF_severity")
+    assert SEVERITY_IDS == ("CP_severity", "HF_severity", "CA_severity")
 
 
 def test_a_severity_is_varied_to_the_top_of_its_domain(tmp_path: Path) -> None:
-    # relative=0.15, the domain of CP_severity is [0, 3]
+    # relative=0.15, the domain of CP_severity is [0, 3], of CA_severity [0, 1]
     p = library_parameters(
         library_model(tmp_path),
-        ["CP_severity", "HF_severity"],
+        ["CP_severity", "HF_severity", "CA_severity"],
         fit_ids=[],
         scaling_ids=[],
         relative=RELATIVE,
     )
     assert (p[0].lower_bound, p[0].upper_bound) == (0.0, pytest.approx(0.45))
     assert (p[1].lower_bound, p[1].upper_bound) == (0.0, pytest.approx(0.6))
+    assert (p[2].lower_bound, p[2].upper_bound) == (0.0, pytest.approx(0.15))
 
 
 def test_a_severity_without_a_finite_top_raises(

@@ -525,9 +525,12 @@ def test_the_baseline_is_annotated(tmp_path: Path) -> None:
 # the reference values and the factors are constants and the model has no
 # `AGE`, `fage_albumin` and `fage_agp`; a build over age has three parameters
 # more and 26 of its parameters are initial assignments of `AGE` instead.
+# The condition cancer added `CA_severity` and the factors `fca_albumin`,
+# `fca_agp` and `fca_hematocrit` with their initial assignments to both (the
+# definition has no protein with a factor of cancer).
 _PINNED = {
-    "comp": (9, 249, 167, 12, 3, 9),
-    "flat": (65, 417, 284, 68, 108, 77),
+    "comp": (9, 253, 170, 12, 3, 9),
+    "flat": (65, 421, 287, 68, 108, 77),
 }
 
 

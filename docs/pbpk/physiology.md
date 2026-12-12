@@ -453,8 +453,8 @@ What differs beyond the reference anatomy between a woman and a man of the same 
 CO_base = CO_ref * SV_tis * f_cardiac_function * fsex_CO
 fQbr = 0.130406433384047 * fage_Qbr * fsex_Qbr
 fage_Qrest = (1 - 0.130406433384047 * fage_Qbr * fsex_Qbr) / 0.869593566615953
-fimp_albumin = fcp_albumin * fage_albumin * fsex_albumin
-fimp_li_cyp3a4 = fcp_cyp3a4 * (1 + CKD_hepatic * (fckd_cyp3a4 - 1)) * fage_li_cyp3a4 * fsex_li_cyp3a4
+fimp_albumin = fcp_albumin * fca_albumin * fage_albumin * fsex_albumin
+fimp_li_cyp3a4 = fcp_cyp3a4 * (1 + CKD_hepatic * (fckd_cyp3a4 - 1)) * fca_li_cyp3a4 * fage_li_cyp3a4 * fsex_li_cyp3a4
 T_st_eff = (T_st + FED * (T_st_fed * fsex_t_stomach_fed - T_st)) * fimp_t_stomach
 ```
 

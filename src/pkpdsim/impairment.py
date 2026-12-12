@@ -12,10 +12,11 @@ The models built on the PBPK library (`pkpdsim.pbpk.impairment`) have other
 parameters: `CP_severity` (liver cirrhosis, 0 healthy and 1, 2, 3 the
 Child-Pugh classes A, B, C), `f_renal_function` (the GFR relative to healthy,
 which gives the stage of chronic kidney disease) and `HF_severity` (heart
-failure, 0 healthy and 1 to 4 the NYHA classes I to IV). Their maps are
-`CHILD_PUGH` (colors `CIRRHOSIS_COLORS`), the `RENAL_FUNCTION` presets and
-`HEART_FAILURE` (colors `HEART_FAILURE_COLORS`); the maps of the other models
-keep their values and meaning.
+failure, 0 healthy and 1 to 4 the NYHA classes I to IV) and `CA_severity`
+(cancer, 0 healthy and 1 the typical patient with advanced solid cancer).
+Their maps are `CHILD_PUGH` (colors `CIRRHOSIS_COLORS`), the `RENAL_FUNCTION`
+presets, `HEART_FAILURE` (colors `HEART_FAILURE_COLORS`) and `CANCER` (colors
+`CANCER_COLORS`); the maps of the other models keep their values and meaning.
 
 The clinical classes of the conditions are `Classification`s with their
 definitions, colors and the value of the library parameter of every class:
@@ -140,6 +141,20 @@ HEART_FAILURE_COLORS: Mapping[str, str] = {
     "NYHA II": "#F4A582",
     "NYHA III": "#D6604D",
     "NYHA IV": "#67001F",
+}
+
+#: the severity `CA_severity` of cancer of the models built on the PBPK library
+#: (`pkpdsim.pbpk.impairment`): the healthy volunteers and the typical patient
+#: with advanced solid cancer; colors `CANCER_COLORS`
+CANCER: Mapping[str, float] = {
+    "Healthy": 0,
+    "Advanced cancer": 1,
+}
+
+#: the colors of the classes of `CANCER`
+CANCER_COLORS: Mapping[str, str] = {
+    "Healthy": "black",
+    "Advanced cancer": "#6A51A3",
 }
 
 

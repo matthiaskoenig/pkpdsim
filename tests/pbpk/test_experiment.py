@@ -532,6 +532,18 @@ def test_the_continuous_severities(male: BuildResult) -> None:
         "CP_severity": 1.5,
         "HF_severity": 2.25,
     }
+    # advanced cancer, alone or with cirrhosis, by the map or the severity
+    changes = cls.severity_changes(
+        ca_severity=cls.cancer_map["Advanced cancer"], cp_severity=1.0
+    )
+    assert {k: v.m_as("dimensionless") for k, v in changes.items()} == {
+        "CP_severity": 1.0,
+        "CA_severity": 1.0,
+    }
+    assert cls.cancer_map == {"Healthy": 0, "Advanced cancer": 1}
+    assert set(cls.cancer_map) == set(cls.cancer_colors)
+    course = cls.impairment_dimension("cancer", ca_severity=[0.0, 0.5, 1.0])
+    assert course.values["CA_severity"].tolist() == [0.0, 0.5, 1.0]
     for kwargs, match in (
         ({}, "at least one"),
         ({"cp_severity": 1.0, "meld": 10.0}, "not both"),
@@ -539,6 +551,7 @@ def test_the_continuous_severities(male: BuildResult) -> None:
         ({"cp_severity": [1.0, 2.0], "hf_severity": [1.0]}, "one length"),
         ({"cp_severity": 3.5}, "outside"),
         ({"hf_severity": -0.1}, "outside"),
+        ({"ca_severity": 1.5}, "outside"),
         ({"egfr": float("nan")}, "not finite"),
     ):
         with pytest.raises(ValueError, match=match):

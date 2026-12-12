@@ -66,13 +66,13 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | --- | ---: |
 | `(-inf, inf)` | 5 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 25 |
+| `[0, 1]` | 26 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 172 |
+| `[0, inf)` | 173 |
 | none | 36 |
-| all kinds | 243 |
+| all kinds | 245 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -142,10 +142,12 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `shunt` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `child_pugh` | `[0, 3]` | `PHYSIOLOGICAL_PARAMETER` |
 | `heart_failure` | `[0, 4]` | `PHYSIOLOGICAL_PARAMETER` |
+| `cancer` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `ckd` | `[0, 1] boolean` | `PHYSIOLOGICAL_PARAMETER` |
 | `cirrhosis_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `ckd_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `heart_failure_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
+| `cancer_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `impairment_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `age_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `sex_factor` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |

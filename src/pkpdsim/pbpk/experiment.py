@@ -364,8 +364,12 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
     The maps of the classes of a study onto the library: the renal function of
     the classes of `impairment.RENAL_FUNCTION_GFR` (the limits of the GFR and
     the end stage renal disease) at the healthy GFR of the model, the
-    Child-Pugh classes as `CP_severity` (`impairment.CHILD_PUGH`) and the NYHA
-    classes as `HF_severity` (`impairment.HEART_FAILURE`), with their colors.
+    Child-Pugh classes as `CP_severity` (`impairment.CHILD_PUGH`), the NYHA
+    classes as `HF_severity` (`impairment.HEART_FAILURE`) and the patients
+    with advanced solid cancer as `CA_severity` (`impairment.CANCER`), with
+    their colors; a study of patients with advanced cancer sets
+    `cancer_map["Advanced cancer"]` (or `severity_changes(ca_severity=1.0)`)
+    in its `preinit_changes`.
     The classes of renal impairment keep their GFR in ml/min: the renal
     function of a class is its GFR over the healthy GFR of the model
     (`ScaledRenalMap`), unlike the eGFR of the library, which sets the factors
@@ -428,6 +432,8 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
     cirrhosis_colors: ClassVar[Mapping[str, str]] = impairment.CIRRHOSIS_COLORS
     cardiac_map: ClassVar[Mapping[str, float]] = impairment.HEART_FAILURE
     cardiac_colors: ClassVar[Mapping[str, str]] = impairment.HEART_FAILURE_COLORS
+    cancer_map: ClassVar[Mapping[str, float]] = impairment.CANCER
+    cancer_colors: ClassVar[Mapping[str, str]] = impairment.CANCER_COLORS
     renal_function_range: ClassVar[tuple[float, float] | None] = None
     lobe_map: ClassVar[Mapping[str, Mapping[str, float]]] = {}
 
@@ -1000,6 +1006,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         egfr: Sequence[float] | float | None = None,
         renal_function: Sequence[float] | float | None = None,
         hf_severity: Sequence[float] | float | None = None,
+        ca_severity: Sequence[float] | float | None = None,
         sex: Sex | None = None,
         simulation: str | None = None,
         age: float | None = None,
@@ -1012,7 +1019,8 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         and the conditions combine, the factor of a quantity is the product
         of the factors of the conditions (`fimp_<id>`), e.g. the GFR of
         cirrhosis and CKD together (hepatorenal) or of heart failure and CKD
-        (cardiorenal). A severity is given directly or by its clinical
+        (cardiorenal), or the hepatic CYP3A4 of cirrhosis and cancer
+        (`CA_severity`, linear from 0 healthy to 1 advanced solid cancer). A severity is given directly or by its clinical
         measure: `meld` the MELD score (`cp_severity_of_meld`), `egfr` the
         eGFR in ml/min/1.73 m2 of the intrinsic renal function, which
         `f_renal_function` sets relative to the eGFR of the normal function
@@ -1024,6 +1032,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             egfr: the eGFR (ml/min/1.73 m2) of the renal function.
             renal_function: `f_renal_function` instead of `egfr`.
             hf_severity: the severity of heart failure, 0 to 4.
+            ca_severity: the severity of cancer, 0 to 1.
             sex: the sex of the subjects of an eGFR (`subjects_sex`).
             simulation: the key of the simulation of the subjects.
             age: the age of the subjects of an eGFR (years), whose normal eGFR
@@ -1031,7 +1040,8 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
 
         Returns:
             The values by parameter (`CP_severity`, `f_renal_function`,
-            `HF_severity`), arrays of one length, the points of a course.
+            `HF_severity`, `CA_severity`), arrays of one length, the points
+            of a course.
 
         Raises:
             ValueError: for no severity, two ways of one severity, sequences
@@ -1046,6 +1056,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
                 "egfr": egfr,
                 "renal_function": renal_function,
                 "hf_severity": hf_severity,
+                "ca_severity": ca_severity,
             }.items()
             if v is not None
         }
@@ -1069,6 +1080,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         ranges = {
             "cp_severity": (0.0, 3.0),
             "hf_severity": (0.0, 4.0),
+            "ca_severity": (0.0, 1.0),
             "egfr": (0.0, math.inf),
             "renal_function": (0.0, math.inf),
         }
@@ -1093,6 +1105,8 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             out[ids.F_RENAL_FUNCTION] = arrays["renal_function"]
         if "hf_severity" in arrays:
             out[ids.HF_SEVERITY] = arrays["hf_severity"]
+        if "ca_severity" in arrays:
+            out[ids.CA_SEVERITY] = arrays["ca_severity"]
         return out
 
     @classmethod
@@ -1104,6 +1118,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         egfr: float | None = None,
         renal_function: float | None = None,
         hf_severity: float | None = None,
+        ca_severity: float | None = None,
         sex: Sex | None = None,
         simulation: str | None = None,
         age: float | None = None,
@@ -1119,6 +1134,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             egfr: the eGFR (ml/min/1.73 m2) of the renal function.
             renal_function: `f_renal_function` instead of `egfr`.
             hf_severity: the severity of heart failure, 0 to 4.
+            ca_severity: the severity of cancer, 0 to 1.
             sex: the sex of the subjects of an eGFR (`subjects_sex`).
             simulation: the key of the simulation of the subjects.
             age: the age of the subjects of an eGFR (years), `None` for 35 years.
@@ -1132,6 +1148,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             egfr=egfr,
             renal_function=renal_function,
             hf_severity=hf_severity,
+            ca_severity=ca_severity,
             sex=sex,
             simulation=simulation,
             age=age,
@@ -1148,6 +1165,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
         egfr: Sequence[float] | None = None,
         renal_function: Sequence[float] | None = None,
         hf_severity: Sequence[float] | None = None,
+        ca_severity: Sequence[float] | None = None,
         sex: Sex | None = None,
         simulation: str | None = None,
         age: float | None = None,
@@ -1169,6 +1187,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             egfr: the eGFR (ml/min/1.73 m2) of the renal function.
             renal_function: `f_renal_function` instead of `egfr`.
             hf_severity: the severity of heart failure, 0 to 4.
+            ca_severity: the severity of cancer, 0 to 1.
             sex: the sex of the subjects of an eGFR (`subjects_sex`).
             simulation: the key of the simulation of the subjects.
             age: the age of the subjects of an eGFR (years), `None` for 35 years.
@@ -1182,6 +1201,7 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             "egfr": egfr,
             "renal_function": renal_function,
             "hf_severity": hf_severity,
+            "ca_severity": ca_severity,
         }
         values = cls.severity_values(**given, sex=sex, simulation=simulation, age=age)
         coordinates = {

@@ -1,6 +1,6 @@
 """The impaired organ function: parameter vectors on the physiology.
 
-Impairment is never a structurally different model: three severities of the
+Impairment is never a structurally different model: four severities of the
 top model set factors on the quantities of the healthy physiology, the
 liver and the binding to plasma proteins (the table `impairment` of the
 parameter database `pkpdsim.database`, every number with its source; a
@@ -44,6 +44,15 @@ value which no publication read gives is a model choice):
   adipose and muscle are reduced, the cardiac output is the sum of the flows,
   the GFR follows the renal blood flow (which is not monotonic in the class,
   NYHA IV above NYHA III, as measured by Leithe 1984).
+- `CA_severity`: cancer, 0 healthy, 1 the typical patient with advanced
+  solid cancer against healthy volunteers, interpolated linearly (constant
+  above 1), so a fit or a scan sets an intermediate value: the acute-phase
+  response lowers the activity of hepatic CYP3A4, CYP1A2 and CYP2C19 and of
+  intestinal CYP3A4 and CYP2C19 (the reductions of Schwenger 2018), albumin
+  and the hematocrit fall and alpha-1-acid glycoprotein rises (the oncology
+  population of Cheeti 2013), so fu of a drug bound to albumin or AGP
+  changes. The renal function of a cancer population is not a factor, it is
+  `f_renal_function` as for every population.
 
 The hematocrit (anaemia of cirrhosis and CKD, combined multiplicatively on
 the hematocrit of the sex of the build), the kidney volume and blood flow and
@@ -51,7 +60,8 @@ the gastric emptying and small intestinal transit of CKD have their factors,
 which are 1 until a publication with the healthy reference is read (the data
 say why).
 
-Each condition has its factors `fcp_<key>`, `fckd_<key>`, `fhf_<key>`; the
+Each condition has its factors `fcp_<key>`, `fckd_<key>`, `fhf_<key>`,
+`fca_<key>` (a protein of cancer by its organ, `fca_li_cyp3a4`); the
 factor of all conditions on a quantity is `fimp_<id>` (`fimp_GFR`,
 `fimp_Qki`, `fimp_HCT`), their product. Blood flows: every organ flow is its
 fraction of the cardiac output without impairment (`CO_base`) times
@@ -144,6 +154,8 @@ __all__ = [
     "SI_TRANSIT",
     "ImpairmentFactors",
     "MeldAnchor",
+    "cancer_factors",
+    "cancer_proteins",
     "child_pugh_protein",
     "child_pugh_proteins",
     "class_factors",
@@ -162,6 +174,9 @@ DATA = "impairment"
 
 _CP_CLASSES = ("A", "B", "C")
 """The Child-Pugh classes, the severities 1, 2, 3."""
+
+_CA_CLASSES = ("advanced",)
+"""The class of cancer, the severity 1: the typical patient with advanced solid cancer."""
 
 _CP_KINDS = ("protein", "mrna")
 """The kinds of measurement of the factors of cirrhosis on the proteins, protein first."""
@@ -227,6 +242,40 @@ def _pregnancy_proteins() -> frozenset[tuple[Organ, str]]:
 
 
 @cache
+def cancer_proteins() -> frozenset[tuple[Organ, str]]:
+    """The organs and proteins with a factor of cancer (`[cancer.proteins]` of the data)."""
+    return frozenset(
+        (Organ(organ), protein)
+        for organ, proteins in _data()["cancer"]["proteins"].items()
+        for protein in proteins
+    )
+
+
+def _cancer_key(organ: Organ, protein: str) -> str:
+    """The key of the factor of cancer on a protein in an organ, `li_cyp3a4`."""
+    return f"{organ.value}_{protein.lower()}"
+
+
+def cancer_factors() -> dict[str, ImpairmentFactors]:
+    """Get the factors of cancer with their provenance.
+
+    Returns:
+        The factors of the class `advanced` (`CA_severity` 1) by their key:
+        `albumin`, `agp` and `hematocrit`, and a protein by its organ and its
+        symbol in lower case (`li_cyp3a4`, the factor `fca_li_cyp3a4`).
+    """
+    data = _data()["cancer"]
+    factors = {
+        key: _entry(data, key) for key, entry in data.items() if "value" in entry
+    }
+    for organ, protein in sorted(cancer_proteins(), key=lambda x: (x[0].value, x[1])):
+        factors[_cancer_key(organ, protein)] = _entry(
+            data["proteins"][organ.value], protein
+        )
+    return factors
+
+
+@cache
 def _obesity_proteins() -> frozenset[tuple[Organ, str]]:
     """The organs and proteins with a factor of obesity (alike in both sexes)."""
     return frozenset(obesity_protein_factors(Sex.MALE))
@@ -241,15 +290,17 @@ def organ_activity(organ: Organ, protein: str) -> str | None:
 
     Returns:
         `fimp_<protein>`, replaced by `fimp_<organ>_<protein>` of the body,
-        for a protein with data of impairment in the liver or with a factor
-        of the age or the sex in the organ (`pkpdsim.pbpk.age`,
+        for a protein with data of impairment in the liver, with a factor of
+        cancer in the organ or with a factor of the age or the sex in the
+        organ (`pkpdsim.pbpk.age`,
         `pkpdsim.pbpk.sex_differences`); `None` otherwise.
     """
     if (organ is Organ.LIVER and protein in _proteins()) or (
         organ,
         protein,
     ) in (
-        protein_factors()
+        cancer_proteins()
+        | protein_factors()
         | protein_sex_factors()
         | set(protein_rhythms())
         | _pregnancy_proteins()
@@ -550,13 +601,20 @@ def _entry(section: dict[str, Any], key: str) -> ImpairmentFactors:
     entry = section[key]
     return ImpairmentFactors(
         values=tuple(float(v) for v in entry["value"]),
-        sources=(entry["source"],),
+        sources=(entry["source"], *entry.get("sources", ())),
         notes=entry.get("notes", ""),
         choice=tuple(entry.get("choice", ())),
     )
 
 
 _HF_CLASSES = ("I", "II", "III", "IV")
+
+_CANCER_QUANTITIES = {
+    "albumin": "plasma albumin",
+    "agp": "plasma alpha-1-acid glycoprotein",
+    "hematocrit": "hematocrit",
+}
+"""The quantities of the physiology with a factor of cancer, by their key."""
 
 
 @cache
@@ -856,7 +914,7 @@ class _Impairment:
         self.objects += objects
 
     def severities(self) -> None:
-        """The severities of cirrhosis and heart failure and the switch of CKD."""
+        """The severities of cirrhosis, heart failure and cancer and the switch of CKD."""
         self.add(
             [
                 _input(
@@ -876,6 +934,16 @@ class _Impairment:
                     "classes every factor interpolates linearly. An initial "
                     "value, as the covariates.",
                     "heart_failure",
+                ),
+                _input(
+                    ids.CA_SEVERITY,
+                    0.0,
+                    "severity of cancer",
+                    "0 healthy, 1 the typical patient with advanced solid cancer "
+                    "against healthy volunteers; every factor interpolates "
+                    "linearly in between and is constant above 1. An initial "
+                    "value, as the covariates.",
+                    "cancer",
                 ),
                 _input(
                     ids.CKD_HEPATIC,
@@ -1328,6 +1396,46 @@ class _Impairment:
                 )
             )
 
+    # --- cancer -------------------------------------------------------------
+
+    def cancer(self) -> None:
+        """The factors of cancer, linear in `CA_severity` from 1 (healthy) to the class.
+
+        The binding proteins and the hematocrit always, a protein only in an
+        organ whose processes use it.
+        """
+        factors = cancer_factors()
+        entries: list[tuple[str, str, Organ | None, str | None]] = [
+            (key, f"the {what}", None, None) for key, what in _CANCER_QUANTITIES.items()
+        ]
+        entries += [
+            (
+                _cancer_key(organ, protein),
+                f"the activity of {protein} in the "
+                f"{organ.name.lower().replace('_', ' ')}",
+                organ,
+                protein,
+            )
+            for organ, protein in self.individual_proteins()
+            if (organ, protein) in cancer_proteins()
+        ]
+        for key, what, organ, protein in entries:
+            provenance, sources = factors[key].provenance(_CA_CLASSES)
+            self.add(
+                _initial(
+                    ids.condition_factor("ca", key),
+                    _interpolation(ids.CA_SEVERITY, [1.0, *factors[key].values]),
+                    f"cancer factor {key}",
+                    f"Factor of cancer on {what} (CA_severity 1 the typical "
+                    "patient with advanced solid cancer, linear from healthy at "
+                    f"0, constant above 1), {provenance}",
+                    sources,
+                    kind="cancer_factor",
+                    organ=organ,
+                    protein=protein,
+                )
+            )
+
     # --- the factors of all conditions ----------------------------------
 
     def combined(self) -> None:
@@ -1367,7 +1475,9 @@ class _Impairment:
             """The factor of obesity on a quantity, if the build has the factors."""
             return obesity_factor(key) if key in obesity_keys else None
 
-        text = "The factor of all impairments (cirrhosis, CKD, heart failure) on"
+        text = (
+            "The factor of all impairments (cirrhosis, CKD, heart failure, cancer) on"
+        )
         rest = ids.condition_factor("cp", "rest_flow")
         flows: list[str] = []
         closing: dict[str, list[str]] = {}
@@ -1455,10 +1565,11 @@ class _Impairment:
                 product(
                     ids.condition_factor("cp", "hematocrit"),
                     ids.condition_factor("ckd", "hematocrit"),
+                    ids.condition_factor("ca", "hematocrit"),
                     preg(ids.HCT),
                 ),
                 "the hematocrit of the sex of the build; the anaemia of "
-                "cirrhosis and of chronic kidney disease combine "
+                "cirrhosis, of chronic kidney disease and of cancer combine "
                 "multiplicatively",
             ),
             ids.organ_mass(Organ.KIDNEY): (
@@ -1468,6 +1579,7 @@ class _Impairment:
             "albumin": (
                 product(
                     ids.condition_factor("cp", "albumin"),
+                    ids.condition_factor("ca", "albumin"),
                     age_factor("albumin") if human else None,
                     sex_factor(ALBUMIN) if female_albumin else None,
                     circ("albumin"),
@@ -1484,6 +1596,7 @@ class _Impairment:
             "agp": (
                 product(
                     ids.condition_factor("cp", "agp"),
+                    ids.condition_factor("ca", "agp"),
                     age_factor("agp") if human else None,
                     preg("agp"),
                     obes("agp"),
@@ -1548,6 +1661,9 @@ class _Impairment:
                         if liver and protein in cp_proteins
                         else None,
                         hepatic,
+                        ids.condition_factor("ca", key)
+                        if (organ, protein) in cancer_proteins()
+                        else None,
                         age_factor(key)
                         if human and protein_factor(organ, protein) is not None
                         else None,
@@ -1562,8 +1678,8 @@ class _Impairment:
                         obes(key),
                     ),
                     f"individual factor activity {protein} {organ.name.lower()}",
-                    f"The factor of the individual (the impairments, the age and "
-                    f"the sex) on the activity of {protein} in the "
+                    f"The factor of the individual (the impairments, cancer, the "
+                    f"age and the sex) on the activity of {protein} in the "
                     f"{organ.name.lower().replace('_', ' ')}, the input "
                     f"`{ids.impairment_activity(protein)}` of the organ; its rates "
                     f"run with `{ids.activity(protein)}` times it.",
@@ -1591,6 +1707,7 @@ def impairment_objects(definition: PBPKDefinition) -> list[Sbase]:
     impairment.child_pugh()
     impairment.ckd()
     impairment.heart_failure()
+    impairment.cancer()
     if definition.species is Species.HUMAN:
         impairment.sex()
     if definition.age and definition.species is Species.HUMAN:

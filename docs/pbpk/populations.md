@@ -7,7 +7,7 @@ A virtual individual is a combination of factors, each of which the library know
 - the sex by its share (`female`, 0 for men only, 1 for women only);
 - the age uniformly within a range of years or an age class of ICH E11 and ICH E7 (`ages=(20, 50)`, `ages="old_old"`, [Age classes](classes.md#age-classes));
 - the height and the logarithm of the body weight from the bivariate normal distribution of the age and the sex of the population (the moments interpolated linearly between the ages of the data, the correlation of height and body weight included where the data give it), truncated at three standard deviations of each;
-- a severity as a fixed value or uniformly within a range (`conditions={"CP_severity": (1, 3), "f_renal_function": 0.5}`; `CP_severity` 0 to 3, `HF_severity` 0 to 4, `f_renal_function` 0 to 1.5).
+- a severity as a fixed value or uniformly within a range (`conditions={"CP_severity": (1, 3), "f_renal_function": 0.5}`; `CP_severity` 0 to 3, `HF_severity` 0 to 4, `CA_severity` 0 to 1, `f_renal_function` 0 to 1.5).
 
 The draws are reproducible by their seed. The changes of an individual (`AGE`, `BW`, `HEIGHT` and the severities) are initial values: set before the initialization, the physiology of the build of its sex follows, the organs, the flows, the GFR, the binding proteins and the activity of the proteins of its age.
 
