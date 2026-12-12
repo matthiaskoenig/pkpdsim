@@ -1,0 +1,56 @@
+# The tests marked `slow`, which the test matrix of ci-cd.yml leaves out (`-m "not slow"`): the
+# sweeps over every shape and every page of the PBPK library, each about two minutes on a runner
+# of windows, see docs/development.md (#testing). They run every night on develop, on demand
+# (`gh-axi workflow run slow.yml --ref <branch>`) and, with the rest of the suite, in tox before
+# a release. Never for a pull request, whose checks stay a few minutes.
+name: slow
+
+on:
+  schedule:
+    # every night, on the default branch develop
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # the interpreters of uv, as ci-cd.yml
+  UV_PYTHON_PREFERENCE: only-managed
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  slow:
+    name: slow (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up the environment
+      # the versions of uv.lock, the package as a wheel, as the test matrix installs it
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev --no-editable
+    - name: Restore the cache of the PBPK builds
+      # the newest entry of the test matrix of the platform, see ci-cd.yml; this workflow
+      # saves none
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0  # zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ runner.temp }}/pbpk-builds
+        key: pbpk-builds-${{ matrix.os }}-slow-${{ github.run_id }}
+        restore-keys: pbpk-builds-${{ matrix.os }}-
+    - name: Run the slow tests
+      shell: bash
+      env:
+        PKPDSIM_TEST_BUILD_CACHE: ${{ runner.temp }}/pbpk-builds
+      run: uv run --no-sync pytest -m slow --durations=15

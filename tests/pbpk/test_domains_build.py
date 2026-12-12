@@ -630,6 +630,7 @@ def _kinds_of_builds(
     return kinds
 
 
+@pytest.mark.slow
 def test_every_kind_with_a_domain_is_reached(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -638,7 +639,11 @@ def test_every_kind_with_a_domain_is_reached(
     The kinds are recorded while each shape is built (a build, not a simulation),
     so a kind which no shape reaches has its domain checked by nothing. The
     lookups do not depend on the cache of the flat models (see
-    `test_the_lookups_of_a_build_do_not_depend_on_the_cache`).
+    `test_the_lookups_of_a_build_do_not_depend_on_the_cache`). It builds every
+    shape, two minutes on a runner of windows, so it is `slow`: the workflow
+    `slow.yml` runs it every night and tox before a release, the domains of
+    the values of every shape are checked in every run
+    (`test_every_value_of_a_build_is_inside_its_domain`).
     """
     reached = set().union(*_kinds_of_builds(list(SHAPES), tmp_path, monkeypatch))
     stated = {kind for kind, k in annotation.KINDS.items() if k.domain is not None}
