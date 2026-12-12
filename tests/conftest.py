@@ -84,8 +84,7 @@ def pytest_configure(config: pytest.Config) -> None:
 SHARED_SCOPES = frozenset({"module", "class", "package"})
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_itemcollected(item: pytest.Item) -> None:
     """Keep the tests of a module which share a fixture on one worker.
 
     A fixture of the module (e.g. the builds of `test_equilibration.py`) is
@@ -93,21 +92,19 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     over the workers, the same models were built and simulated by each of
     them. The tests which use such a fixture are a group of `--dist loadgroup`
     (`addopts` of pyproject.toml) by their module, every other test is
-    distributed on its own. It runs before pytest-xdist, which appends the
-    group to the id of a test (`<id>@<module>`, the key of `.test_durations`
-    as well).
+    distributed on its own. The group is marked as the test is collected,
+    before pytest-xdist reads the marks of the collection.
     """
-    for item in items:
-        info = getattr(item, "_fixtureinfo", None)
-        module = getattr(item, "module", None)
-        if info is None or module is None or item.get_closest_marker("xdist_group"):
-            continue
-        if any(
-            definitions[-1].scope in SHARED_SCOPES
-            for definitions in info.name2fixturedefs.values()
-            if definitions
-        ):
-            item.add_marker(pytest.mark.xdist_group(module.__name__))
+    info = getattr(item, "_fixtureinfo", None)
+    module = getattr(item, "module", None)
+    if info is None or module is None or item.get_closest_marker("xdist_group"):
+        return
+    if any(
+        definitions[-1].scope in SHARED_SCOPES
+        for definitions in info.name2fixturedefs.values()
+        if definitions
+    ):
+        item.add_marker(pytest.mark.xdist_group(module.__name__))
 
 
 def prune_build_cache() -> None:

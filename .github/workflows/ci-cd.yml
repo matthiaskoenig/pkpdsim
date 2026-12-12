@@ -133,7 +133,7 @@ jobs:
         PKPDSIM_TEST_BUILD_CACHE: ${{ runner.temp }}/pbpk-builds
       run: |
         cp .test_durations "$RUNNER_TEMP/test_durations.json"
-        uv run --no-sync pytest --durations=15 --splits "$SPLITS" --group "$GROUP" \
+        uv run --no-sync pytest -m "not slow" --durations=15 --splits "$SPLITS" --group "$GROUP" \
           --splitting-algorithm duration_based_chunks \
           --durations-path="$RUNNER_TEMP/test_durations.json" --store-durations --clean-durations
         du -sh "$PKPDSIM_TEST_BUILD_CACHE"/* || true

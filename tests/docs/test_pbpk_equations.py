@@ -596,11 +596,15 @@ def _problems(name: str, contexts: list[Context]) -> list[str]:
     return problems
 
 
+@pytest.mark.slow
 def test_every_equation_is_generated(contexts: list[Context]) -> None:
     """Every equation of every page is an element of a toy, with the same math.
 
     One test for all pages, so the toys are built once (the build is the cost
     of the test, and builds in several workers slow the parallel test run).
+    It is one of the two longest tests, two minutes on a runner of windows,
+    so it is `slow`: the workflow `slow.yml` runs it every night and tox
+    before a release (docs/development.md).
     """
     problems = [p for name in PAGES for p in _problems(name, contexts)]
     assert not problems, "\n  ".join(["equations which no toy generates:", *problems])
