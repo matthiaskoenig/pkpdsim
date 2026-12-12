@@ -181,7 +181,7 @@ dependencies = [
     # 0.66.1 is the floor of sbmlsim 0.67.0 (`panelbundle/5`, the population panels,
     # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0;
     # 0.75.0 is the floor of sbmlsim 0.72.0; 0.77.0 is the floor of sbmlsim 0.73.0
-    "sbmlsim-core>=0.82.0",
+    "sbmlsim-core>=0.83.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
