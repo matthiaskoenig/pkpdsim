@@ -344,6 +344,24 @@ test("a setting of the simulation runs the compiled model with what it asks for"
   app.close();
 });
 
+test("every form field of the page has an id and a name", async () => {
+  // Chrome reports a form field with neither, and an id makes every field unique on the page
+  const {byId, root: host} = stub();
+  const app = createApp(host, {data, solverFactory: fakeSolver([])});
+  await app.render();
+  const fields = [
+    ...byId.get("sim").children.map(row => row.children[1]),
+    ...byId.get("sliders").children.map(row => row.children[1]),
+  ];
+  assert.equal(fields.length, 8, "three settings of the run and five controls");
+  const ids = fields.map(field => field.getAttribute("id"));
+  for (const field of fields) {
+    assert.ok(field.getAttribute("id"), `${field.tagName} has an id`);
+    assert.ok(field.getAttribute("name"), `${field.tagName} has a name`);
+  }
+  assert.equal(new Set(ids).size, ids.length, "the ids are unique");
+});
+
 test("a run which is back is played from its first day", async () => {
   const {byId, root: host} = stub();
   const app = createApp(host, {data, solverFactory: fakeSolver([])});
