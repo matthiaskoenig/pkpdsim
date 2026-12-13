@@ -158,8 +158,9 @@ dependencies = [
     # validating the model again, so its archive outside of the root of the
     # rebuild is kept (sbmlsim#964); 0.76.0 shows the figures of a release on the
     # pages of its site and takes pages of the figures of an action
-    # (`ReleaseSettings.figure_pages`, sbmlsim#966)
-    "sbmlsim>=0.76.0",
+    # (`ReleaseSettings.figure_pages`, sbmlsim#966); 0.77.0 gives every figure a
+    # legend and lists the changed experiments in the release notes (sbmlsim#968)
+    "sbmlsim>=0.77.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
