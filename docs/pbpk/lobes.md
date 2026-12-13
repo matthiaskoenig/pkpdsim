@@ -215,24 +215,35 @@ One occlusion has no solution on the network: closing the portal branch of *ever
 
 ### The hepatic arterial buffer response
 
-A liver which loses its portal inflow raises its arterial inflow, because the adenosine which the portal flow washes out of the space of Mall accumulates and dilates the arteriole (Lautt 1985). The response is of the territory and not of the organ, which is why it belongs to the lobes: `HABR(gain, maximum)` multiplies the arterial conductance of every lobe by
+A liver which loses its portal inflow raises its arterial inflow, because the adenosine which the portal flow washes out of the space of Mall accumulates and dilates the arteriole (Lautt 1985). The response is of the territory and not of the organ, which is why it belongs to the lobes: `HABR(gain, maximum, tau)` multiplies the arterial conductance of every lobe by a factor which tends to
 
 \[
 f_{habr,l} = \min\left(f_{max},\;
 1 + \mathrm{gain}\,\frac{\max(0,\,Q_{po,l}^{ref} - Q_{po,l})}{Q_{ha,l}^{ref}}\right),
 \]
 
-so a lobe which loses a part of its portal flow gains `gain` times that flow in its artery, up to the ceiling. The default gain is the measured 25.5 % of Lautt 1985 (`liver_remodelling.toml`, `habr_gain`), and the response is off unless a model asks for it. It acts on the arterial conductance of a lobe, which only the pressure driven circulation has: a lobed liver with a `HABR` and no `PressureFlow` is refused at the definition instead of building a model which ignores it.
+so a lobe which loses a part of its portal flow gains `gain` times that flow in its artery, up to the ceiling. The default gain is the measured 25.5 % of Lautt 1985 (`liver_remodelling.toml`, `habr_gain`), and the response is off unless a model asks for it.
+
+This is the target of the response, `f_habr_target_<lobe>`. The factor `f_habr_<lobe>` is a state which starts at 1, the lobe before the intervention, and follows its target with the time constant `tau` (`habr_tau`, 1 min):
+
+\[
+\frac{d f_{habr,l}}{dt} = \frac{f_{habr,l}^{target} - f_{habr,l}}{\tau_{habr}}.
+\]
+
+The adenosine has to accumulate before the arteriole dilates, so the response takes time, and a minute is short against the hours and days a lobed liver is simulated over. The lag also keeps the response out of the algebraic system of the pressures. An immediate factor closes a loop from the arterial flow of a lobe over its pressure and its portal flow back to its arterial flow, through the kinks of `max` and `min`, and the reference state, where the Newton iteration of the initial conditions starts, sits on the kink of the lost portal flow. The consistent initial conditions of IDA then failed to converge for narrow bands of the gain, about 0.405 to 0.42 for the 70 % portal vein ligation of the rat, although the network has its solution there (pkpdsim#404). With the factor a state, the pressures of the lobes solve a network of fixed conductances. It acts on the arterial conductance of a lobe, which only the pressure driven circulation has: a lobed liver with a `HABR` and no `PressureFlow` is refused at the definition instead of building a model which ignores it.
 
 ```python
 from pkpdsim.pbpk.lobes import HABR
 
 habr = HABR()
-print(f"gain {habr.gain.value} ({habr.gain.source}), maximum {habr.maximum}")
+print(
+    f"gain {habr.gain.value} ({habr.gain.source}), maximum {habr.maximum}, "
+    f"time constant {habr.tau.value} min"
+)
 ```
 
 ```text
-gain 0.255 (Lautt1985), maximum 2.0
+gain 0.255 (Lautt1985), maximum 2.0, time constant 1.0 min
 ```
 
 ## The app of a model with lobes
@@ -252,4 +263,5 @@ What the lobe library takes as a model choice, every one of them marked `ModelCh
 - **The absence of a portosystemic shunt of a lobe.** The shunt `f_shunt` of the liver is of the whole organ and the pressure network has no collateral vessel, so a liver whose every portal branch is closed has no solution on the network (above) and a portal pressure which rises is not relieved by collaterals, as it is in a cirrhotic liver. The functional share `f_functional` of a cirrhotic liver is of the whole organ too, so a cirrhosis is uniform over the lobes.
 - **The conductance of a lobe does not follow its volume.** The reference resistance of a branch is a constant of the build, so the split of the hepatic inflow over the lobes which stay open keeps the reference shares while the volumes move: a lobe which has doubled does not draw a larger share of the portal inflow than it did on the day of the operation. What the remodelling changes is the perfusion per volume, which is the stimulus of the growth law and the exposure of the lobe, and what the interventions change is the split; a conductance which grows with the volume would couple the two and is not implemented.
 - **The ceiling of the buffer response**, a doubling of the arterial inflow of a lobe, is a model choice: Lautt 1985 measured the gain and not a saturation.
+- **The time constant of the buffer response**, one minute, is a model choice and not a measured latency: it is fast against the remodelling and keeps the response out of the algebraic system of the pressures.
 - **The procedures of the mouse and the human** are the anatomical standard (the Brisbane 2000 terminology for the human), which no publication of the database states. The two thirds hepatectomy of the mouse is named `hepatectomy` and not `hepatectomy70`, because the lobes it removes are 0.61 of the mass with the shares of Brennan 2024 and not the two thirds the procedure is named after in the literature.

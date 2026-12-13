@@ -232,6 +232,11 @@ def _habr_gain() -> Value:
     return value("liver_remodelling", "defaults", "habr_gain")
 
 
+def _habr_tau() -> Value:
+    """The time constant of the hepatic arterial buffer response."""
+    return value("liver_remodelling", "defaults", "habr_tau")
+
+
 @dataclass(frozen=True)
 class HABR:
     """The hepatic arterial buffer response of a lobe.
@@ -242,11 +247,17 @@ class HABR:
     against the arterial reference of the lobe (Lautt: the artery compensates
     a fraction of the *lost portal flow*):
     `1 + gain*max(0, Qpo_ref_<lobe> - Qpo_<lobe>)/Qha_ref_<lobe>`, capped at
-    `maximum`. Without a buffer response (`None` in the lobed liver, the
-    default) the arterial branches do not react, which is what a model
-    without lobes does today. The response acts on a conductance, so it needs
-    the pressure driven circulation (`PressureFlow`); a lobed liver which
-    asks for it without one is refused at the definition.
+    `maximum`. The factor follows this target with the time constant `tau`
+    and starts at 1, the lobe before the intervention: the response is
+    mediated by adenosine and builds up over time, and the lag keeps it out
+    of the algebraic system of the pressures, where the loop over the
+    arterial flow, the pressure and the portal flow of a lobe broke the
+    consistent initialization of IDA (pkpdsim#404). Without a buffer
+    response (`None` in the lobed liver, the default) the arterial branches
+    do not react, which is what a model without lobes does today. The
+    response acts on a conductance, so it needs the pressure driven
+    circulation (`PressureFlow`); a lobed liver which asks for it without one
+    is refused at the definition.
 
     Attributes:
         gain: the fraction of a lost portal flow the artery compensates,
@@ -256,16 +267,22 @@ class HABR:
         maximum: the largest factor the arterial conductance reaches, so that
             a fully deportalised lobe does not take an unbounded arterial
             flow.
+        tau: the time constant [min] with which the factor follows its
+            target, by default the model choice of the table
+            (`liver_remodelling.toml`, 1 min, fast against the remodelling
+            of the lobes).
     """
 
     gain: Value = field(default_factory=_habr_gain)
     maximum: float = 2.0
+    tau: Value = field(default_factory=_habr_tau)
 
     def __post_init__(self) -> None:
         """Check the gain and the maximum.
 
         Raises:
-            ValueError: for a negative gain or a maximum below 1.
+            ValueError: for a negative gain, a maximum below 1 or a time
+                constant which is not positive.
         """
         if self.gain.value < 0.0:
             raise ValueError(
@@ -276,6 +293,11 @@ class HABR:
             raise ValueError(
                 f"The maximum of the buffer response is {self.maximum}, it must "
                 "be at least 1 (no response)."
+            )
+        if not self.tau.value > 0.0:
+            raise ValueError(
+                f"The time constant of the buffer response is {self.tau.value}, "
+                "it must be positive."
             )
 
 

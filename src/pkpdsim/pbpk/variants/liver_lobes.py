@@ -35,6 +35,7 @@ from sbmlutils.factory import (
     InitialAssignment,
     ModelDefinition,
     Parameter,
+    RateRule,
     Sbase,
 )
 from sbmlutils.metadata import SBO
@@ -774,13 +775,17 @@ def _buffer(lobes: Sequence[Lobe], habr: HABR | None) -> list[Sbase]:
 
     The factor on the conductance of the hepatic artery branch: a lobe which
     lost part of its portal inflow gains `gain` times the lost flow in its
-    artery, up to `maximum`. Without a response the factor is the constant 1,
-    so the artery of a deportalised lobe only follows the pressure of its
-    node.
+    artery, up to `maximum`. The factor is a state which starts at 1 and
+    follows this target with the time constant `tau`, so the algebraic
+    system of the pressures holds no loop over the arterial flow, the
+    pressure and the portal flow of a lobe, whose kinks broke the consistent
+    initialization of IDA (pkpdsim#404). Without a response the factor is
+    the constant 1, so the artery of a deportalised lobe only follows the
+    pressure of its node.
     """
     objects: list[Sbase] = []
     if habr is not None:
-        objects.append(
+        objects += [
             annotate(
                 value_parameter(
                     ids.HABR_GAIN,
@@ -792,8 +797,20 @@ def _buffer(lobes: Sequence[Lobe], habr: HABR | None) -> list[Sbase]:
                     "hepatic artery of that lobe compensates.",
                 ),
                 kind="buffer_response",
-            )
-        )
+            ),
+            annotate(
+                value_parameter(
+                    ids.HABR_TAU,
+                    habr.tau,
+                    U.min,
+                    "time constant of the hepatic arterial buffer response [min]",
+                    SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER,
+                    "The time constant with which the buffer response of a "
+                    "lobe follows its target.",
+                ),
+                kind="buffer_response",
+            ),
+        ]
     for lobe in lobes:
         sid = ids.buffer_factor(lobe.token)
         objects.append(
@@ -804,26 +821,41 @@ def _buffer(lobes: Sequence[Lobe], habr: HABR | None) -> list[Sbase]:
                 f"hepatic arterial buffer response of {lobe.name}",
                 "The factor on the conductance of the hepatic artery branch "
                 "of the lobe: 1 at its reference portal inflow and more when "
-                "it lost part of it.",
+                "it lost part of it, following its target with the time "
+                "constant of the response.",
                 "buffer_response",
                 constant=habr is None,
             )
         )
         if habr is None:
             continue
+        target = ids.buffer_target(lobe.token)
         lost = (
             f"max(0 l_per_min, {ids.lobe_reference_flow(ids.QPO, lobe.token)} - "
             f"{ids.lobe_flow(ids.QPO, lobe.token)})"
         )
-        objects.append(
+        objects += [
+            _parameter(
+                target,
+                1.0,
+                U.dimensionless,
+                f"target of the hepatic arterial buffer response of {lobe.name}",
+                "The factor the arterial conductance of the lobe tends to at "
+                "its present portal inflow: 1 plus the gain times the lost "
+                "portal flow over the reference arterial flow, capped at the "
+                "maximum.",
+                "buffer_response",
+                constant=False,
+            ),
             AssignmentRule(
-                sid,
+                target,
                 f"min({habr.maximum} dimensionless, 1 dimensionless + "
                 f"{ids.HABR_GAIN} * {lost} / "
                 f"{ids.lobe_reference_flow(ids.QHA, lobe.token)})",
                 U.dimensionless,
-            )
-        )
+            ),
+            RateRule(sid, f"({target} - {sid}) / {ids.HABR_TAU}", U.per_min),
+        ]
     return objects
 
 

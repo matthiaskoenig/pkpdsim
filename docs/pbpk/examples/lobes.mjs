@@ -5,7 +5,7 @@
 // shown is stated on the page. No equation of a lobed liver lives in this
 // file.
 
-import {STATES, VIEWS, caseChanges, csv, duration, exposure, lobeColors, planSummary, sampleAt, stateOfCase, trim} from "./lobes-model.mjs";
+import {STATES, VIEWS, caseChanges, csv, duration, exposure, lobeColors, planSummary, portalDrains, sampleAt, stateOfCase, trim} from "./lobes-model.mjs";
 import {createLiver} from "./lobes-schematic.mjs";
 import {CONTROLS, SIMULATION, createLobeSolver, inflowChanges, normalizeControls, normalizeSimulation} from "./lobes-solver.mjs";
 
@@ -459,6 +459,14 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
     // running one is back, so the page ends on the state the reader chose
     if (state.running) {
       state.again = true;
+      return;
+    }
+    // the one plan the network has no solution for is said as such instead of
+    // being put to the solver, whose failure would only name its Newton iteration
+    if (!portalDrains(changesOfRun(), tokens())) {
+      parts.runtime.textContent = "";
+      state.failure = `No solution: with the portal branch of every lobe closed the blood of the gut, the spleen and the pancreas has nowhere to drain, because the model has no portosystemic shunt. Keep the portal inflow of at least one lobe open. The page keeps the last result (${state.shownPlan}).`;
+      parts.status.textContent = state.failure;
       return;
     }
     state.running = true;

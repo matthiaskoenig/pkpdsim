@@ -56,6 +56,7 @@ __all__ = [
     "GUT_VOLUME",
     "GUT_WALL_FLOW",
     "HABR_GAIN",
+    "HABR_TAU",
     "HCT",
     "HEIGHT",
     "HEPATIC_FLOWS",
@@ -113,6 +114,7 @@ __all__ = [
     "blood",
     "bp",
     "buffer_factor",
+    "buffer_target",
     "colon_absorption_factor",
     "compartment",
     "condition_factor",
@@ -497,7 +499,14 @@ HABR_GAIN = "habr_gain"
 """The gain of the hepatic arterial buffer response.
 
 The fraction of a lost portal inflow of a lobe which the hepatic artery of
-that lobe compensates (`pkpdsim.pbpk.lobes.HABR`, `cardiovascular.toml`).
+that lobe compensates (`pkpdsim.pbpk.lobes.HABR`, `liver_remodelling.toml`).
+"""
+
+HABR_TAU = "habr_tau"
+"""The time constant of the hepatic arterial buffer response [min].
+
+The factor of a lobe follows its target with this lag
+(`pkpdsim.pbpk.lobes.HABR`, `liver_remodelling.toml`).
 """
 
 
@@ -714,9 +723,19 @@ def buffer_factor(lobe: str) -> str:
 
     The factor on the conductance of the hepatic artery branch of the lobe:
     1 while the lobe has its reference portal inflow and more when it lost
-    part of it (`pkpdsim.pbpk.lobes.HABR`).
+    part of it (`pkpdsim.pbpk.lobes.HABR`). With a buffer response it is a
+    state which follows `buffer_target` with the time constant `HABR_TAU`.
     """
     return f"f_habr_{lobe}"
+
+
+def buffer_target(lobe: str) -> str:
+    """The id of the target of the buffer response of a lobe, `f_habr_target_<lobe>`.
+
+    The factor the arterial conductance of the lobe tends to at its present
+    portal inflow, which `buffer_factor` follows (`pkpdsim.pbpk.lobes.HABR`).
+    """
+    return f"f_habr_target_{lobe}"
 
 
 def lobe_reference_flow(flow: str, lobe: str) -> str:
