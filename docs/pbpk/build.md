@@ -400,8 +400,10 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `CV_R_po_<lobe>` | the resistance of a branch of a lobe in the pressure network | `ids.lobe_resistance(ids.QPO, lobe)` |
 | `CV_P_li_<lobe>` | the sinusoidal pressure node of a lobe | `ids.lobe_pressure(lobe)` |
 | `CV_hepatic_balance_<lobe>` | the algebraic balance of the three branches at the node of a lobe | `ids.lobe_balance(lobe)` |
-| `f_habr_<lobe>` | the factor the hepatic arterial buffer response puts on the arterial conductance of a lobe | `ids.buffer_factor(lobe)` |
+| `f_habr_<lobe>` | the factor the hepatic arterial buffer response puts on the arterial conductance of a lobe, a state which follows its target | `ids.buffer_factor(lobe)` |
+| `f_habr_target_<lobe>` | the factor of the buffer response of a lobe at its present portal inflow | `ids.buffer_target(lobe)` |
 | `habr_gain` | the gain of the hepatic arterial buffer response | `ids.HABR_GAIN` |
+| `habr_tau` | the time constant of the hepatic arterial buffer response | `ids.HABR_TAU` |
 | `q_<lobe>` | the perfusion per volume of a lobe, the stimulus of the growth law | `ids.lobe_perfusion(lobe)` |
 | `dVli_<lobe>` | the growth rate of the volume of a lobe | `ids.lobe_growth(lobe)` |
 | `Cout_<o>_<lobe>_<s>` | the concentration of the blood leaving a lobe, the exposure of the lobe | `ids.lobe_outflow(o, lobe, s)` |

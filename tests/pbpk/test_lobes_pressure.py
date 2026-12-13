@@ -15,9 +15,11 @@ baseline the network agrees with the supply fraction mode of a liver without
 pressures. Both are tests here.
 
 The models carry algebraic rules, so they are solved by SUNDIALS IDA of the
-core engine of sbmlsim and not by roadrunner (`cardiovascular_solver`); the
-first row of a result is the solved network of the initialized individual,
-which is what an intervention applied before the initialization is read from.
+core engine of sbmlsim and not by roadrunner (`cardiovascular_solver`). An
+intervention is applied before the initialization and the network is read
+once the buffer response, a state with a time constant of a minute, has
+settled (`SETTLED`); these models have no remodelling, so nothing else of the
+network moves.
 """
 
 from collections.abc import Sequence
@@ -58,6 +60,8 @@ LOBE_FLOWS = tuple(
 NODES = tuple(ids.lobe_pressure(token) for token in RAT_TOKENS)
 BUFFERS = tuple(ids.buffer_factor(token) for token in RAT_TOKENS)
 EVERYTHING = (*PRESSURES, *ids.HEPATIC_FLOWS, *LOBE_FLOWS, *NODES, *BUFFERS)
+SETTLED = 60.0
+"""The time [min] the network is read at: sixty time constants of the buffer response."""
 
 
 def _definition(
@@ -95,12 +99,14 @@ def _solved(
     selections: Sequence[str],
     interventions: Sequence[Intervention] = (),
 ) -> dict[str, float]:
-    """The solved network of the individual, with the changes of the interventions."""
+    """The settled network of the individual, with the changes of the interventions."""
     changes: dict[str, float] = {}
     for intervention in interventions:
         changes |= intervention.changes(RAT_TOKENS)
-    result = simulate(path, list(selections), preinit_changes=changes or None)
-    return {sid: float(result[sid][0]) for sid in selections}
+    result = simulate(
+        path, list(selections), end=SETTLED, steps=1, preinit_changes=changes or None
+    )
+    return {sid: float(result[sid][-1]) for sid in selections}
 
 
 def _pressure(
@@ -221,6 +227,89 @@ def test_the_buffer_response_compensates_the_measured_fraction(tmp_path: Path) -
     lost = before[selections[1]]
     gained = after[selections[0]] - before[selections[0]]
     assert 0.5 * HABR().gain.value < gained / lost < 2.0 * HABR().gain.value
+
+
+def test_the_buffer_response_builds_up_from_the_lobe_before_the_intervention(
+    tmp_path: Path,
+) -> None:
+    """The factor is a state: 1 at the ligation, then it follows its target.
+
+    The response is mediated by adenosine and takes time, and the lag keeps it
+    out of the algebraic system of the pressures (pkpdsim#404).
+    """
+    path = _model(tmp_path, LobedLiver(habr=HABR()), PressureFlow())
+    factor, target = ids.buffer_factor("lll"), ids.buffer_target("lll")
+    tau = HABR().tau.value
+    result = simulate(
+        path,
+        [factor, target],
+        end=SETTLED,
+        steps=600,
+        preinit_changes=PortalLigation(["lll"]).changes(RAT_TOKENS),
+    )
+    time = np.asarray(result["time"])
+    f, goal = np.asarray(result[factor]), np.asarray(result[target])
+    assert f[0] == pytest.approx(1.0, abs=1e-12)
+    assert goal[0] > 1.0
+    # a ligated lobe has no portal flow left to lose, so its target is constant
+    # and the factor relaxes to it as 1 - exp(-t/tau)
+    expected = goal[0] + (1.0 - goal[0]) * np.exp(-time / tau)
+    np.testing.assert_allclose(f, expected, rtol=1e-5)
+    assert f[-1] == pytest.approx(goal[-1], rel=1e-9)
+
+
+@pytest.fixture(scope="module")
+def buffered_rat(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The lobed rat with the buffer response on the pressure network."""
+    return _model(
+        tmp_path_factory.mktemp("buffered"), LobedLiver(habr=HABR()), PressureFlow()
+    )
+
+
+@pytest.mark.parametrize(
+    ("ligated", "gain", "inflow"),
+    [
+        # the gains of the slider of the lobe explorer at which the immediate
+        # buffer response broke the consistent initialization of IDA (#404)
+        *((("lll", "lml", "rml"), g, {}) for g in (0.405, 0.41, 0.415, 0.42)),
+        *((("lll", "lml", "rl", "rml"), g, {}) for g in (0.46, 0.47, 0.48)),
+        *((("lll",), g, {}) for g in (0.385, 0.4, 0.6)),
+        # the intact liver with the arterial inflow of every lobe at 1.5 times
+        # its reference, whose portal flows fall below theirs
+        *(((), g, {"g_ha": 1.5}) for g in (0.27, 0.3, 0.5)),
+    ],
+)
+def test_the_buffer_response_initializes_for_every_gain(
+    buffered_rat: Path,
+    ligated: tuple[str, ...],
+    gain: float,
+    inflow: dict[str, float],
+) -> None:
+    """The network after a ligation is consistent whatever the gain (pkpdsim#404).
+
+    With an immediate response the factor of every lobe closed a loop over its
+    arterial flow, its pressure and its portal flow through the kinks of `max`
+    and `min`, and the reference state, where the Newton iteration of the
+    initial conditions starts, sits on the kink of the lost portal flow: IDA
+    stopped with `IDAICFailFlag` for narrow bands of the gain. The settled
+    network is the same for every gain above the ceiling of a ligated lobe.
+    """
+    changes: dict[str, float] = {ids.HABR_GAIN: gain}
+    changes |= PortalLigation(list(ligated)).changes(RAT_TOKENS) if ligated else {}
+    for branch, scale in inflow.items():
+        changes |= {f"{branch}_{token}": scale for token in RAT_TOKENS}
+    result = simulate(
+        buffered_rat,
+        [*NODES, *BUFFERS],
+        end=SETTLED,
+        steps=1,
+        preinit_changes=changes,
+    )
+    for sid in (*NODES, *BUFFERS):
+        assert np.isfinite(result[sid]).all(), sid
+    for token in RAT_TOKENS:
+        settled = float(result[ids.buffer_factor(token)][-1])
+        assert 1.0 <= settled <= HABR().maximum + 1e-12, token
 
 
 def test_without_the_buffer_response_the_artery_only_follows_its_node(

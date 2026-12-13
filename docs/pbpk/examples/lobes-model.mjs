@@ -29,6 +29,18 @@ export function caseChanges(states) {
   return changes;
 }
 
+/** Whether the portal vein still drains into the liver: some lobe keeps a portal branch open.
+ *
+ * The pressure network sends the blood of the portal organs into the liver,
+ * and the model has no portosystemic shunt, so with the portal branch of every
+ * lobe closed the portal junction balance has no solution and IDA fails at the
+ * initial conditions (`docs/pbpk/lobes.md`). A gate missing from the changes
+ * is open.
+ */
+export function portalDrains(changes, tokens) {
+  return tokens.some(token => (changes[`g_po_${token}`] ?? 1) > 0);
+}
+
 /** The state per lobe of a precomputed case, so a preset fills the clickable liver. */
 export function stateOfCase(entry, tokens) {
   const changes = entry?.changes ?? {};

@@ -230,7 +230,8 @@ test("a failing live run keeps the page and says so", async () => {
   assert.doesNotMatch(byId.get("status").textContent, /Live run of the compiled model/);
 });
 
-test("a live run of the compiled rat agrees with the committed reference run", {timeout: 120000}, async () => {
+// the shipped runtime and compiled models of the page, solved in worker threads
+async function compiledSolver(species = ["rat"]) {
   stub();
   runInThisContext(await readFile(new URL("solver/sbmlsim-core.js", root), "utf8"));
   const host = globalThis.sbmlsimCore;
@@ -246,7 +247,7 @@ test("a live run of the compiled rat agrees with the committed reference run", {
   };
   const solver = await createLobeSolver({
     host,
-    species: ["rat"],
+    species,
     createWorker: () => {
       const worker = new Worker(host.WORKER_SOURCE, {eval: true});
       workers.add(worker);
@@ -254,6 +255,17 @@ test("a live run of the compiled rat agrees with the committed reference run", {
       return worker;
     },
   });
+  return {
+    solver,
+    async close() {
+      solver.close();
+      for (const worker of workers) await worker.terminate();
+    },
+  };
+}
+
+test("a live run of the compiled rat agrees with the committed reference run", {timeout: 120000}, async () => {
+  const {solver, close} = await compiledSolver();
   const changes = data.species.rat.cases.hepatectomy70.changes;
   const result = await solver.simulate("rat", {}, changes);
   const reference = data.species.rat.cases.hepatectomy70.series;
@@ -266,8 +278,51 @@ test("a live run of the compiled rat agrees with the committed reference run", {
       assert.ok(Math.abs(actual - expected) <= 1e-5 * Math.abs(expected) + 1e-10, `${column}[${row}]: ${actual} != ${expected}`);
     }
   }
-  solver.close();
-  for (const worker of workers) await worker.terminate();
+  await close();
+});
+
+test("the compiled rat runs a portal vein ligation at every gain of the slider", {timeout: 300000}, async () => {
+  // pkpdsim#404: with an immediate buffer response the initial conditions of
+  // IDA failed for narrow bands of the gain, 0.405 to 0.42 under the PVL 70 %;
+  // the buffer response is a state now and every value of the slider runs
+  const {solver, close} = await compiledSolver();
+  const {min, max, step} = CONTROLS.habrGain;
+  const gains = Array.from({length: Math.round((max - min) / step) + 1}, (_, i) => Math.round((min + i * step) * 1000) / 1000);
+  const failed = [];
+  for (const name of ["pvl70", "pvl90", "pvl_lll"]) {
+    const changes = data.species.rat.cases[name].changes;
+    for (const habrGain of gains) {
+      try {
+        const result = await solver.simulate("rat", {habrGain}, changes, {simulation: {days: 1, points: 31}});
+        assert.ok(result.series.Qha.every(Number.isFinite), `${name} at ${habrGain} is not finite`);
+      } catch (error) {
+        failed.push(`${name} at ${habrGain}: ${error.message}`);
+      }
+    }
+  }
+  await close();
+  assert.deepEqual(failed, []);
+});
+
+test("a plan which closes the portal branch of every lobe is said to have no solution", async () => {
+  const {byId, root: host} = stub();
+  const calls = [];
+  const app = createApp(host, {data, solverFactory: fakeSolver(calls)});
+  await app.render();
+  const row = byId.get("sliders").children.find(entry => entry.children[0].textContent === CONTROLS.portal.label);
+  row.children[1].value = "0";
+  row.children[1].dispatch("input");
+  await delay(0);
+  assert.equal(calls.length, 0, "the plan is not put to the solver");
+  assert.match(byId.get("status").textContent, /No solution: with the portal branch of every lobe closed .* no portosystemic shunt.*\(the intact liver\)/);
+  assert.ok(app.state.series, "the last result is kept");
+  // a portal branch opened again runs the model
+  row.children[1].value = "0.5";
+  row.children[1].dispatch("input");
+  await delay(0);
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(byId.get("status").textContent, /No solution/);
+  app.close();
 });
 
 test("the planner selects the lobes of a procedure and the presets fill it", async () => {

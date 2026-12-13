@@ -10,7 +10,7 @@
 # A fit of a measured time course replaces it, and a measured course is mapped
 # directly with `PrescribedVolume` instead of the growth law.
 #
-# The gain of the hepatic arterial buffer response
+# The gain and the time constant of the hepatic arterial buffer response
 # (`pkpdsim.pbpk.lobes.HABR`) is here and not in `cardiovascular.toml`,
 # whose parameters every model with a circulation carries as `CV_<key>`: a
 # buffer response is a property of the lobes of a liver and only a lobed
@@ -33,3 +33,9 @@ value = 0.255
 unit = "dimensionless"
 source = "Lautt1985"
 notes = "Gain of the hepatic arterial buffer response: the fraction of a lost portal flow which the hepatic artery of the same territory compensates. Lautt 1985 measured 25.5 +- 2.7 % under adenosine mediated control in the cat (34 % with the adenosine uptake blocked by dipyridamole, 5 % with an adenosine antagonist); Lautt 1990 reports 44 +- 4 % over the whole range of portal flows when the passive pressure effect is included, which is the upper end of the plausible range. Rocheleau 1999 measured the response after a left portal vein ligation, the lobe case this parameter is used for."
+
+[defaults.habr_tau]
+value = 1.0
+unit = "min"
+source = "ModelChoice"
+notes = "Time constant of the hepatic arterial buffer response: the factor on the arterial conductance of a lobe follows its target, the factor at the present portal inflow of the lobe, with this lag. The response is mediated by the adenosine which the portal flow washes out of the space of Mall (Lautt 1985), so it builds up over time and is not immediate; no measured time constant is used here. One minute is fast against the hours and days a lobed liver is simulated over, so after its first minutes the course is that of an immediate response. The lag also keeps the response out of the algebraic system of the pressures of the lobes: an immediate factor closes a loop from the arterial flow of a lobe over its pressure and its portal flow back to its arterial flow through the kinks of `max` and `min`, the reference state sits on the kink of the lost portal flow, and the consistent initial conditions of IDA failed to converge for some gains (pkpdsim#404)."

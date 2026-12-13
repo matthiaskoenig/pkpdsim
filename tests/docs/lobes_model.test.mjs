@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {LOBE_SLOTS, STATES, caseChanges, csv, duration, exposure, lobeColors, planSummary, sampleAt, stateOfCase, trim} from "../../docs/pbpk/examples/lobes-model.mjs";
+import {LOBE_SLOTS, STATES, caseChanges, csv, duration, exposure, lobeColors, planSummary, portalDrains, sampleAt, stateOfCase, trim} from "../../docs/pbpk/examples/lobes-model.mjs";
 import {blockLayout, cutMark, flowWidth} from "../../docs/pbpk/examples/lobes-schematic.mjs";
 import {assetPath} from "../../docs/pbpk/examples/lobes-solver.mjs";
 
@@ -285,4 +285,15 @@ test("the model of a sex lives beside the dataset of that sex", () => {
   assert.equal(assetPath("human", "model.wasm", "male"), "solver_lobes/human/model.wasm");
   assert.equal(assetPath("human", "model.wasm", "female"), "female/solver_lobes/human/model.wasm");
   assert.equal(assetPath("human", "engine.wasm", "female"), "solver/engine.wasm");
+});
+
+test("the portal vein drains while some lobe keeps its portal branch open", () => {
+  // the network has no solution once every portal branch is closed, since the
+  // model has no portosystemic shunt (docs/pbpk/lobes.md)
+  assert.equal(portalDrains({}, tokens), true);
+  assert.equal(portalDrains(caseChanges({lll: "portal", lml: "portal", rml: "portal"}), tokens), true);
+  assert.equal(portalDrains({g_po_cl: 0.5, ...Object.fromEntries(tokens.slice(1).map(t => [`g_po_${t}`, 0]))}, tokens), true);
+  assert.equal(portalDrains(caseChanges(Object.fromEntries(tokens.map(t => [t, "portal"]))), tokens), false);
+  assert.equal(portalDrains(caseChanges(Object.fromEntries(tokens.map(t => [t, "resected"]))), tokens), false);
+  assert.equal(portalDrains(Object.fromEntries(tokens.map(t => [`g_po_${t}`, 0])), tokens), false);
 });
