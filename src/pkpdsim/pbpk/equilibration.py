@@ -70,7 +70,10 @@ def accumulating_states(sbml: str) -> tuple[str, ...]:
     Returns:
         The ids, sorted.
     """
-    return accumulating(libsbml.readSBMLFromString(sbml).getModel())
+    # the document owns its model: it stays bound while the model is read, a
+    # model of a document which is freed right away is a dangling pointer
+    document = libsbml.readSBMLFromString(sbml)
+    return accumulating(document.getModel())
 
 
 #: the growing states of a model file by its path, modification time and the
