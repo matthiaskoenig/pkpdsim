@@ -678,7 +678,7 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
     // out and the dose of the marker drug the exposure is read from
     parts.sim.replaceChildren(...Object.entries(SIMULATION).map(([key, setting]) => {
       const row = element("label", {class: "sim-setting", title: setting.label});
-      const select = element("select", {class: "sim-select", "data-setting": key, "aria-label": setting.label});
+      const select = element("select", {class: "sim-select", id: `sim-${key}`, name: key, "data-setting": key, "aria-label": setting.label});
       for (const choice of setting.choices) {
         const option = element("option", {value: String(choice)}, String(choice));
         if (choice === state.simulation[key]) option.setAttribute("selected", "");
@@ -695,7 +695,7 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
     parts.sliders.replaceChildren(...Object.entries(CONTROLS).map(([key, control]) => {
       const row = element("label", {class: "slider"});
       const value = element("output", {class: "slider-value"}, String(state.controls[key]));
-      const input = element("input", {type: "range", min: control.min, max: control.max, step: control.step, value: state.controls[key]});
+      const input = element("input", {type: "range", id: `control-${key}`, name: key, min: control.min, max: control.max, step: control.step, value: state.controls[key]});
       input.addEventListener("input", () => {
         state.controls = normalizeControls({...state.controls, [key]: Number(input.value)});
         value.textContent = String(state.controls[key]);

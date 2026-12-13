@@ -86,7 +86,7 @@ export function createSchematic(host, dynamic = false, anatomy) {
     readout("lv", "Left ventricle", 620, 145, "CV_P_lv");
     readout("pa", "Pulmonary artery", 100, 110, "CV_P_pa");
     readout("pv", "Pulmonary vein", 100, 168, "CV_P_pv");
-    for (const [label, lx, ly] of [["TV", 500, 149], ["PV", 350, 15], ["MV", 435, 198], ["AV", 540, 225]]) labels.append(node("text", {x: lx, y: ly, class: "cd-sub"}, label));
+    for (const [label, lx, ly] of [["TV", 500, 149], ["PV", 350, 15], ["MV", 526, 186], ["AV", 560, 204]]) labels.append(node("text", {x: lx, y: ly, class: "cd-sub"}, label));
   } else {
     readout("ar", "Arterial pressure", 100, 120, "CV_P_ar");
     readout("ve", "Venous pressure", 620, 120, "CV_P_ve");
