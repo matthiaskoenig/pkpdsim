@@ -221,6 +221,13 @@ test("a failing live run keeps the page and says so", async () => {
   await delay(0);
   assert.match(byId.get("status").textContent, /The live run failed: no worker here/);
   assert.ok(app.state.series, "the last result is kept");
+  // a later frame of the course still shows the last result, so the page keeps
+  // saying that the run failed instead of naming the new controls a live run
+  const scrub = byId.get("scrub");
+  scrub.value = String(24 * 60);
+  scrub.dispatch("input");
+  assert.match(byId.get("status").textContent, /The live run failed: no worker here.*\(the intact liver\)/);
+  assert.doesNotMatch(byId.get("status").textContent, /Live run of the compiled model/);
 });
 
 test("a live run of the compiled rat agrees with the committed reference run", {timeout: 120000}, async () => {

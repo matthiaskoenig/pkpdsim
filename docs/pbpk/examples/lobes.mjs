@@ -192,6 +192,10 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
     time: 0,
     series: null,
     source: "precomputed",
+    // the plan of the shown series, which a failed run leaves as it was, and the
+    // message of that failure, which the page keeps until a run is back
+    shownPlan: "the intact liver",
+    failure: null,
     running: false,
     again: false,
     plan: {kind: "portal"},
@@ -343,7 +347,8 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
         })),
       });
     }
-    parts.status.textContent = `${state.source === "live" ? "Live run of the compiled model" : "Precomputed reference run"}: ${describe()}.`;
+    parts.status.textContent = state.failure
+      ?? `${state.source === "live" ? "Live run of the compiled model" : "Precomputed reference run"}: ${state.shownPlan}.`;
     parts.clock.textContent = `day ${trim(state.time / DAY)}`;
     const span = endTime();
     parts.scrub.max = String(span);
@@ -443,6 +448,8 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
     if (!force && name !== undefined && defaults()) {
       state.series = of_species().cases[name].series;
       state.source = "precomputed";
+      state.shownPlan = describe();
+      state.failure = null;
       state.ran = null;
       parts.runtime.textContent = "";
       if (replay) restart(); else show();
@@ -466,12 +473,16 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
       const result = await solvers[state.sex].simulate(state.species, state.controls, changesOfRun(), {simulation: state.simulation});
       state.series = result.series;
       state.source = "live";
+      state.shownPlan = describe();
+      state.failure = null;
       state.ran = clock() - started;
       parts.runtime.textContent = `ran in ${duration(state.ran)}`;
       if (replay) restart(); else show();
     } catch (error) {
       parts.runtime.textContent = "";
-      parts.status.textContent = `The live run failed: ${error.message} The page keeps the last result.`;
+      // kept by every later frame of the course, which still shows the last result
+      state.failure = `The live run failed: ${error.message} The page keeps the last result (${state.shownPlan}).`;
+      parts.status.textContent = state.failure;
     } finally {
       state.running = false;
       busy(false);
@@ -586,7 +597,7 @@ export function createApp(root, {data, anatomy = null, loadData = defaultLoadDat
       const columns = ["time", "f_remnant", ...tokens().flatMap(token => [`Vli_${token}`, `Qha_${token}`, `Qpo_${token}`, `Cout_li_${token}_drg`])];
       const text = csv(state.series, columns.filter(column => column in state.series));
       const url = URL.createObjectURL(new Blob([text], {type: "text/csv"}));
-      const link = element("a", {href: url, download: `lobes-${state.species}-${describe().replaceAll(/\W+/g, "-")}.csv`});
+      const link = element("a", {href: url, download: `lobes-${state.species}-${state.shownPlan.replaceAll(/\W+/g, "-")}.csv`});
       link.click();
       URL.revokeObjectURL(url);
     });
