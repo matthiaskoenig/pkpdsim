@@ -1,24 +1,25 @@
 # Third-party notices
 
-The code of sbmlsim-core is MIT licensed (`LICENSE`), and its packages (the crates, the python package and the npm package) declare that license, `MIT`. The third-party code which their builds contain keeps its own licenses, listed here with their notices and texts; the wheel and the npm package carry this file because those licenses ask a binary distribution to reproduce them. `engine.wasm`, which `sbmlsim-host` and the command line `sbmlsim-core` embed and `sbmlsim-core runtime -o DIR` writes (with this file next to it), is built from the crate `sbmlsim-csolvers`, which compiles and statically links the following libraries from `third_party`:
+The code of sbmlsim-core is MIT licensed (`LICENSE`), and its packages (the crates, the python package and the npm package) declare that license, `MIT`; the crate `sbmlsim-sparse-lu` declares `MIT AND BSD-3-Clause` for its port of AMD (below). The third-party code which their builds contain keeps its own licenses, listed here with their notices and texts; the wheel and the npm package carry this file because those licenses ask a binary distribution to reproduce them. `engine.wasm`, which `sbmlsim-host` and the command line `sbmlsim-core` embed and `sbmlsim-core runtime -o DIR` writes (with this file next to it), is built from the crate `sbmlsim-csolvers`, which compiles and statically links SUNDIALS from `third_party`, and the crate `sbmlsim-sparse-lu`, which contains a port of AMD to Rust:
 
 | Library | Version | Source and commit | License |
 |---|---|---|---|
 | SUNDIALS (CVODES, IDA and their vectors, matrices and linear solvers) | 7.9.0 | the submodule `third_party/sundials`, tag v7.9.0, commit 312fc0f3684f27209ca9dc9249d194436eb41a7a | BSD-3-Clause |
-| AMD (SuiteSparse) | 3.3.4 | `third_party/amd/AMD`, a copy of the files of SuiteSparse tag v7.14.1, commit e202a5bcef55f5a780c26830ebd6ff13af193baf | BSD-3-Clause |
-| SuiteSparse_config (SuiteSparse) | 7.14.1 | `third_party/amd/SuiteSparse_config`, the same | BSD-3-Clause |
+| AMD (SuiteSparse) | 3.3.4 | `crates/sparse-lu/src/amd.rs`, ported to Rust from the files of SuiteSparse tag v7.14.1, commit e202a5bcef55f5a780c26830ebd6ff13af193baf | BSD-3-Clause |
 
-`third_party/amd` holds the files of AMD and SuiteSparse_config which the build compiles, copied unchanged from SuiteSparse at that commit: `AMD/Include/amd.h`, `AMD/Include/amd_internal.h`, the `int32_t` sources of `AMD/Source` (`amd_1.c`, `amd_2.c`, `amd_aat.c`, `amd_control.c`, `amd_defaults.c`, `amd_dump.c`, `amd_info.c`, `amd_order.c`, `amd_postorder.c`, `amd_post_tree.c`, `amd_preprocess.c`, `amd_valid.c`, `amd_version.c`), `AMD/Doc/License.txt`, `SuiteSparse_config/SuiteSparse_config.c` and `SuiteSparse_config/SuiteSparse_config.h`. The rest of SuiteSparse is not in the repository. The sparse direct linear solver of the integrators is the crate `sbmlsim-sparse-lu` of this repository (MIT, the license of sbmlsim-core), which orders the diagonal blocks of its matrices with AMD.
+`crates/sparse-lu/src/amd.rs` is a port to Rust of the `int32_t` variant of AMD at that commit (`amd_order`, `amd_valid`, `amd_preprocess`, `amd_aat`, `amd_1`, `amd_2`, `amd_postorder` and `amd_post_tree` of `AMD/Source`, with the default settings of `amd_defaults.c`), which gives the permutations of the C bit for bit. It carries the copyright notice and the license of AMD at its head, and `crates/sparse-lu/LICENSE-AMD` is `AMD/Doc/License.txt` of SuiteSparse at that commit. No file of SuiteSparse is in the repository. The rest of the sparse direct linear solver of the integrators, the crate `sbmlsim-sparse-lu`, is MIT licensed, the license of sbmlsim-core.
 
-SUNDIALS is compiled with one modification: `cvodes.c` and `ida.c` are copied at build time with the secant of their root finding (`cvRootfind`, `IDARootfind`) taking the ratio of the root functions first where the product of the width of its bracket and a root function underflows (`ROOTFIND_PATCH` in `crates/csolvers/build.rs`); every other source is the one of the submodule.
+SUNDIALS is compiled with modifications, all in `crates/csolvers/build.rs`, which copies the sources at build time and patches the copies: in `cvodes.c` and `ida.c` the secant of their root finding (`cvRootfind`, `IDARootfind`) takes the ratio of the root functions first where the product of the width of its bracket and a root function underflows (`ROOTFIND_PATCH`); in `cvodes.c` the floors of the weights of the forward sensitivities (`SENSITIVITY_WEIGHTS_PATCH`), and, without changing a bit of a result, the prediction in one pass over the Nordsieck array (`PREDICT_PATCH`) and the weights of a vector of absolute tolerances in two passes (`WEIGHTS_PATCH`); in `cvodes_nls.c` the residual of the Newton iteration in one pass (`RESIDUAL_PATCH`, also bit for bit). Every source includes the `pow` of mathlib first (`sbmlsim_pow.h`). Every other source is the one of the submodule.
 
-So `engine.wasm` contains code under BSD-3-Clause next to the MIT code of sbmlsim-core, and so does every build which contains it: the crate `sbmlsim-csolvers`, which compiles the libraries, the crates `sbmlsim-host` and `sbmlsim-cli`, which embed `engine.wasm`, the JavaScript package, whose runtime is `engine.wasm`, and the python wheel, which links the native engine and embeds the modules. A native build which links `sbmlsim-csolvers` (the native engine, its tests) contains the libraries as well.
+So `engine.wasm` contains code under BSD-3-Clause next to the MIT code of sbmlsim-core, and so does every build which contains it: the crates `sbmlsim-csolvers`, which compiles SUNDIALS, and `sbmlsim-sparse-lu`, which contains the port of AMD, the crates `sbmlsim-host` and `sbmlsim-cli`, which embed `engine.wasm`, the JavaScript package, whose runtime is `engine.wasm`, and the python wheel, which links the native engine and embeds the modules. A native build which links `sbmlsim-csolvers` (the native engine, its tests) contains both as well, and one which links `sbmlsim-sparse-lu` alone (the C target of a model, `sbmlsim-c`) contains AMD.
 
 `plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures of sbmlsim) contains the crate charton 0.9.2 (Apache-2.0) and permissive crates whose Apache-2.0 or MIT option is used (section Figures below); `sbmlsim-host`, `sbmlsim-cli`, the JavaScript package and the wheel carry it. The python package also links the crate `sbmlsim-plot` natively with its feature `png` (resvg and the crates of the section PNG of the figures, among them tiny-skia under BSD-3-Clause, arrayref under BSD-2-Clause, slotmap, foldhash and zlib-rs under Zlib, yoke, zerofrom and the Unicode data of harfrust under Unicode-3.0) and embeds the fonts Inter, Noto Sans Mono and Noto Sans Math (OFL-1.1); this file, which the wheel carries, has every one of these license texts.
 
 Also compiled into the modules, under permissive licenses whose texts are in their sources: the Rust standard library (MIT OR Apache-2.0); in `engine.wasm` the crates serde, serde_json, itoa, rand_core, rand_pcg and thiserror (MIT OR Apache-2.0), memchr (Unlicense OR MIT) and zmij (MIT), and wasi-libc, which the Rust target wasm32-wasip1 links (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, with parts of musl under MIT; the C of the solvers is compiled against the sysroot of wasi-sdk 34); in `mathlib.wasm` the crate libm (MIT); in `plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures in a page, built for wasm32-wasip1) the crate charton 0.9.2 and the crates of its tree without the feature `png` which the section Figures below lists and uses under the Apache License 2.0 (ahash, csscolorparser, deranged, num-conv, powerfmt, time, time-core and web-sys), the crates getrandom, wasm-bindgen, wasm-bindgen-shared, js-sys, futures-core, futures-task, futures-util, pin-project-lite, once_cell, cfg-if, num-traits, serde, serde_core, serde_json, serde_path_to_error, itoa and thiserror (MIT OR Apache-2.0), zerocopy (BSD-2-Clause OR Apache-2.0 OR MIT), memchr (Unlicense OR MIT), libm, zmij and slab (MIT), and wasi-libc as in `engine.wasm`. `model.wasm` contains no third-party code.
 
-`mathlib.wasm` and the crate `sbmlsim-mathlib` it is built from (which every native build of the compiler links for constant folding) also contain `exp`, `log` and `pow` of ARM optimized-routines (https://github.com/ARM-software/optimized-routines, commit 20859d3fd9e797dde592c489c8ef7d383f778620: `math/exp.c`, `math/log.c`, `math/pow.c` and their tables), ported to Rust in `crates/mathlib/src/arm`. optimized-routines is under `MIT OR Apache-2.0 WITH LLVM-exception` and is used here under the MIT License, whose text is below.
+`mathlib.wasm` and the crate `sbmlsim-mathlib` it is built from (which every native build of the compiler links for constant folding) also contain `exp`, `log` and `pow` of ARM optimized-routines (https://github.com/ARM-software/optimized-routines, commit 20859d3fd9e797dde592c489c8ef7d383f778620: `math/exp.c`, `math/log.c`, `math/pow.c` and their tables), ported to Rust in `crates/mathlib/src/arm`, and written from there as C into the C of a native model (`sbmlsim-c`) and into the solvers (`sbmlsim-csolvers`, its `pow`). optimized-routines is under `MIT OR Apache-2.0 WITH LLVM-exception` and is used here under the MIT License, whose text is below.
+
+The C target of a native model (`sbmlsim-c`, which the python extension and the command line link) writes the other functions of mathlib into the C of every model as well: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `log1p`, `expm1`, `erf`, `erfc` and the `exp` and `log` they call, the code of the crate libm 0.2.16 (MIT, https://github.com/rust-lang/compiler-builtins, the port of musl, MIT, which has them from FreeBSD msun, the fdlibm of Sun Microsystems) written back into C in `crates/mathlib/src/libm_c.rs`. The notice of fdlibm, which that source and the C of every model carry, is below.
 
 The extension module of the python package (`sbmlsim_core._core`, the crate `sbmlsim-python`) additionally links mimalloc 2.3.2 statically on every target but macOS, where it allocates through the system allocator and the wheel links none, because two extension modules which each link a copy of mimalloc claim the same two fixed slots of the pthread TLS block there (the allocator of the extension, `crates/python/src/lib.rs`, where the long version is; `sbmlsim_core.__allocator__` reports which of the two a build is). Its C sources are vendored in the crate `libmimalloc-sys` 0.1.49, which compiles them with `cc`; mimalloc is under the MIT License (Microsoft Corporation, Daan Leijen) and the crate which wraps it under the MIT License (Octavian Oncescu), both texts below, which the wheels carry whether or not their platform links it. Nothing else carries mimalloc: it is in no wasm module, in no other crate, in no package of the JavaScript host and in no wheel for macOS.
 
@@ -27,8 +28,6 @@ The parameter fit (`sbmlsim-fit`, which the command line and the Python extensio
 The global sensitivity analysis (`sbmlsim-sensitivity`, which the Python extension links) carries the direction numbers of the Sobol' sequence of Joe and Kuo, the first 2048 dimensions of `new-joe-kuo-6.21201` (https://web.maths.unsw.edu.au/~fkuo/sobol/, `crates/sensitivity/data/new-joe-kuo-6.2048`), under BSD-3-Clause (Copyright (c) 2008, Frances Y. Kuo and Stephen Joe), whose text is below, and links the crate libm (MIT); it is in no wasm module and in no package of the JavaScript host.
 
 The native Wasmtime hosts (`sbmlsim-host` with its feature `wasm-runtime`, and the command line, both built from source; the python extension does not link wasmtime) also link Zstandard 1.6.0 for the persistent compilation cache, through `zstd` 0.14.5, `zstd-safe` 8.4.0 and `zstd-sys` 2.2.0. Zstandard and these Rust wrappers are used under BSD-3-Clause; their license texts are below. The cache of wasmtime 51 finds its directory with `directories` 6.0.0 and `dirs-sys` 0.5.0 (MIT OR Apache-2.0), which link `option-ext` 0.2.0 (MPL-2.0, https://github.com/soc/option-ext, whose source is the published crate). These cache dependencies are in no wheel, no Wasm module and no package of the JavaScript host.
-
-SuiteSparse_config states its license in the header of `third_party/amd/SuiteSparse_config/SuiteSparse_config.c`: "SuiteSparse_config, Copyright (c) 2012-2023, Timothy A. Davis. All Rights Reserved. SPDX-License-Identifier: BSD-3-clause", the license of the text of AMD below.
 
 The portable equation generator (`compiler.wasm` and the native extension) also links
 MiniJinja and minijinja-contrib (Apache-2.0), roxmltree (MIT OR Apache-2.0),
@@ -44,7 +43,7 @@ are migration oracles, not runtime dependencies.
 
 ## License texts
 
-The texts below are copied verbatim from the files of the submodule, of `third_party/amd` or of the repositories named in their headings.
+The texts below are copied verbatim from the files of the submodule, of the crates or of the repositories named in their headings.
 
 ### SUNDIALS: `third_party/sundials/LICENSE`
 
@@ -108,7 +107,7 @@ Livermore National Security, LLC, and shall not be used for advertising
 or product endorsement purposes.
 ```
 
-### AMD: `third_party/amd/AMD/Doc/License.txt`
+### AMD: `crates/sparse-lu/LICENSE-AMD`
 
 ```text
 AMD, Copyright (c), 1996-2022, Timothy A. Davis,
@@ -154,6 +153,41 @@ MIT License
 -----------
 
 Copyright (c) 1999-2022, Arm Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### fdlibm (Sun Microsystems): the notice of the sources of libm 0.2.16 (`src/math/sin.rs` and the others), from FreeBSD msun
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```
+
+### libm: `LICENSE.txt` (its MIT License part) of the crate libm 0.2.16
+
+```text
+rust-lang/libm as a whole is available for use under the MIT license:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

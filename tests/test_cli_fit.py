@@ -477,7 +477,9 @@ def test_a_fit_starts_from_a_parameters_file(tmp_path: Path) -> None:
     assert result["provenance"]["start_values"] == {"k": 0.3, "sigma_s__A": 0.1}
     (run,) = result["fits"]
     assert run["x0"] == [0.3, 0.1]
-    assert result["provenance"]["arguments"]["start"] == str(start)
+    # the provenance names the start by its name, not its path on the machine
+    # (sbmlsim 0.79.1, sbmlsim#976)
+    assert result["provenance"]["arguments"]["start"] == start.name
     # the definition of the model keeps its own start value
     (parameter,) = MODEL.load_fit_definitions()["DECAY"].parameters
     assert parameter.start_value == 0.5

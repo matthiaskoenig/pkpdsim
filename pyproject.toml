@@ -161,8 +161,11 @@ dependencies = [
     # (`ReleaseSettings.figure_pages`, sbmlsim#966); 0.77.0 gives every figure a
     # legend and lists the changed experiments in the release notes (sbmlsim#968);
     # 0.78.0 runs on sbmlsim-core 0.87.0, only permissive code, and writes the apps
-    # with sbmlsim-web 0.15.0 and the footer of the lab
-    "sbmlsim>=0.78.0",
+    # with sbmlsim-web 0.15.0 and the footer of the lab; 0.79.0 publishes no path
+    # of the machine in the provenance of a release (sbmlsim#974), 0.79.1 records the
+    # name of the start of a fit (sbmlsim#976) and 0.79.2 names the paths of the fit
+    # report relative to it (sbmlsim#978)
+    "sbmlsim>=0.79.2",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -194,8 +197,10 @@ dependencies = [
     # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0;
     # 0.75.0 is the floor of sbmlsim 0.72.0; 0.77.0 is the floor of sbmlsim 0.73.0;
     # 0.87.0 solves the sparse systems with its own solver in place of KLU, so the
-    # vendored runtime of the browser examples carries only permissive code
-    "sbmlsim-core>=0.87.0",
+    # vendored runtime of the browser examples carries only permissive code; 0.88.0
+    # calls mathlib in the C of a native model (native results equal the ones of
+    # engine.wasm) and carries AMD as a port to Rust
+    "sbmlsim-core>=0.88.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
