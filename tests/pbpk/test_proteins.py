@@ -249,10 +249,14 @@ def _model(result: BuildResult) -> libsbml.Model:
     """The flat model of a build, a copy which outlives its document.
 
     `getModel()` of a document which is freed right away leaves a dangling
-    pointer (it segfaulted a worker of pytest), so the model is cloned: the
-    clone is owned by python.
+    pointer (it segfaulted a worker of pytest), so the model is cloned while
+    its document is bound: the clone is owned by python. In one expression,
+    `readSBMLFromFile(...).getModel().clone()`, the document is freed before
+    the clone, which crashed a worker on windows (an access violation in
+    `getNumModifiers` of `test_autoinhibition`).
     """
-    return libsbml.readSBMLFromFile(str(result.flat_path)).getModel().clone()
+    document = libsbml.readSBMLFromFile(str(result.flat_path))
+    return document.getModel().clone()
 
 
 def _kinetic_law(result: BuildResult, organ: Organ, rid: str) -> str:

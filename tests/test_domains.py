@@ -177,10 +177,9 @@ def test_a_document_without_the_distrib_plugin_reads_as_empty(tmp_path: Path) ->
     parameter.setId("p")
     path = tmp_path / "plain.xml"
     libsbml.writeSBMLToFile(doc, str(path))
-    assert (
-        domain_of(libsbml.readSBMLFromFile(str(path)).getModel().getParameter("p"))
-        is None
-    )
+    # the document stays bound: a model of a freed document is a dangling pointer
+    read = libsbml.readSBMLFromFile(str(path))
+    assert domain_of(read.getModel().getParameter("p")) is None
     assert domains(path) == {}
 
 
