@@ -248,12 +248,11 @@ def test_inhibitors_add(tmp_path: Path) -> None:
 def _model(result: BuildResult) -> libsbml.Model:
     """The flat model of a build, a copy which outlives its document.
 
-    `getModel()` of a document which is freed right away leaves a dangling
-    pointer (it segfaulted a worker of pytest), so the model is cloned while
-    its document is bound: the clone is owned by python. In one expression,
-    `readSBMLFromFile(...).getModel().clone()`, the document is freed before
-    the clone, which crashed a worker on windows (an access violation in
-    `getNumModifiers` of `test_autoinhibition`).
+    The clone is owned by python, but an element of it (`getReaction`, ...)
+    holds no reference to it: bind the model to a name while an element of it
+    is used. `_model(result).getReaction(...)` frees the clone at the end of
+    the statement and leaves a dangling reaction, which crashed a worker on
+    windows (an access violation in `getNumModifiers` of `test_autoinhibition`).
     """
     document = libsbml.readSBMLFromFile(str(result.flat_path))
     return document.getModel().clone()
@@ -582,8 +581,8 @@ def test_autoinhibition(tmp_path: Path) -> None:
         routes=[Route.iv(S)],
     )
     result = build(d, tmp_path)
-    reaction = _model(result).getReaction(PROCESS)
-    assert reaction.getNumModifiers() == 0
+    model = _model(result)
+    assert model.getReaction(PROCESS).getNumModifiers() == 0
     r = load(result)
     r[ids.iv_dose(S)] = 100.0
     e = ids.flat(Organ.LIVER, ids.enzyme("CYP3A4"))

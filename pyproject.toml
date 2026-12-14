@@ -201,8 +201,9 @@ dependencies = [
     # calls mathlib in the C of a native model (native results equal the ones of
     # engine.wasm) and carries AMD as a port to Rust; 0.91.0 tests every cost of a
     # fit relative to the misfit of the data and solves the trust region of a fit of
-    # every parameter in the two-dimensional subspace
-    "sbmlsim-core>=0.91.0",
+    # every parameter in the two-dimensional subspace; 0.91.1 sets a number wider
+    # than its disc of a heatmap on a halo
+    "sbmlsim-core>=0.91.1",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
