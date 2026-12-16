@@ -1,4 +1,4 @@
-// sbmlsim-core 0.91.1, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.93.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT, see LICENSE; the WebAssembly modules it runs carry third-party code, see THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -2207,7 +2207,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.91.1";
+  var CORE_VERSION = "0.93.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/8";
   var PANEL_CONTRACT = "panel/2";
@@ -6027,7 +6027,7 @@ var sbmlsimCore = (() => {
      * @returns {Promise<{parameters: string[], method: string, lower: Float64Array,
      *   upper: Float64Array, scales: string[], evaluations: number, failed: number,
      *   outputs: object[], observables: object[]}>} the indices of every output (`S1`, `ST`,
-     *   `S1Conf`, `STConf` of Sobol, `mu`, `muStar`, `sigma`, `muStarConf` of Morris), an
+     *   `S1Sd`, `STSd` and optional `S1Conf`, `STConf` of Sobol, `mu`, `muStar`, `sigma`, `muStarConf` of Morris), an
      *   observable over all its measurements, and of every observable at each of its
      *   measurements, one row per parameter; a point whose simulations failed is `failed`
      */
@@ -6101,7 +6101,7 @@ var sbmlsimCore = (() => {
      * @param {number} [options.points] the times of the grid (200)
      * @param {AbortSignal} [options.signal] aborts the simulations not yet done
      * @returns {Promise<{observable: string, experiment: string|null, simulation: number,
-     *   time: Float64Array, values: Float64Array}[]>} a curve per observable of the
+     *   time: Float64Array, values: Float64Array, sigma: Float64Array|null, distribution: string|null}[]>} a curve per observable of the
      *   measurements of every simulation
      * @throws {PetabError} for a simulation which failed
      */
@@ -6774,6 +6774,8 @@ var sbmlsimCore = (() => {
     "ST",
     "S1_conf",
     "ST_conf",
+    "S1_sd",
+    "ST_sd",
     "mu",
     "mu_star",
     "sigma",
