@@ -58,8 +58,8 @@ from sbmlutils.factory import (
     RateRule,
     Sbase,
     UnitDefinition,
+    UnitType,
 )
-from sbmlutils.factory.units import UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids

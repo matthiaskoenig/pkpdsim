@@ -65,8 +65,7 @@ and so are the parameters of the built model, `Kbc_<s>` and `kex_bc_<s>`.
 import math
 from typing import Protocol, runtime_checkable
 
-from sbmlutils.factory import Parameter
-from sbmlutils.factory.units import UnitDefinition
+from sbmlutils.factory import Parameter, UnitDefinition
 from sbmlutils.metadata import SBO
 
 from pkpdsim.sbml.parameters import value_parameter

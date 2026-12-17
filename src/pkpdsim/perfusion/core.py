@@ -117,8 +117,8 @@ from sbmlutils.factory import (
     RateRule,
     Reaction,
     Species,
+    UnitDefinition,
 )
-from sbmlutils.factory.units import UnitDefinition
 from sbmlutils.metadata import BQB, SBO
 
 from pkpdsim.database.tables import entry, load

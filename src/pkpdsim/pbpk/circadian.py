@@ -29,8 +29,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from sbmlutils.factory import AssignmentRule, Parameter, Sbase
-from sbmlutils.factory.units import UnitType
+from sbmlutils.factory import AssignmentRule, Parameter, Sbase, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids

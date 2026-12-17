@@ -89,8 +89,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from sbmlutils.factory import ModelDefinition
-from sbmlutils.factory.units import Units
+from sbmlutils.factory import ModelDefinition, Units
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate

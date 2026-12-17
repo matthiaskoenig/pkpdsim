@@ -7,7 +7,7 @@ with `T / eta` (Stokes-Einstein) where it was measured at 20 or 25 C.
 """
 
 import pytest
-from sbmlutils.factory.units import UnitDefinition
+from sbmlutils.factory import UnitDefinition
 
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.units import OrganUnits, U

@@ -34,7 +34,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from enum import StrEnum
 
-from sbmlutils.factory.units import UnitDefinition
+from sbmlutils.factory import UnitDefinition
 
 from pkpdsim.database.tables import entry
 from pkpdsim.sbml.units import U

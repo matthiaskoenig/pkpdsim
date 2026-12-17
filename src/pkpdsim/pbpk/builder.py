@@ -76,9 +76,9 @@ from sbmlutils.factory import (
     Species,
     Submodel,
     UnitDefinition,
+    UnitType,
     create_model,
 )
-from sbmlutils.factory.units import UnitType
 from sbmlutils.io import read_sbml, write_sbml
 from sbmlutils.metadata import SBO
 from sbmlutils.validation import ValidationOptions, validate_doc

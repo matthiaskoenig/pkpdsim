@@ -62,8 +62,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from sbmlutils.factory import ModelDefinition, Port, PortType, Sbase, Species
-from sbmlutils.factory.units import UnitType
+from sbmlutils.factory import ModelDefinition, Port, PortType, Sbase, Species, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import distribution, ids

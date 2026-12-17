@@ -24,7 +24,7 @@ from sbmlutils.factory import (
     UncertSpan,
     create_model,
 )
-from sbmlutils.io.antimony import sbml_to_antimony
+from sbmlutils.io import sbml_to_antimony
 
 from pkpdsim.sbml.domains import (
     BOOLEAN,

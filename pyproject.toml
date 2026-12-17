@@ -35,20 +35,8 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    # the factory, the metadata and the console of the models (0.17.3 carries
-    # the wide math of sbmlode 0.3.3, which `sbmlutils.converters.ode`
-    # re-exports module for module, see the floor of sbmlsim below; 0.18.0
-    # drops the integrations which are not about SBML, none of which pkpdsim
-    # uses, and prints its output on a rich console; 0.19.0 writes the ODEs of a model
-    # with the generator of sbmlsim-core and no longer depends on sbmlode;
-    # 0.19.1 hints no sboTerm on an uncertainty and no name or sboTerm on an
-    # initial assignment, a rule or a deletion; 0.20.0 requires python-libsbml
-    # 5.22.0, drops the workarounds of the libsbml defects it fixes, writes
-    # `fbc:strict` on a model definition and the distrib uncertainty type
-    # `coefficientOfVariation`; 0.22.0 reaches the network through the httpx2
-    # client of pymetadata 0.10.0 and no longer depends on requests or certifi;
-    # 0.24.0 follows sbmlsim-core 0.93.0)
-    "sbmlutils>=0.24.0",
+    # Model construction and comp flattening use the public sbmlutils.factory API.
+    "sbmlutils>=0.25.0",
     # the PBPKO terms of the annotations of a library model (`pkpdsim.pbpk.annotation`);
     # its `pymetadata.omex` also writes the COMBINE archive of a model, which
     # pkpdsim reaches through `sbmlsim.release.archive`. 0.9.0 reads and writes
@@ -168,7 +156,8 @@ dependencies = [
     # report relative to it (sbmlsim#978); 0.80.0 opens the web app of a model on
     # the page of its query (sbmlsim#985) and 0.81.0 simulates with the JIT of
     # sbmlsim-core 0.93.0 by default (`native-jit`, sbmlsim#987)
-    "sbmlsim>=0.81.0",
+    # 0.81.1 reads sensitivity units without the retired sbmlutils.report package.
+    "sbmlsim>=0.81.1",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
