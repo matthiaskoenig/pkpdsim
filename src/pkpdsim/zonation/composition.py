@@ -66,7 +66,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import libsbml
-from sbmlutils.comp import flatten_sbml_doc
 from sbmlutils.factory import (
     PORT_SUFFIX,
     Deletion,
@@ -79,6 +78,7 @@ from sbmlutils.factory import (
     Species,
     Submodel,
     create_model,
+    flatten_sbml_doc,
 )
 from sbmlutils.io import read_sbml, write_sbml
 from sbmlutils.metadata import SBO

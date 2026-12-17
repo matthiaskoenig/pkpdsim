@@ -13,12 +13,12 @@ from pbpk.conftest import individual
 from sbmlutils.factory import (
     AssignmentRule,
     Creator,
+    KineticLaw,
     Model,
     Parameter,
     Reaction,
     Species,
 )
-from sbmlutils.factory.core_elements import KineticLaw
 from sbmlutils.metadata import SBO
 from sbmlutils.validation import ValidationOptions, validate_doc
 

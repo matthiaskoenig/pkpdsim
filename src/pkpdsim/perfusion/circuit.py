@@ -47,8 +47,7 @@ reservoir towards them.
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from sbmlutils.factory import Compartment, Parameter, Reaction, Species
-from sbmlutils.factory.units import UnitType
+from sbmlutils.factory import Compartment, Parameter, Reaction, Species, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.perfusion import core, ids

@@ -28,8 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self
 
-from sbmlutils.factory import Creator
-from sbmlutils.factory.units import UnitDefinition, UnitType
+from sbmlutils.factory import Creator, UnitDefinition, UnitType
 
 from pkpdsim.database.tables import entry
 from pkpdsim.perfusion import ids

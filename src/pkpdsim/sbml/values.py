@@ -18,8 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from sbmlsim.domains import Domain
-from sbmlutils.factory import Uncertainty
-from sbmlutils.factory.units import UnitDefinition, UnitType
+from sbmlutils.factory import Uncertainty, UnitDefinition, UnitType
 
 __all__ = [
     "CHOICE",

@@ -52,8 +52,9 @@ from sbmlutils.factory import (
     Reaction,
     Species,
     UnitDefinition,
+    Units,
+    UnitType,
 )
-from sbmlutils.factory.units import Units, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids

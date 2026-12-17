@@ -10,8 +10,7 @@ at its place through the vocabulary of the library): no other library of
 pkpdsim annotates by kind, so the table and its resolver stay there.
 """
 
-from sbmlutils.factory import InitialAssignment
-from sbmlutils.factory.units import UnitType
+from sbmlutils.factory import InitialAssignment, UnitType
 from sbmlutils.metadata import SBO
 
 from pkpdsim.species import Species

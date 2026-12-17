@@ -116,8 +116,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sbmlutils.factory import AssignmentRule, InitialAssignment, Parameter
-from sbmlutils.factory.units import UnitDefinition
+from sbmlutils.factory import (
+    AssignmentRule,
+    InitialAssignment,
+    Parameter,
+    UnitDefinition,
+)
 from sbmlutils.metadata import SBO
 
 from pkpdsim.sbml.annotation import initial_assignment
