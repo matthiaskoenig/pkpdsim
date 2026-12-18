@@ -150,6 +150,7 @@ The enzymes and transporters of the liver are the consensus of the studies of th
 | `SLCO1B3` | 0.9863 | 0.3484 | 0.2852 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
 | `UGT1A1` | 1.49 | 1.204 | 0.9976 | `Drozdzik2021`, `ElKhateeb2021` |
 | `UGT1A3` | 0.4279 | 0.6337 | 0.4518 | `Drozdzik2021`, `ElKhateeb2021` |
+| `UGT1A6` | 0.7445 | 0.4365 | 0.1174 | `ElKhateeb2021`, `Prasad2018` |
 | `UGT1A9` | 1.356 | 0.4759 | 0.2799 | `ElKhateeb2021` |
 | `UGT2B15` | 0.6701 | 0.6507 | 0.4335 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
 | `UGT2B7` | 0.7633 | 0.4251 | 0.2091 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
