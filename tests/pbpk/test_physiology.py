@@ -319,6 +319,7 @@ def test_parameters_annotated(sex: Sex) -> None:
         ids.F_CARDIAC_FUNCTION,
         ids.F_SHUNT,
         ids.F_FUNCTIONAL,
+        *(ids.organ_flow_factor(o) for o in Organ if o is not Organ.LUNG),
     }
     for p in parameters:
         assert p.sboTerm, p.sid

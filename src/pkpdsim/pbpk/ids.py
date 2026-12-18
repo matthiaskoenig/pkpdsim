@@ -226,6 +226,7 @@ __all__ = [
     "mucosa_volume",
     "oral_dose_applied",
     "organ_flow",
+    "organ_flow_factor",
     "organ_mass",
     "organ_outflow",
     "organ_outflow_bc",
@@ -836,6 +837,17 @@ def organ_volume(organ: Organ) -> str:
 def organ_flow(organ: Organ) -> str:
     """The id of the blood flow of an organ, `Qli`."""
     return f"Q{organ.value}"
+
+
+def organ_flow_factor(organ: Organ) -> str:
+    """The id of the factor of the user on the blood flow of an organ, `f_Qli`.
+
+    1.0 is the blood flow of the individual; a value above or below it is a
+    flow which a drug, a disease the model does not carry or a study of its
+    own measured. The factor enters the impairment factor of the flow
+    (`fimp_Q<o>`), so the cardiac output follows the flows it is the sum of.
+    """
+    return f"f_{organ_flow(organ)}"
 
 
 def organ_mass(organ: Organ) -> str:

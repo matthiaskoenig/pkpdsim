@@ -637,7 +637,14 @@ def assert_reference_sbml(result: BuildResult) -> None:
     fraction of the liver (`f_resection` 0 and its factor in the initial
     assignment of `f_functional`, which is
     `fcp_functional_liver * (1 dimensionless - f_resection)` now; additions
-    only, no value changed).
+    only, no value changed), and with the factor of
+    the user on the blood flow of an organ (`f_Q<o>`, 1 by default, in the
+    product of `fimp_Q<o>`): the parameter of every organ but the lung with
+    its domain and its port, the factor in the initial assignment and in the
+    notes of every `fimp_Q<o>`, and `fimp_CO` written as the sum over every
+    organ with its own factor instead of the compact sum which grouped the
+    organs that close the cardiac output under cirrhosis (the same value in
+    health and under every condition, the terms in the order of the organs).
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

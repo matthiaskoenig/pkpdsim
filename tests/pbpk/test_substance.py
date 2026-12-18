@@ -531,9 +531,11 @@ def test_the_baseline_is_annotated(tmp_path: Path) -> None:
 # The resection of the liver added `f_resection`, a parameter of the top model
 # of the comp model and of the flat model; its factor went into the initial
 # assignment of `f_functional`, which both models already had.
+# The factor of the user on the blood flow of an organ added 14 parameters
+# (`f_Q<o>` of every organ but the lung) to both.
 _PINNED = {
-    "comp": (9, 254, 170, 12, 3, 9),
-    "flat": (65, 422, 287, 68, 108, 77),
+    "comp": (9, 268, 170, 12, 3, 9),
+    "flat": (65, 436, 287, 68, 108, 77),
 }
 
 
