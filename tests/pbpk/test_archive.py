@@ -11,12 +11,19 @@ from pymetadata.omex import EntryFormat
 from sbmlsim.licenses import License, license_text
 from sbmlsim.panel import (
     ExperimentFigure,
+    Knob,
     MapReadout,
     Panel,
     PanelCurve,
+    PanelPopulation,
+    PanelScalar,
+    PanelScanAxis,
     PanelSimulation,
+    PopulationPanel,
+    ScalarBoxPlot,
 )
 from sbmlsim.panel_sbml import PANEL_NS, panels_from_sbml
+from sbmlsim.population.distributions import LogNormal
 
 from pkpdsim.pbpk import Sex, build, create_archive, sex_definition
 from pkpdsim.pbpk.archive import check_panels
@@ -454,7 +461,8 @@ def test_without_panels_the_built_models_are_the_build(
             [object()],
             None,
             TypeError,
-            r"no panels, map panels or live figures .*\['object'\]",
+            r"no panels, map panels, live figures or population panels "
+            r".*\['object'\]",
         ),
         (
             {Sex.FEMALE: [_panel("b"), _panel("b")]},
@@ -498,7 +506,7 @@ def test_an_empty_sequence_of_panels_annotates_nothing(tmp_path: Path) -> None:
     assert PANEL_NS.encode() not in files["simple_flat"]["path"].read_bytes()
 
 
-def test_the_panels_are_panels_map_panels_and_live_figures() -> None:
+def test_the_panels_are_panels_map_panels_live_figures_and_populations() -> None:
     """Every part a page names is written into the annotation; their ids are distinct."""
     lobule = lobule_map_panel(
         "lobule",
@@ -508,7 +516,30 @@ def test_the_panels_are_panels_map_panels_and_live_figures() -> None:
         n=2,
     )
     live = ExperimentFigure(id="pk", title="PK", experiment="Study", figure="fig1")
-    parts = (_panel("a"), lobule, live)
+    population = PopulationPanel(
+        id="risk",
+        title="Risk",
+        knobs=(
+            Knob(
+                id="bw",
+                label="body weight",
+                target="BW",
+                kind="range",
+                min=40.0,
+                max=120.0,
+                steps=4,
+                default=75.0,
+            ),
+        ),
+        scan=PanelScanAxis(knob="bw", values=(60.0, 80.0)),
+        simulation=PanelSimulation(end=10.0, output="times", times=(0.0, 5.0, 10.0)),
+        population=PanelPopulation(
+            n=4, seed=0, draws=(LogNormal(name="F", s=0.3, scale=1.0),)
+        ),
+        scalars=(PanelScalar(id="cmax", formula="max([S1])", label="Cmax"),),
+        plots=(ScalarBoxPlot(scalar="cmax", y_label="Cmax"),),
+    )
+    parts = (_panel("a"), lobule, live, population)
     assert check_panels(parts, "the model 'simple'") == parts
     with pytest.raises(ValueError, match=r"repeat the ids \['lobule'\]"):
         check_panels((*parts, lobule), "the model 'simple'")
