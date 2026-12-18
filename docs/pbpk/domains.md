@@ -66,13 +66,13 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | --- | ---: |
 | `(-inf, inf)` | 5 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 26 |
+| `[0, 1]` | 27 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
 | `[0, inf)` | 173 |
 | none | 36 |
-| all kinds | 245 |
+| all kinds | 246 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -123,6 +123,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `remodelling_time` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `lobe_patency` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `lobe_present` | `[0, 1] boolean` | `PHYSIOLOGICAL_PARAMETER` |
+| `resected_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `remnant_fraction` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `lobe_pressure` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `lobe_resistance` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
