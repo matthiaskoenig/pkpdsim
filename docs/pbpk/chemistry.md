@@ -240,7 +240,6 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `SLC22A6` | Solute carrier family 22 member 6 (OAT1) | [Q4U2R8](https://www.uniprot.org/uniprotkb/Q4U2R8) |  |
 | `SLC22A8` | Solute carrier family 22 member 8 (OAT3) | [Q8TCC7](https://www.uniprot.org/uniprotkb/Q8TCC7) |  |
 | `SLC47A1` | Multidrug and toxin extrusion protein 1 (MATE1) | [Q96FL8](https://www.uniprot.org/uniprotkb/Q96FL8) | `C113566` |
-| `SLC47A2` | Multidrug and toxin extrusion protein 2 (MATE2-K) | [Q86VL8](https://www.uniprot.org/uniprotkb/Q86VL8) | `C113569` |
 | `ABCB1` | ATP-dependent translocase ABCB1 (P-glycoprotein) | [P08183](https://www.uniprot.org/uniprotkb/P08183) | `C17746` |
 | `ABCG2` | Broad substrate specificity ATP-binding cassette transporter ABCG2 | [Q9UNQ0](https://www.uniprot.org/uniprotkb/Q9UNQ0) | `C21253` |
 | `ABCC2` | ATP-binding cassette sub-family C member 2 (MRP2) | [Q92887](https://www.uniprot.org/uniprotkb/Q92887) | `C103884` |
