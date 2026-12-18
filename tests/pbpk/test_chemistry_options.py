@@ -211,6 +211,50 @@ _KP_DEEP = ModelParameter(
 )
 
 
+_K_DEEP = ModelParameter(
+    "k_deep",
+    2e-3,
+    U.per_min,
+    name="exchange of the deep pool",
+    notes="Per litre of tissue.",
+    domain=NONNEGATIVE,
+)
+
+
+def test_a_custom_reaction_runs_with_the_activity_of_its_protein(
+    tmp_path: Path,
+) -> None:
+    """A custom reaction with a protein runs with `f_<protein>` of its organ.
+
+    The activity multiplies the rate law the reaction states, as it does that
+    of a metabolism of the same protein, and the organ carries the parameter.
+    """
+    reaction = dataclasses.replace(_deep(_K_DEEP, _KP_DEEP), protein="CYP2E1")
+    result = build(_definition([reaction]), tmp_path)
+    md = _comp_definition(result, Organ.MUSCLE)
+    assert md.getParameter(ids.activity("CYP2E1")) is not None
+    law = md.getReaction("DRGDEEP").getKineticLaw().getFormula()
+    assert law.startswith(f"{ids.activity('CYP2E1')} *")
+    assert "k_deep" in law
+
+
+def test_a_custom_reaction_of_an_unknown_protein_is_refused() -> None:
+    """A protein which the library does not know is refused."""
+    reaction = dataclasses.replace(_deep(_K_DEEP, _KP_DEEP), protein="CYP9Z9")
+    with pytest.raises(ValueError, match="unknown protein 'CYP9Z9'"):
+        _definition([reaction]).validate()
+
+
+def test_a_custom_reaction_without_a_protein_states_its_rate_alone(
+    tmp_path: Path,
+) -> None:
+    """A reaction without a protein keeps the rate law it states."""
+    result = build(_definition([_deep(_K_DEEP, _KP_DEEP)]), tmp_path)
+    md = _comp_definition(result, Organ.MUSCLE)
+    law = md.getReaction("DRGDEEP").getKineticLaw().getFormula()
+    assert law.startswith("k_deep *")
+
+
 def test_a_custom_parameter_is_a_local_id_of_the_organ(tmp_path: Path) -> None:
     """A `ModelParameter` of a custom reaction is a constant of its organ.
 
