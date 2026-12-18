@@ -1374,3 +1374,33 @@ def test_the_factors_of_cancer_cite_their_sources(cancer_model: BuildResult) -> 
     severity = model.getParameter(ids.CA_SEVERITY)
     assert severity.getValue() == 0.0
     assert severity.getConstant()
+
+
+# --- the resection of the liver ----------------------------------------------
+
+
+def test_the_resection_defaults_to_an_intact_liver(model: BuildResult) -> None:
+    """`f_resection` is 0 and leaves `f_functional` at the Child-Pugh factor."""
+    person = individuals(model.flat_path)
+    r = person()
+    assert r[ids.F_RESECTION] == 0.0
+    assert r[ids.F_FUNCTIONAL] == pytest.approx(1.0, rel=1e-14)
+
+
+def test_the_resection_leaves_its_remnant_of_the_functional_liver(
+    model: BuildResult,
+) -> None:
+    """A resection leaves `1 - f_resection` of the functional liver of a healthy one."""
+    person = individuals(model.flat_path)
+    for f in (0.0, 0.25, 0.7):
+        r = person(f_resection=f)
+        assert r[ids.F_FUNCTIONAL] == pytest.approx(1.0 - f, rel=1e-12), f
+
+
+def test_the_resection_combines_with_cirrhosis(model: BuildResult) -> None:
+    """A resection of a cirrhotic liver multiplies the two fractions."""
+    person = individuals(model.flat_path)
+    for k in (1, 2, 3):
+        cp = CP["functional_liver"]["value"][k - 1]
+        r = person(CP_severity=float(k), f_resection=0.5)
+        assert r[ids.F_FUNCTIONAL] == pytest.approx(0.5 * cp, rel=1e-12), k

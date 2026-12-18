@@ -678,6 +678,12 @@ KINDS: dict[str, Kind] = {
         requested="presence of a lobe of the liver (1 in place, 0 resected)",
         domain=BOOLEAN,
     ),
+    "resected_fraction": Kind(
+        _P,
+        _PHYS,
+        requested="share of the liver which a resection removed",
+        domain=FRACTION,
+    ),
     "remnant_fraction": Kind(
         _P,
         _PHYS,

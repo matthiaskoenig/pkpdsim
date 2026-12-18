@@ -708,6 +708,7 @@ _FRACTIONS = [
     "pool_fraction",
     "product_fraction",
     "rectal_portal_fraction",
+    "resected_fraction",
     "shunt",
     "tissue_composition",
     "tubular_share",
