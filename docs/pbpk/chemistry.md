@@ -232,6 +232,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `UGT1A9` | UDP-glucuronosyltransferase 1A9 | [O60656](https://www.uniprot.org/uniprotkb/O60656) | `C105864` |
 | `UGT2B7` | UDP-glucuronosyltransferase 2B7 | [P16662](https://www.uniprot.org/uniprotkb/P16662) | `C105577` |
 | `SULT1A1` | Sulfotransferase 1A1 | [P50225](https://www.uniprot.org/uniprotkb/P50225) | `C107443` |
+| `SULT1A3` | Sulfotransferase 1A3 | [P0DMM9](https://www.uniprot.org/uniprotkb/P0DMM9) |  |
 | `SLCO1B1` | Solute carrier organic anion transporter family member 1B1 | [Q9Y6L6](https://www.uniprot.org/uniprotkb/Q9Y6L6) | `C106616` |
 | `SLCO1B3` | Solute carrier organic anion transporter family member 1B3 | [Q9NPD5](https://www.uniprot.org/uniprotkb/Q9NPD5) | `C106619` |
 | `SLC22A1` | Solute carrier family 22 member 1 (OCT1) | [O15245](https://www.uniprot.org/uniprotkb/O15245) | `C105075` |
@@ -239,6 +240,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `SLC22A6` | Solute carrier family 22 member 6 (OAT1) | [Q4U2R8](https://www.uniprot.org/uniprotkb/Q4U2R8) |  |
 | `SLC22A8` | Solute carrier family 22 member 8 (OAT3) | [Q8TCC7](https://www.uniprot.org/uniprotkb/Q8TCC7) |  |
 | `SLC47A1` | Multidrug and toxin extrusion protein 1 (MATE1) | [Q96FL8](https://www.uniprot.org/uniprotkb/Q96FL8) | `C113566` |
+| `SLC47A2` | Multidrug and toxin extrusion protein 2 (MATE2-K) | [Q86VL8](https://www.uniprot.org/uniprotkb/Q86VL8) | `C113569` |
 | `ABCB1` | ATP-dependent translocase ABCB1 (P-glycoprotein) | [P08183](https://www.uniprot.org/uniprotkb/P08183) | `C17746` |
 | `ABCG2` | Broad substrate specificity ATP-binding cassette transporter ABCG2 | [Q9UNQ0](https://www.uniprot.org/uniprotkb/Q9UNQ0) | `C21253` |
 | `ABCC2` | ATP-binding cassette sub-family C member 2 (MRP2) | [Q92887](https://www.uniprot.org/uniprotkb/Q92887) | `C103884` |
