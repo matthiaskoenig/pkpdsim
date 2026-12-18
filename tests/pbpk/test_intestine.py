@@ -887,6 +887,22 @@ def test_bile_drains_for_every_substance(tmp_path: Path) -> None:
         assert [x.getSpecies() for x in reaction.getListOfProducts()] == [into]
 
 
+def test_the_definition_sets_the_transit_of_the_bile(tmp_path: Path) -> None:
+    """`bile_transit` replaces the value of the table, which a fit of the model identifies."""
+    d = _definition("bile_fitted", bile_transit=0.025)
+    doc = libsbml.readSBMLFromFile(str(build(d, tmp_path).flat_path))
+    assert doc.getModel().getParameter(ids.K_BILE).getValue() == 0.025
+    table = _definition("bile_table")
+    doc = libsbml.readSBMLFromFile(str(build(table, tmp_path).flat_path))
+    assert doc.getModel().getParameter(ids.K_BILE).getValue() == 0.01
+
+
+def test_the_transit_of_the_bile_is_positive() -> None:
+    """A transit of the bile which is no positive rate is refused."""
+    with pytest.raises(ValueError, match="bile_transit: k_bile"):
+        _definition("bile_zero", bile_transit=0.0).validate()
+
+
 def _segmented(
     sid: str,
     *,

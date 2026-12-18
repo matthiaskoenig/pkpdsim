@@ -23,7 +23,7 @@ from pkpdsim.pbpk.definition import PBPKDefinition
 from pkpdsim.pbpk.variants.segments import intestine_table
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.units import U
-from pkpdsim.sbml.values import Value
+from pkpdsim.sbml.values import Q, Value
 
 __all__ = ["sink_objects"]
 
@@ -58,7 +58,7 @@ def sink_objects(definition: PBPKDefinition, lumen: bool = True) -> list[Sbase]:
         annotate(
             value_parameter(
                 ids.K_BILE,
-                value(intestine_table(definition.species), "bile", "k_bile"),
+                _bile_transit(definition),
                 U.per_min,
                 "transit bile to intestinal lumen [1/min]",
                 _SBO_PARAMETER,
@@ -99,6 +99,22 @@ def sink_objects(definition: PBPKDefinition, lumen: bool = True) -> list[Sbase]:
                 )
             )
     return objects
+
+
+def _bile_transit(definition: PBPKDefinition) -> Q:
+    """The rate of the transit of the bile, of the definition or of the table.
+
+    Args:
+        definition: the definition.
+
+    Returns:
+        `PBPKDefinition.bile_transit` where the definition states it (a
+        model whose data resolve the transit fits it), else the value of
+        `[bile] k_bile` of the intestine table of the species.
+    """
+    if definition.bile_transit is not None:
+        return definition.bile_transit
+    return value(intestine_table(definition.species), "bile", "k_bile")
 
 
 def _nominal(cid: str, name: str) -> Compartment:

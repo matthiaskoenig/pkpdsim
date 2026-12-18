@@ -310,6 +310,8 @@ J_bile_<s>: Cbile_<s> -> Clumen_du_<s> = k_bile * Vbile * Cbile_<s>
 
 With an absorption of the substance from the lumen (`ka_<s>`, which is 0 for a substance without an oral route unless the model sets or fits it) the excreted drug is reabsorbed: the enterohepatic circulation.
 
+The rate of the table is a choice of the library: the bile reaches the duodenum directly or after storage in the gallbladder, which empties with the meals, and without a model of the gallbladder one first order transit stands for both. A model whose data resolve it - a biliary excretion measured in the bile or in the feces, an enterohepatic circulation - states its own rate, `PBPKDefinition(bile_transit=...)`, a number, a `Value` with its source or a fitted value with its uncertainty, which replaces the value of the table in `k_bile`.
+
 ## Sinks
 
 Every substance has the amounts in urine `Aurine_<s>` and feces `Afeces_<s>` (compartments of amounts, `Vurine` and `Vfeces`) and the bile `Cbile_<s>`. With the standard organs as intestine, which have no lumen, the bile drains into the feces. The breath is a sink of a later project.
