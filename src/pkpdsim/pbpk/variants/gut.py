@@ -284,6 +284,8 @@ class GutBuilder(LumenBuilder):
         conversions: tuple[LumenConversion, ...] = (),
         mucosa_ps: Mapping[str, Q] | None = None,
         mucosa_ps_per_volume: bool = True,
+        t_stomach: Value | None = None,
+        t_stomach_fed: Value | None = None,
     ) -> None:
         """Start the collection of the elements of the intestine.
 
@@ -310,6 +312,11 @@ class GutBuilder(LumenBuilder):
                 mucosa (1/min), else the exchange of the mucosa of the small
                 intestine (l/min), of which a segment has its share by mucosa
                 volume.
+            t_stomach: the transit time of the stomach of the model, which
+                replaces the one of the data of the species; `None` keeps it.
+            t_stomach_fed: the transit time of the stomach of the model in
+                the fed state, which replaces the one of the data of the
+                species; `None` keeps it.
 
         Raises:
             ValueError: for chemistry the intestine cannot place, a
@@ -334,6 +341,8 @@ class GutBuilder(LumenBuilder):
         self.conversions = conversions
         self.mucosa_ps = dict(mucosa_ps or {})
         self.mucosa_ps_per_volume = mucosa_ps_per_volume
+        self.t_stomach = t_stomach
+        self.t_stomach_fed = t_stomach_fed
         self.mucosa_segments = tuple(seg for seg in segments if seg.region)
         self.mucosal = mucosal_substances(ctx.substances, ctx.chemistry)
         self.bile = bile_substances(ctx.substances, ctx.chemistry)

@@ -23,6 +23,7 @@ from pkpdsim.pbpk import (
     Excretion,
     FirstOrder,
     FirstOrderDissolution,
+    Formula,
     Induction,
     Inhibition,
     Kp,
@@ -36,6 +37,8 @@ from pkpdsim.pbpk import (
     SingleLumen,
     Substance,
     Transport,
+    U,
+    Value,
     Variants,
     WeibullDissolution,
     build,
@@ -1157,6 +1160,57 @@ def test_a_missing_ka_is_the_default_of_the_data(tmp_path: Path) -> None:
     r = load(build(_two_oral("ka_partial", ka={S: 2.0}), tmp_path / "b"))
     assert r[ids.absorption(S)] == pytest.approx(2.0)
     assert r[ids.absorption(M)] == pytest.approx(ref[ids.absorption(M)])
+
+
+def test_the_transit_time_of_the_stomach_is_the_one_of_the_data(
+    tmp_path: Path,
+) -> None:
+    """Without `t_stomach` the stomach keeps the transit time of the species."""
+    r = load(build(_two_oral("t_st_default"), tmp_path))
+    assert r[_gu(ids.transit_time("st"))] == pytest.approx(22.79)
+    assert r[_gu(ids.T_STOMACH_FED)] == pytest.approx(63.48)
+
+
+def test_a_model_sets_the_transit_time_of_the_stomach(tmp_path: Path) -> None:
+    """`t_stomach` and `t_stomach_fed` replace the transit times of the data.
+
+    The gastric emptying sets the time of the peak of an orally dosed drug
+    which dissolves fast, and a model whose data bound it fits it.
+    """
+    d = _definition(
+        "t_st_fitted",
+        routes=[Route.oral_solution(S)],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    t_stomach=Value(9.0, U.min, notes="the fitted transit"),
+                    t_stomach_fed=Value(44.0, U.min, notes="the fitted fed transit"),
+                )
+            }
+        ),
+    )
+    r = load(build(d, tmp_path))
+    assert r[_gu(ids.transit_time("st"))] == pytest.approx(9.0)
+    assert r[_gu(ids.T_STOMACH_FED)] == pytest.approx(44.0)
+
+
+def test_a_transit_time_of_the_stomach_is_a_number_or_a_value(
+    tmp_path: Path,
+) -> None:
+    """A formula is no transit time of the stomach: the parameter takes a number."""
+    d = _definition(
+        "t_st_formula",
+        routes=[Route.oral_solution(S)],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    t_stomach=Formula("BW / 3", U.min)
+                )
+            }
+        ),
+    )
+    with pytest.raises(TypeError, match="no formula"):
+        build(d, tmp_path)
 
 
 def test_a_ka_for_a_substance_without_oral_route_is_allowed(tmp_path: Path) -> None:

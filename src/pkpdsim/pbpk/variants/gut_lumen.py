@@ -89,6 +89,11 @@ class LumenBuilder(StandardBuilder):
         bile: the substances excreted into the bile.
         luminal: the substances which reach the lumen.
         mucosal: the substances with mucosa species.
+        t_stomach: the transit time of the stomach of the model, which
+            replaces the one of the data of the species; `None` keeps it.
+        t_stomach_fed: the transit time of the stomach in the fed state of
+            the model, which replaces the one of the data of the species;
+            `None` keeps it.
     """
 
     segments: tuple[Segment, ...]
@@ -101,6 +106,8 @@ class LumenBuilder(StandardBuilder):
     bile: set[str]
     luminal: set[str]
     mucosal: set[str]
+    t_stomach: Value | None = None
+    t_stomach_fed: Value | None = None
 
     def _lumen_segments(self) -> None:
         """The compartments, transit times and area factors of the lumen segments."""
@@ -121,9 +128,12 @@ class LumenBuilder(StandardBuilder):
                 "lumen",
                 segment=seg.token,
             )
+            transit = value(seg.table, seg.key, "transit_time")
+            if seg.token == "st" and self.t_stomach is not None:
+                transit = self.t_stomach
             self._constant(
                 ids.transit_time(seg.token),
-                value(seg.table, seg.key, "transit_time"),
+                transit,
                 U.min,
                 f"transit time {seg.label} [min]",
                 "Mean transit time of the lumen segment (fasted), the transit "
@@ -145,7 +155,9 @@ class LumenBuilder(StandardBuilder):
         if not self.single:
             self._constant(
                 ids.T_STOMACH_FED,
-                _fed_transit(self.segments[0].table),
+                self.t_stomach_fed
+                if self.t_stomach_fed is not None
+                else _fed_transit(self.segments[0].table),
                 U.min,
                 "transit time stomach fed [min]",
                 "Mean transit time of the stomach in the fed state (`FED = 1`).",
