@@ -633,7 +633,11 @@ def assert_reference_sbml(result: BuildResult) -> None:
     proteins the definition uses, 1 at the severity 0, in the products
     `fimp_HCT`, `fimp_albumin`, `fimp_agp` and `fimp_<o>_<protein>`, whose
     notes name cancer; no value changed, the flat models order their elements
-    anew around the added ones).
+    anew around the added ones). All twelve were rebuilt with the resected
+    fraction of the liver (`f_resection` 0 and its factor in the initial
+    assignment of `f_functional`, which is
+    `fcp_functional_liver * (1 dimensionless - f_resection)` now; additions
+    only, no value changed).
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

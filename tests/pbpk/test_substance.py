@@ -528,9 +528,12 @@ def test_the_baseline_is_annotated(tmp_path: Path) -> None:
 # The condition cancer added `CA_severity` and the factors `fca_albumin`,
 # `fca_agp` and `fca_hematocrit` with their initial assignments to both (the
 # definition has no protein with a factor of cancer).
+# The resection of the liver added `f_resection`, a parameter of the top model
+# of the comp model and of the flat model; its factor went into the initial
+# assignment of `f_functional`, which both models already had.
 _PINNED = {
-    "comp": (9, 253, 170, 12, 3, 9),
-    "flat": (65, 421, 287, 68, 108, 77),
+    "comp": (9, 254, 170, 12, 3, 9),
+    "flat": (65, 422, 287, 68, 108, 77),
 }
 
 

@@ -39,6 +39,7 @@ __all__ = [
     "F_MUCOSA_VOLUME",
     "F_REMNANT",
     "F_RENAL_FUNCTION",
+    "F_RESECTION",
     "F_SHUNT",
     "F_TUBULAR",
     "F_VISCERAL",
@@ -421,6 +422,8 @@ VLI_LOBES = "Vli_lobes"
 
 F_REMNANT = "f_remnant"
 """The share of the reference liver volume which is left: 1 intact, `1 - resected`."""
+F_RESECTION = "f_resection"
+"""The share of the liver which a resection removed: 0 intact, 0.5 a hemihepatectomy."""
 VBILE = "Vbile"
 """The volume of the bile, the compartment of `Cbile_<s>`."""
 VURINE = "Vurine"

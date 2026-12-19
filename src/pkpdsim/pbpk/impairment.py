@@ -1003,19 +1003,43 @@ class _Impairment:
             "Portosystemic shunt of liver cirrhosis",
             healthy=0.0,
         )
-        self.add(
-            [
-                initial_assignment(
-                    ids.F_SHUNT, shunt, U.dimensionless, "portosystemic shunt"
-                ),
-                initial_assignment(
-                    ids.F_FUNCTIONAL,
-                    ids.condition_factor("cp", "functional_liver"),
-                    U.dimensionless,
-                    "functional fraction of the liver",
-                ),
-            ]
+        functional = ids.condition_factor("cp", "functional_liver")
+        objects: list[Sbase] = [
+            initial_assignment(
+                ids.F_SHUNT, shunt, U.dimensionless, "portosystemic shunt"
+            )
+        ]
+        objects.append(
+            _input(
+                ids.F_RESECTION,
+                0.0,
+                "resected fraction of the liver",
+                "The share of the liver which a resection removed: 0 is the "
+                "intact liver and a hepatectomy of half the mass is 0.5, so "
+                f"the liver which is left is `{_ONE} - {ids.F_RESECTION}`, "
+                "the remnant the hepatectomy studies report. It is a surgical "
+                "fact and no severity, so an experiment sets it directly; it "
+                f"multiplies the functional fraction `{ids.F_FUNCTIONAL}`, "
+                "which scales the tissue volumes of the liver and the rate of "
+                "every metabolism and transport in it, so a resection of a "
+                "cirrhotic liver combines with the Child-Pugh class. The "
+                "hepatic blood flow is not scaled: the remnant is "
+                "hyperperfused. The lobed liver resects its lobes instead "
+                f"(`Resection` of `interventions.py`) and leaves this at 0; "
+                f"its `{ids.F_REMNANT}` is the remnant of those volumes.",
+                "resected_fraction",
+            )
         )
+        functional = f"{functional} * ({_ONE} - {ids.F_RESECTION})"
+        objects.append(
+            initial_assignment(
+                ids.F_FUNCTIONAL,
+                functional,
+                U.dimensionless,
+                "functional fraction of the liver",
+            )
+        )
+        self.add(objects)
         for protein in self.liver_proteins(child_pugh_proteins()):
             self._cp(
                 protein,

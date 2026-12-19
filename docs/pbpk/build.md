@@ -201,6 +201,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `CA_severity` | the severity of cancer (0 healthy, 1 the typical patient with advanced solid cancer) | `ids.CA_SEVERITY` |
 | `f_shunt` | the portosystemic shunt of the liver | `ids.F_SHUNT` |
 | `f_functional` | the functional fraction of the liver tissue | `ids.F_FUNCTIONAL` |
+| `f_resection` | the resected fraction of the liver | `ids.F_RESECTION` |
 | `f_tubular` | the share of the tubular capacity of the kidney which follows the renal function (`KI__f_tubular`) | `ids.F_TUBULAR` |
 
 </div>

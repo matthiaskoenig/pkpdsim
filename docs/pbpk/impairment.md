@@ -62,7 +62,7 @@ The severities are initial values like a covariate: set them before the simulati
 
 ```equations title="factors of all conditions (male build)"
 f_shunt = fcp_shunt
-f_functional = fcp_functional_liver
+f_functional = fcp_functional_liver * (1 - f_resection)
 fimp_Qli = fcp_hepatic_artery_flow * fhf_liver_flow
 fimp_Qki = fcp_kidney_flow * fckd_kidney_flow * fhf_kidney_flow
 fimp_Qmu = fcp_rest_flow * fhf_peripheral_flow
