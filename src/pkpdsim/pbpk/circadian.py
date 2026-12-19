@@ -207,16 +207,11 @@ def circadian_keys(definition: PBPKDefinition) -> dict[str, Rhythm]:
     `PBPKDefinition.circadian`.
     """
     # chemistry imports the definition of the organs, not this module
-    from pkpdsim.pbpk.chemistry import Metabolism, Transport
 
     c = definition.circadian
     if c is None:
         return {}
-    used = {
-        (p.organ, p.protein)
-        for p in definition.chemistry
-        if isinstance(p, Metabolism | Transport) and p.protein is not None
-    }
+    used = {(p.organ, p.protein) for p in definition.chemistry if p.protein is not None}
     found = dict(rhythms())
     found |= {r.key: r for pair, r in protein_rhythms().items() if pair in used}
     if c.rhythms is None:

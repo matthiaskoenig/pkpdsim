@@ -825,9 +825,8 @@ class PBPKDefinition:
             unknown = sorted(u for u in used if u not in known)
             if unknown:
                 problems.append(f"{p.sid}: unknown substances {unknown}")
-            protein = getattr(p, "protein", None)
-            if protein is not None and protein not in PROTEINS:
-                problems.append(f"{p.sid}: unknown protein '{protein}'")
+            if p.protein is not None and p.protein not in PROTEINS:
+                problems.append(f"{p.sid}: unknown protein '{p.protein}'")
         return problems
 
     def _check_slow_pools(self, known: set[str]) -> list[str]:

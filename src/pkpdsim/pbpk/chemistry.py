@@ -314,6 +314,17 @@ class CustomReaction:
         name: the name of the reaction in the model, e.g. `creatine synthesis`;
             a reaction without one is hinted by sbmlutils when the model is
             written. In a zone the name is followed by its zone.
+        protein: the protein which catalyses the reaction, `None` for a
+            mechanism no protein carries (a chemical reaction, a synthesis).
+            A named protein is a protein of the library
+            (`pkpdsim.pbpk.proteins`) and gives the reaction the factors of
+            the activity of a metabolism of the same protein: the rate law is
+            multiplied by `f_<protein>` of the organ, by the factor of the
+            impairment of the individual where the library has one, and by
+            the turnover state `E_<protein>` where a substance inhibits,
+            induces or stabilises it. The rate law itself states the
+            inhibitors of the protein, which the library does not add to a
+            custom reaction.
     """
 
     sid: str
@@ -325,6 +336,7 @@ class CustomReaction:
     species: list[Species] = field(default_factory=list)
     stationary: Stationary | None = None
     name: str | None = None
+    protein: str | None = None
 
     def __post_init__(self) -> None:
         """Normalise organ and part to their enum members."""

@@ -528,11 +528,7 @@ def turnover_proteins(
     for s in substances:
         regulated |= {i.protein for i in s.inhibits if i.kind == "mechanism"}
         regulated |= {i.protein for i in (*s.induces, *s.stabilises)}
-    used = {
-        p.protein
-        for p in chemistry
-        if isinstance(p, Metabolism | Transport) and p.protein is not None
-    }
+    used = {p.protein for p in chemistry if p.protein is not None}
     return regulated & used
 
 
@@ -1425,7 +1421,9 @@ def _custom(
     In a zone the equation and the rate law read the ids of the zone
     (`zone_ids`), the reaction is `<sid>_<zone>` and its species are those of
     the zone. A parameter id which custom reactions of another organ use as
-    well gets the metaid of its flat id (`_custom_parameter`).
+    well gets the metaid of its flat id (`_custom_parameter`). A reaction
+    with a protein runs with the factors of its activity (`_activity`),
+    which multiply the rate law it states.
     """
     shared = {
         str(q.sid)
@@ -1462,7 +1460,10 @@ def _custom(
             sid=ids.segment_process(process.sid, zone),
             name=None if process.name is None else in_zone(process.name, zone),
             equation=_in_zone(process.equation, mapping),
-            formula=(_in_zone(process.formula, mapping), U.mmole_per_min),
+            formula=(
+                _activity(process.protein, ctx) + _in_zone(process.formula, mapping),
+                U.mmole_per_min,
+            ),
             pars=[
                 annotate(
                     _custom_parameter(par, process.organ, str(par.sid) in shared),

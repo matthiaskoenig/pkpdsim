@@ -94,7 +94,7 @@ from pkpdsim.pbpk.cardiovascular import (
     circulation_physiology,
     circulation_transport,
 )
-from pkpdsim.pbpk.chemistry import Membrane, Metabolism, Transport
+from pkpdsim.pbpk.chemistry import Membrane, Transport
 from pkpdsim.pbpk.circadian import circadian_ids, circadian_objects
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.definition import PBPKDefinition
@@ -2164,11 +2164,7 @@ class _Top:
         with such a process read them (`Ki`, `Kiu`, `kinact`, `Emax`,
         `EC50`, `Kstab`), one value for every organ.
         """
-        used = {
-            p.protein
-            for p in self.definition.chemistry
-            if isinstance(p, Metabolism | Transport) and p.protein is not None
-        }
+        used = {p.protein for p in self.definition.chemistry if p.protein is not None}
         for inh in s.inhibits:
             if inh.protein not in used:
                 continue

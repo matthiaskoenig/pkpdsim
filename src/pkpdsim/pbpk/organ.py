@@ -1709,7 +1709,7 @@ class StandardBuilder(OrganBuilder):
         An apical influx reads the inhibitors of its protein from the sink.
         """
         for p in processes:
-            if isinstance(p, Metabolism | Transport) and p.protein is not None:
+            if p.protein is not None:
                 self._activity(p.protein)
             if isinstance(p, Transport) and p.membrane is Membrane.APICAL:
                 self._sink(p.substance)

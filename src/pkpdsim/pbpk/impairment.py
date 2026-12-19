@@ -1111,7 +1111,7 @@ class _Impairment:
         used = {
             (p.organ, p.protein)
             for p in self.definition.chemistry
-            if isinstance(p, Metabolism | Transport) and p.protein is not None
+            if p.protein is not None
         }
         return sorted(
             ((o, p) for o, p in used if organ_activity(o, p) is not None),
