@@ -1361,3 +1361,65 @@ def test_the_per_substance_intestine_is_hashable() -> None:
     assert hash(SegmentedIntestine(ka={S: 1.0})) == hash(
         SegmentedIntestine(ka={S: 1.0})
     )
+
+
+def test_a_transporter_carries_the_absorption(tmp_path: Path) -> None:
+    """`ka_protein` puts the activity factor of the transporter on the absorption.
+
+    An absorption which a transporter carries runs with `f_<protein>` of the
+    intestine, so an inhibition or an induction of the transporter changes it
+    as it changes every other process of the protein.
+    """
+    d = _definition(
+        "ka_transported",
+        routes=[Route.oral_solution(S)],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_protein={S: "SLCO2B1"},
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    r = load(result)
+    activity = _gu(ids.activity("SLCO2B1"))
+    assert r[activity] == pytest.approx(1.0)
+    doc = libsbml.readSBMLFromFile(str(result.flat_path))
+    model = doc.getModel()
+    for seg in SMALL:
+        reaction = model.getReaction(_gu(ids.absorption_reaction(S, seg)))
+        assert reaction is not None
+        formula = libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
+        assert activity in formula
+
+
+def test_an_absorption_without_a_transporter_has_no_activity_factor(
+    tmp_path: Path,
+) -> None:
+    """A passive absorption carries no protein, so no activity factor is written."""
+    d = _definition("ka_passive", routes=[Route.oral_solution(S)])
+    result = build(d, tmp_path)
+    doc = libsbml.readSBMLFromFile(str(result.flat_path))
+    model = doc.getModel()
+    reaction = model.getReaction(_gu(ids.absorption_reaction(S, "du")))
+    assert reaction is not None
+    formula = libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
+    assert "f_" not in formula.replace(ids.area_factor("du"), "")
+
+
+def test_the_transporter_of_the_absorption_is_a_known_protein(tmp_path: Path) -> None:
+    """An unknown protein of `ka_protein` is refused when the model is built."""
+    d = _definition(
+        "ka_unknown",
+        routes=[Route.oral_solution(S)],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_protein={S: "NOTAPROTEIN"},
+                )
+            }
+        ),
+    )
+    with pytest.raises(ValueError, match="unknown protein"):
+        build(d, tmp_path)

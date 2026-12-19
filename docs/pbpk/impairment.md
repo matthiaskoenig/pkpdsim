@@ -148,6 +148,7 @@ The enzymes and transporters of the liver are the consensus of the studies of th
 | `SLC47A1` | 1.037* | 1.075* | 1.112 | `Wang2016` |
 | `SLCO1B1` | 0.5187 | 0.4601 | 0.4826 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
 | `SLCO1B3` | 0.9863 | 0.3484 | 0.2852 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
+| `SLCO2B1` | 0.6085 | 0.3714 | 0.4125 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
 | `UGT1A1` | 1.49 | 1.204 | 0.9976 | `Drozdzik2021`, `ElKhateeb2021` |
 | `UGT1A3` | 0.4279 | 0.6337 | 0.4518 | `Drozdzik2021`, `ElKhateeb2021` |
 | `UGT1A6` | 0.7445 | 0.4365 | 0.1174 | `ElKhateeb2021`, `Prasad2018` |

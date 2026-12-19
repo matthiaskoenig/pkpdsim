@@ -85,6 +85,7 @@ from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.organ import Boundary, OrganContext
 from pkpdsim.pbpk.organs import Organ
+from pkpdsim.pbpk.proteins import PROTEINS
 from pkpdsim.pbpk.routes import ORAL
 from pkpdsim.pbpk.variants.gut import GUT_ORGANS, GutBuilder, mucosal_substances
 from pkpdsim.pbpk.variants.lumen_options import (
@@ -147,7 +148,11 @@ def _per_substance(spec: PerSubstance, sid: str, default: Q) -> Q:
 
 def _check_keys(
     attribute: str,
-    spec: PerSubstance | RegionalAbsorption | Mapping[str, RegionalAbsorption] | None,
+    spec: PerSubstance
+    | RegionalAbsorption
+    | Mapping[str, RegionalAbsorption]
+    | Mapping[str, str]
+    | None,
     known: frozenset[str],
     allowed: frozenset[str] | None,
 ) -> None:
@@ -499,6 +504,12 @@ class SegmentedIntestine:
             intestine sum to the given value and the colon has its own share
             at the same exchange per litre of mucosa. Both forms are the one
             quantity `PS_mu_ref_<s>/Vmu_si`.
+        ka_protein: the transporter which carries the absorption of a
+            substance, by substance and the id of the protein. The segments
+            absorb it with the activity factor `f_<protein>` of the
+            intestine, so an inhibition or an induction of the transporter
+            changes the absorption as it changes every other process of the
+            protein; a substance whose absorption is passive has no entry.
         t_stomach: the transit time of the stomach of the model [min]
             (`T_st`), fasted, which replaces the one of the data of the
             species (human 22.79 min, Mudie 2010). The gastric emptying sets
@@ -528,6 +539,7 @@ class SegmentedIntestine:
     conversions: Sequence[LumenConversion] = ()
     mucosa_ps: Mapping[str, Q] | None = None
     mucosa_ps_per_volume: bool = True
+    ka_protein: Mapping[str, str] | None = None
     t_stomach: Q | None = None
     t_stomach_fed: Q | None = None
 
@@ -574,6 +586,15 @@ class SegmentedIntestine:
         _check_keys("fabs", self.fabs, known, oral)
         _check_keys("f_ka_colon", self.f_ka_colon, known, oral)
         _check_keys("regional", self.regional, known, oral)
+        _check_keys("ka_protein", self.ka_protein, known, oral)
+        unknown = sorted(
+            protein
+            for protein in (self.ka_protein or {}).values()
+            if protein not in PROTEINS
+        )
+        if unknown:
+            msg = f"ka_protein: unknown protein(s) {unknown}"
+            raise ValueError(msg)
         check_conversions(self.conversions, sids)
         if isinstance(self.regional, Mapping):
             profiles = {sid: p for sid, p in self.regional.items() if sid in oral}
@@ -691,6 +712,7 @@ class SegmentedIntestine:
             conversions=tuple(self.conversions),
             mucosa_ps=a.mucosa_ps,
             mucosa_ps_per_volume=self.mucosa_ps_per_volume,
+            ka_protein=self.ka_protein,
             t_stomach=_transit(self.t_stomach),
             t_stomach_fed=_transit(self.t_stomach_fed),
         ).build()
