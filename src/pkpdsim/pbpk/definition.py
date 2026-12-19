@@ -224,6 +224,16 @@ class PBPKDefinition:
             where the protein has a turnover state
             (`<ORGAN>__kdeg_<protein>`, 1/min); a protein without it keeps
             the values of the organs.
+        bile_transit: the rate constant of the transit of the bile
+            (`k_bile`, 1/min), which replaces the value of
+            `[bile] k_bile` of the intestine table of the species: a number,
+            a `Value` with its source or a fitted value with its
+            uncertainty. The table value is a choice of the library (the
+            bile reaches the duodenum directly or after the gallbladder,
+            which empties with the meals), so a model whose data resolve the
+            transit - a biliary excretion measured in the bile or the feces,
+            an enterohepatic circulation - fits it instead. `None` (the
+            default) keeps the value of the table.
     """
 
     sid: str
@@ -251,6 +261,7 @@ class PBPKDefinition:
     pregnancy: Pregnancy | None = None
     adipose: Adipose | None = None
     turnover: Mapping[str, Q] = field(default_factory=dict)
+    bile_transit: Q | None = None
 
     def __post_init__(self) -> None:
         """Normalise the sex and the species and freeze the starts and the turnover."""
@@ -478,6 +489,7 @@ class PBPKDefinition:
         problems += self._check_parameters()
         problems += self._check_starts()
         problems += self._check_turnover()
+        problems += self._check_bile_transit()
         problems += self._check_deltas()
         problems += self._check_readouts()
         if self.population not in POPULATIONS:
@@ -581,6 +593,21 @@ class PBPKDefinition:
             if x is not None and not x >= 0:
                 problems.append(f"start '{sid}': must not be negative, got {x}")
             problems += check_unit(f"start '{sid}'", "value", q, U.mM)
+        return problems
+
+    def _check_bile_transit(self) -> list[str]:
+        """Check the rate of the transit of the bile: a positive number or Value in 1/min."""
+        q = self.bile_transit
+        if q is None:
+            return []
+        where = "bile_transit"
+        if isinstance(q, Formula):
+            return [f"{where}: a number or a Value, not a Formula"]
+        problems = check_positive(where, "k_bile", q)
+        if isinstance(q, Value):
+            unit = unit_text(q.unit)
+            if unit != unit_text(U.per_min):
+                problems.append(f"{where}: must be in 1/min, got {unit}")
         return problems
 
     def _check_turnover(self) -> list[str]:
