@@ -30,7 +30,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from sbmlsim.panel import ExperimentFigure, MapPanel, PagePart, Panel
+from sbmlsim.panel import (
+    ExperimentFigure,
+    MapPanel,
+    PagePart,
+    Panel,
+    PopulationPanel,
+)
 from sbmlsim.panel_sbml import write_panels
 from sbmlsim.release.archive import ArchiveModel, write_archive
 
@@ -70,7 +76,8 @@ def check_panels(panels: Sequence[PagePart], owner: str) -> tuple[PagePart, ...]
     """Check the panels of a model before they are written into it.
 
     The annotation of a model declares panels, map panels and live figures
-    (`sbmlsim.panel.PagePart`), which share their ids.
+    (`sbmlsim.panel.PagePart`), the population panels of a page of virtual
+    patients included, which share their ids.
 
     Args:
         panels: the panels of the model, in the order they are written.
@@ -81,7 +88,8 @@ def check_panels(panels: Sequence[PagePart], owner: str) -> tuple[PagePart, ...]
         The panels.
 
     Raises:
-        TypeError: for panels which are no panel, map panel or live figure.
+        TypeError: for panels which are no panel, map panel, live figure or
+            population panel.
         ValueError: if the panels repeat an id, which the annotation would
             keep the first of only (`sbmlsim.panel_sbml.panels_from_sbml`).
     """
@@ -90,13 +98,13 @@ def check_panels(panels: Sequence[PagePart], owner: str) -> tuple[PagePart, ...]
         {
             type(p).__name__
             for p in values
-            if not isinstance(p, Panel | MapPanel | ExperimentFigure)
+            if not isinstance(p, Panel | MapPanel | ExperimentFigure | PopulationPanel)
         }
     )
     if wrong:
         raise TypeError(
-            f"The panels of {owner} are no panels, map panels or live figures "
-            f"(`sbmlsim.panel.PagePart`): {wrong}."
+            f"The panels of {owner} are no panels, map panels, live figures "
+            f"or population panels (`sbmlsim.panel.PagePart`): {wrong}."
         )
     ids = [p.id for p in values]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
@@ -123,7 +131,8 @@ def _build_panels(
     Raises:
         ValueError: if a key of the mapping is no sex or a sex which is not
             built, or if the panels of a build repeat an id (`check_panels`).
-        TypeError: for panels which are no panel, map panel or live figure.
+        TypeError: for panels which are no panel, map panel, live figure or
+            population panel.
     """
     if panels is None:
         return {}
@@ -249,7 +258,8 @@ def create_archive(
             key of an extra file is the key of another entry, if an extra model
             or file is not below the parent of `model_output_dir` or the suffix
             of an extra file has no format.
-        TypeError: for panels which are no panel, map panel or live figure
+        TypeError: for panels which are no panel, map panel, live figure or
+            population panel
             (`sbmlsim.panel.PagePart`, before anything is written).
 
     Returns:

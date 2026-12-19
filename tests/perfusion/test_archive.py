@@ -235,7 +235,9 @@ def test_the_flat_model_carries_a_map_and_a_live_figure(tmp_path: Path) -> None:
 def test_a_part_which_is_no_panel_is_refused_before_anything_is_written(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(TypeError, match=r"no panels, map panels or live figures"):
+    with pytest.raises(
+        TypeError, match=r"no panels, map panels, live figures or population panels"
+    ):
         create_archive(
             kidney_definition(sid="kidney_circuit"),
             tmp_path / "models",
