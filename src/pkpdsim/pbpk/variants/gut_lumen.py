@@ -89,6 +89,10 @@ class LumenBuilder(StandardBuilder):
         bile: the substances excreted into the bile.
         luminal: the substances which reach the lumen.
         mucosal: the substances with mucosa species.
+        ka_protein: the transporter which carries the absorption of a
+            substance, by its id; its segments absorb with the activity
+            factor `f_<protein>` of the organ, so an inhibition or an
+            induction of the transporter changes the absorption.
         t_stomach: the transit time of the stomach of the model, which
             replaces the one of the data of the species; `None` keeps it.
         t_stomach_fed: the transit time of the stomach in the fed state of
@@ -102,6 +106,7 @@ class LumenBuilder(StandardBuilder):
     colon: frozenset[str]
     regional: dict[str, frozenset[str]]
     conversions: tuple[LumenConversion, ...]
+    ka_protein: dict[str, str]
     oral: dict[tuple[str, str], Route]
     bile: set[str]
     luminal: set[str]
@@ -419,6 +424,10 @@ class LumenBuilder(StandardBuilder):
                     f"absorption factor {seg.label} {sid}",
                 )
             )
+        protein = self.ka_protein.get(sid)
+        if protein is not None:
+            self._activity(protein)
+            factors.append(ids.activity(protein))
         rate = " * ".join([*factors, v, c])
         label = f" {seg.label}" if seg.token is not None else ""
         fabs = (

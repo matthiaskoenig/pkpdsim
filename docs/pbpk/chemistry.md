@@ -236,6 +236,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `SULT1A3` | Sulfotransferase 1A3 | [P0DMM9](https://www.uniprot.org/uniprotkb/P0DMM9) |  |
 | `SLCO1B1` | Solute carrier organic anion transporter family member 1B1 | [Q9Y6L6](https://www.uniprot.org/uniprotkb/Q9Y6L6) | `C106616` |
 | `SLCO1B3` | Solute carrier organic anion transporter family member 1B3 | [Q9NPD5](https://www.uniprot.org/uniprotkb/Q9NPD5) | `C106619` |
+| `SLCO2B1` | Solute carrier organic anion transporter family member 2B1 | [O94956](https://www.uniprot.org/uniprotkb/O94956) | `C105431` |
 | `SLC22A1` | Solute carrier family 22 member 1 (OCT1) | [O15245](https://www.uniprot.org/uniprotkb/O15245) | `C105075` |
 | `SLC22A2` | Solute carrier family 22 member 2 (OCT2) | [O15244](https://www.uniprot.org/uniprotkb/O15244) | `C107576` |
 | `SLC22A6` | Solute carrier family 22 member 6 (OAT1) | [Q4U2R8](https://www.uniprot.org/uniprotkb/Q4U2R8) |  |

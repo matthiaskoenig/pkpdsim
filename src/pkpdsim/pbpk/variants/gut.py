@@ -281,6 +281,7 @@ class GutBuilder(LumenBuilder):
         fabs: frozenset[str] = frozenset(),
         colon: frozenset[str] = frozenset(),
         regional: Mapping[str, frozenset[str]] | None = None,
+        ka_protein: Mapping[str, str] | None = None,
         conversions: tuple[LumenConversion, ...] = (),
         mucosa_ps: Mapping[str, Q] | None = None,
         mucosa_ps_per_volume: bool = True,
@@ -312,6 +313,8 @@ class GutBuilder(LumenBuilder):
                 mucosa (1/min), else the exchange of the mucosa of the small
                 intestine (l/min), of which a segment has its share by mucosa
                 volume.
+            ka_protein: the transporter which carries the absorption of a
+                substance, by its id.
             t_stomach: the transit time of the stomach of the model, which
                 replaces the one of the data of the species; `None` keeps it.
             t_stomach_fed: the transit time of the stomach of the model in
@@ -341,6 +344,7 @@ class GutBuilder(LumenBuilder):
         self.conversions = conversions
         self.mucosa_ps = dict(mucosa_ps or {})
         self.mucosa_ps_per_volume = mucosa_ps_per_volume
+        self.ka_protein = dict(ka_protein or {})
         self.t_stomach = t_stomach
         self.t_stomach_fed = t_stomach_fed
         self.mucosa_segments = tuple(seg for seg in segments if seg.region)

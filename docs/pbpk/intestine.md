@@ -199,6 +199,32 @@ it from the record of its adopted fit, as it does every other fitted value.
 The transit times of the other segments, the impairment factor
 `fimp_t_stomach` and the factor of the sex are unchanged.
 
+### The transporter of the absorption
+
+The absorption of a drug is not always passive: a carrier takes it from the
+lumen into the enterocytes, and an inhibitor or an inducer of that carrier
+changes the absorption. `ka_protein` of `SegmentedIntestine` names the
+transporter of the absorption of a substance,
+
+```python
+# not executed
+SegmentedIntestine(ka=Value(0.4, U.per_hr), ka_protein={"ali": "SLCO2B1"})
+```
+
+so every absorption reaction of the substance runs with the activity factor
+`f_<protein>` of the intestine, `GU__f_slco2b1` here, next to its area factor:
+
+```
+GU__ALIABS_du: Clumen_du_ali -> ... = ka_ali/60 * f_area_du * f_slco2b1 * Vlumen_du * Clumen_du_ali
+```
+
+The factor is the one every other process of the protein uses, so an
+interaction is written once and reaches the absorption with the rest: the
+inhibition of OATP2B1 by grapefruit juice is `GU__f_slco2b1` below 1, an
+induction above it. The protein is one of the table of proteins; an unknown
+one raises when the model is built. A substance without an entry absorbs
+passively and no factor is written.
+
 A set attribute is one value for every substance with an oral route (the substances whose `ka_<s>` has the default of the data), or a mapping from the substance id to a value (`ka={"cr": 2.0, "crtn": 0.5}`, `fabs={"cr": 0.6}`) for a model with several oral substances. In a mapping `ka` of a substance which is missing is the default of the data, `fabs_<s>` and `f_ka_colon_<s>` exist only for the substances of the mapping, and a key which is no substance of the definition (or, for `fabs` and `f_ka_colon`, a substance without an oral route) raises a `ValueError`; a `ka` for a substance without an oral route is allowed (its reabsorption after biliary excretion). The same holds for `ka` and `fabs` of the single lumen, where a substance missing from `fabs` has `fabs_<s> = 1`. A model fits the parameter of its substance by id (`fabs_api`, `f_ka_colon_api`). A substance without an oral route (a metabolite which reaches the lumen by the bile, `ka_<s> = 0`) gets neither parameter and no `J_feces_<seg>_<s>`, its absorption stays `ka_<s>*f_area_<seg>`. A value of 1 gives the model without the attribute numerically. `SingleLumen.fabs` differs: its `None` is `fabs_<s> = 1`, a parameter of every substance.
 
 ```equations title="absorption with fabs and f_ka_colon"
