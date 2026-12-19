@@ -1,4 +1,4 @@
-// sbmlsim-core 0.93.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.97.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT, see LICENSE; the WebAssembly modules it runs carry third-party code, see THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -2207,7 +2207,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.93.0";
+  var CORE_VERSION = "0.97.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/8";
   var PANEL_CONTRACT = "panel/2";
@@ -5538,6 +5538,7 @@ var sbmlsimCore = (() => {
       this.nMeasurements = summary.measurements;
       this.identity = Object.freeze({ ...summary.identity, parameters: Object.freeze([...summary.identity.parameters]) });
       this.tables = tablesOf(summary.tables);
+      this.networks = summary.networks ?? [];
       const defaults = summary.defaults;
       this.defaults = {
         relativeTolerance: number(defaults.relative_tolerance),
@@ -5565,6 +5566,14 @@ var sbmlsimCore = (() => {
         throw new TypeError("the values of a point are finite numbers");
       }
       return values;
+    }
+    /** Export all fitted and frozen SciML weights as one HDF5 Uint8Array. */
+    networkArrays(x) {
+      this.checkOpen();
+      const input = new TextEncoder().encode(JSON.stringify(this.point(x)));
+      const { status, answers } = this.api.call("petab_network_arrays", [this.handle], [input], 2);
+      if (status !== 1) throw new PetabError(new TextDecoder().decode(answers[0]));
+      return answers[0];
     }
     /**
      * The requests of `simulation/1` of the simulations at a point (the nominal values without
@@ -6904,11 +6913,35 @@ var sbmlsimCore = (() => {
     }
     if (!files || typeof files !== "object") throw new TypeError("openPetab needs the files");
     const entries = files instanceof Map ? [...files.entries()] : Object.entries(files);
-    const texts = Object.fromEntries(entries.map(([name2, content]) => [name2, fileText(name2, content)]));
+    const texts = /* @__PURE__ */ Object.create(null);
+    const binary = [];
+    const chunks = [];
+    let length = 0;
+    for (const [name2, content] of entries) {
+      if (/\.h(?:df)?5$/i.test(name2) && (content instanceof ArrayBuffer || ArrayBuffer.isView(content))) {
+        const bytes = content instanceof ArrayBuffer ? new Uint8Array(content) : new Uint8Array(content.buffer, content.byteOffset, content.byteLength);
+        binary.push([name2, bytes.length]);
+        chunks.push(bytes);
+        length += bytes.length;
+      } else {
+        texts[name2] = fileText(name2, content);
+      }
+    }
     const optionsText = openOptions(options);
-    const name = JSON.stringify(yamlName(Object.keys(texts), yaml));
-    const request = `{"yaml":${name},"files":${JSON.stringify(texts)},"options":${optionsText}}`;
-    const summary = api.json("petab_open", [], [new TextEncoder().encode(request)]);
+    const name = JSON.stringify(yamlName(entries.map(([name2]) => name2), yaml));
+    const tail = binary.length ? `,"binary":${JSON.stringify(binary)}` : "";
+    const header = new TextEncoder().encode(`{"yaml":${name},"files":${JSON.stringify(texts)},"options":${optionsText}${tail}}`);
+    let request = header;
+    if (binary.length) {
+      request = new Uint8Array(header.length + 1 + length);
+      request.set(header);
+      let offset = header.length + 1;
+      for (const chunk of chunks) {
+        request.set(chunk, offset);
+        offset += chunk.length;
+      }
+    }
+    const summary = api.json("petab_open", [], [request]);
     const compiled = [];
     try {
       for (let k = 0; k < summary.models.length; k += 1) {
