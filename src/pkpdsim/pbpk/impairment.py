@@ -1504,7 +1504,6 @@ class _Impairment:
         )
         rest = ids.condition_factor("cp", "rest_flow")
         flows: list[str] = []
-        closing: dict[str, list[str]] = {}
         for o in _flow_organs():
             hf_flow = next(
                 (
@@ -1532,33 +1531,22 @@ class _Impairment:
                         preg(q) if o is Organ.KIDNEY else None,
                         obes(ids.CO),
                         obes(q),
+                        ids.organ_flow_factor(o),
                     ),
                     f"impairment factor {q}",
-                    f"{text} the blood flow `{q}`; the cardiac output is the "
+                    f"{text} the blood flow `{q}`, times the factor of the user "
+                    f"`{ids.organ_flow_factor(o)}`; the cardiac output is the "
                     f"sum of the flows (`{ids.impairment_factor(ids.CO)}`).",
                     kind="impairment_factor",
                     organ=o,
                 )
             )
-            if cp_flow is None:
-                closing.setdefault(
-                    product(ckd_flow, hf_flow, preg(ORGAN_FLOW), obes(ids.CO), obes(q)),
-                    [],
-                ).append(ids.flow_fraction(o))
-            else:
-                flows.append(
-                    f"{ids.flow_fraction(o)} * ({ids.impairment_factor(q)} - {_ONE})"
-                )
-        # the organs which close the cardiac output under cirrhosis share the
-        # factor `rest`, which enters the sum once (a compact initial
-        # assignment); the sum is written as 1 + sum fQ*(m - 1), 1 exactly in
-        # health
-        flows += [
-            f"({' + '.join(fractions)}) * ({rest} * {factor} - {_ONE})"
-            if factor != _ONE
-            else f"({' + '.join(fractions)}) * ({rest} - {_ONE})"
-            for factor, fractions in closing.items()
-        ]
+            flows.append(
+                f"{ids.flow_fraction(o)} * ({ids.impairment_factor(q)} - {_ONE})"
+            )
+        # the sum is written as 1 + sum fQ*(m - 1), 1 exactly in health. Every
+        # organ enters it with its own factor, which carries the factor of the
+        # user on its flow (`f_Q<o>`), so the flows sum to the cardiac output
         if pregnant:
             flows.append(pregnancy_factor(PLACENTA_SHARE))
         self.add(

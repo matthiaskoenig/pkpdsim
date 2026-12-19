@@ -565,6 +565,26 @@ class _Physiology:
     def organ_functions(self) -> list[Sbase]:
         """The factors of organ function, initial values as the covariates."""
         return [
+            *(
+                _parameter(
+                    ids.organ_flow_factor(o),
+                    U.dimensionless,
+                    f"blood flow factor {_label(o)}",
+                    f"The blood flow `{ids.organ_flow(o)}` relative to the one of "
+                    "the individual; 1.0 the flow of the individual, a value "
+                    "above or below it a flow which a drug, a disease the model "
+                    "does not carry or a study of its own measured. It enters "
+                    f"`{ids.impairment_factor(ids.organ_flow(o))}`, so the "
+                    f"cardiac output `{ids.CO}` follows the flows it is the sum "
+                    f"of. An initial value, as the covariates. {MODEL_DEFAULT}",
+                    (),
+                    value=1.0,
+                    kind="organ_function",
+                    organ=o,
+                )
+                for o in Organ
+                if o is not Organ.LUNG
+            ),
             _parameter(
                 ids.F_RENAL_FUNCTION,
                 U.dimensionless,

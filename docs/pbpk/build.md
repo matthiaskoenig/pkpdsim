@@ -290,6 +290,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `V<pool>_pl_<s>` | the compartment of a pool species with erythrocytes in equilibrium | `ids.pool_capacity(pool, s)` |
 | `Vpl_<s>` | the compartment of the plasma species of an organ with erythrocytes in equilibrium (local id) | `ids.plasma_capacity(s)` |
 | `fQ<o>` | the blood flow of an organ as fraction of the cardiac output | `ids.flow_fraction(o)` |
+| `f_Q<o>` | the factor of the user on the blood flow of an organ (1 by default, every organ but the lung) | `ids.organ_flow_factor(o)` |
 | `f_int_<o>` | the interstitial fraction of the organ volume | `ids.interstitial_fraction(o)` |
 | `GFR_ref` | the reference value of a parameter (`GFR_ref`, `Mli_ref`) | `ids.ref(ids.GFR)` |
 | `fimp_GFR` | the factor of all impairments on a quantity | `ids.impairment_factor(ids.GFR)` |
