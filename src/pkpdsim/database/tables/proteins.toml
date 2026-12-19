@@ -82,6 +82,10 @@ name = "UDP-glucuronosyltransferase 1A9"
 uniprot = "O60656"
 ncit = "C105864"
 
+[proteins.UGT2B4]
+name = "UDP-glucuronosyltransferase 2B4"
+uniprot = "P06133"
+
 [proteins.UGT2B7]
 name = "UDP-glucuronosyltransferase 2B7"
 uniprot = "P16662"
