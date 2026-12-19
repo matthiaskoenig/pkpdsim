@@ -103,7 +103,14 @@ from pkpdsim.pbpk.variants.segments import (
 )
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.units import U
-from pkpdsim.sbml.values import FrozenMap, Q, Value, check_positive, check_unit
+from pkpdsim.sbml.values import (
+    FrozenMap,
+    Q,
+    Value,
+    as_value,
+    check_positive,
+    check_unit,
+)
 
 if TYPE_CHECKING:
     from pkpdsim.pbpk.chemistry import CustomReaction, Metabolism, Transport
@@ -339,6 +346,17 @@ def _colon_objects(definition: PBPKDefinition, values: Mapping[str, Q]) -> list[
     ]
 
 
+def _transit(t: Q | None) -> Value | None:
+    """Get the transit time of the stomach of a model as a `Value`, `None` for none."""
+    if t is None:
+        return None
+    v = as_value(t, U.min)
+    if not isinstance(v, Value):
+        msg = "A transit time of the stomach is a number or a `Value`, no formula."
+        raise TypeError(msg)
+    return v
+
+
 def _ka_value(ka: PerSubstance | None, sid: str, oral: frozenset[str], table: str) -> Q:
     """The `ka` of a substance: its entry or the scalar, else the default (0 without oral route).
 
@@ -481,6 +499,15 @@ class SegmentedIntestine:
             intestine sum to the given value and the colon has its own share
             at the same exchange per litre of mucosa. Both forms are the one
             quantity `PS_mu_ref_<s>/Vmu_si`.
+        t_stomach: the transit time of the stomach of the model [min]
+            (`T_st`), fasted, which replaces the one of the data of the
+            species (human 22.79 min, Mudie 2010). The gastric emptying sets
+            the time of the peak of an orally dosed drug which dissolves
+            fast, and the drug the studies measure it with is paracetamol,
+            so a model whose data bound it fits it; `None` keeps the data.
+        t_stomach_fed: the transit time of the stomach of the model [min]
+            in the fed state (`T_st_fed`, `FED = 1`), which replaces the one
+            of the data of the species (human 63.48 min); `None` keeps it.
 
     Raises:
         ValueError: (on build) for a key of a mapping which is no substance of
@@ -501,6 +528,8 @@ class SegmentedIntestine:
     conversions: Sequence[LumenConversion] = ()
     mucosa_ps: Mapping[str, Q] | None = None
     mucosa_ps_per_volume: bool = True
+    t_stomach: Q | None = None
+    t_stomach_fed: Q | None = None
 
     def __post_init__(self) -> None:
         """Store a mapping as a hashable read-only mapping, the conversions as a tuple."""
@@ -662,6 +691,8 @@ class SegmentedIntestine:
             conversions=tuple(self.conversions),
             mucosa_ps=a.mucosa_ps,
             mucosa_ps_per_volume=self.mucosa_ps_per_volume,
+            t_stomach=_transit(self.t_stomach),
+            t_stomach_fed=_transit(self.t_stomach_fed),
         ).build()
 
 

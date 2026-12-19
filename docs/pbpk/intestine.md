@@ -180,6 +180,25 @@ Two optional attributes of `SegmentedIntestine` change the absorption of the seg
 - `fabs`: the fraction of the absorbed flux of every segment which enters the body, the parameter `fabs_<s>` of the top model (as in the single lumen). The rest, `1 - fabs_<s>`, goes from the lumen of the segment into the feces (`J_feces_<seg>_<s>`). The lumen empties as fast as without it, so the onset of the absorption stays and less of the drug enters the body: for a substance with incomplete absorption and a fast onset, which a smaller `ka_<s>` cannot give (it delays the onset and moves the absorption down the intestine).
 - `f_ka_colon`: the factor `f_ka_colon_<s>` of the absorption of the segments of the large intestine (caecum to rectum, the segments of the region `Organ.LARGE_INTESTINE`; the shorthand of the group `colon` of a [regional profile](#regional-absorption)), relative to `ka_<s>*f_area_<seg>`; the area factors stay. For a substance which the colon absorbs less than its area factor gives, or not at all (0): its slow transit otherwise adds a late absorption of what the small intestine left.
 
+`SegmentedIntestine` also takes the transit times of the stomach, both `None`
+by default (the data of the species, human 22.79 min fasted and 63.48 min
+fed):
+
+- `t_stomach`: the transit time of the stomach of the model [min] (`T_st`),
+  fasted.
+- `t_stomach_fed`: the transit time of the stomach of the model [min] in the
+  fed state (`T_st_fed`, `FED = 1`).
+
+The gastric emptying sets the time of the peak of an orally dosed drug which
+dissolves fast, and the drug the studies measure the emptying with is
+paracetamol, so a model whose data bound it fits it in place of a dissolution
+rate which the data no longer identify. Each takes a number or a `Value` (no
+formula: the transit time is a constant of the intestine) and replaces the
+value of the data, with the notes of the `Value`. A model which fits one takes
+it from the record of its adopted fit, as it does every other fitted value.
+The transit times of the other segments, the impairment factor
+`fimp_t_stomach` and the factor of the sex are unchanged.
+
 A set attribute is one value for every substance with an oral route (the substances whose `ka_<s>` has the default of the data), or a mapping from the substance id to a value (`ka={"cr": 2.0, "crtn": 0.5}`, `fabs={"cr": 0.6}`) for a model with several oral substances. In a mapping `ka` of a substance which is missing is the default of the data, `fabs_<s>` and `f_ka_colon_<s>` exist only for the substances of the mapping, and a key which is no substance of the definition (or, for `fabs` and `f_ka_colon`, a substance without an oral route) raises a `ValueError`; a `ka` for a substance without an oral route is allowed (its reabsorption after biliary excretion). The same holds for `ka` and `fabs` of the single lumen, where a substance missing from `fabs` has `fabs_<s> = 1`. A model fits the parameter of its substance by id (`fabs_api`, `f_ka_colon_api`). A substance without an oral route (a metabolite which reaches the lumen by the bile, `ka_<s> = 0`) gets neither parameter and no `J_feces_<seg>_<s>`, its absorption stays `ka_<s>*f_area_<seg>`. A value of 1 gives the model without the attribute numerically. `SingleLumen.fabs` differs: its `None` is `fabs_<s> = 1`, a parameter of every substance.
 
 ```equations title="absorption with fabs and f_ka_colon"
