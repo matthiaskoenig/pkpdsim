@@ -36,7 +36,7 @@ keywords = [
 ]
 dependencies = [
     # Model construction and comp flattening use the public sbmlutils.factory API.
-    "sbmlutils>=0.25.0",
+    "sbmlutils>=0.26.0",
     # the PBPKO terms of the annotations of a library model (`pkpdsim.pbpk.annotation`);
     # its `pymetadata.omex` also writes the COMBINE archive of a model, which
     # pkpdsim reaches through `sbmlsim.release.archive`. 0.9.0 reads and writes
@@ -157,7 +157,7 @@ dependencies = [
     # the page of its query (sbmlsim#985) and 0.81.0 simulates with the JIT of
     # sbmlsim-core 0.93.0 by default (`native-jit`, sbmlsim#987)
     # 0.81.1 reads sensitivity units without the retired sbmlutils.report package.
-    "sbmlsim>=0.81.1",
+    "sbmlsim>=0.84.0",
     # imported directly: the scripts and tests of the browser examples and, at runtime,
     # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
     # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
@@ -199,7 +199,7 @@ dependencies = [
     # 0.92.1 loads a model of `compile_sbml` with the backend of the runtime and
     # retries a step at a Jacobian which is not finite, 0.93.0 reports the
     # diagnostics of a fit
-    "sbmlsim-core>=0.93.0",
+    "sbmlsim-core>=0.97.0",
     # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
     # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
     # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
