@@ -229,6 +229,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `CYP3A4` | Cytochrome P450 3A4 | [P08684](https://www.uniprot.org/uniprotkb/P08684) | `C17573` |
 | `CYP3A5` | Cytochrome P450 3A5 | [P20815](https://www.uniprot.org/uniprotkb/P20815) | `C45999` |
 | `UGT1A1` | UDP-glucuronosyltransferase 1A1 | [P22309](https://www.uniprot.org/uniprotkb/P22309) | `C28288` |
+| `UGT1A6` | UDP-glucuronosyltransferase 1A6 | [P19224](https://www.uniprot.org/uniprotkb/P19224) | `C105574` |
 | `UGT1A9` | UDP-glucuronosyltransferase 1A9 | [O60656](https://www.uniprot.org/uniprotkb/O60656) | `C105864` |
 | `UGT2B7` | UDP-glucuronosyltransferase 2B7 | [P16662](https://www.uniprot.org/uniprotkb/P16662) | `C105577` |
 | `SULT1A1` | Sulfotransferase 1A1 | [P50225](https://www.uniprot.org/uniprotkb/P50225) | `C107443` |

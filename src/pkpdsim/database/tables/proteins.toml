@@ -1,7 +1,7 @@
 # The enzymes and transporters of the PBPK models (human).
 # `uniprot` is the reviewed human UniProtKB accession (UniProt, checked against rest.uniprot.org
-# 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04); `ncit` the NCI Thesaurus concept of the protein
-# (checked against the NCIt EVS API 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04), left out where NCIt has no concept for the protein (SLC22A6, SLC22A8, UGT1A3, SULT1A3; SULT1A3 2026-12-18).
+# 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, SULT1A3 and UGT1A6 2026-12-18); `ncit` the NCI Thesaurus concept of the protein
+# (checked against the NCIt EVS API 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, UGT1A6 2026-12-18), left out where NCIt has no concept for the protein (SLC22A6, SLC22A8, UGT1A3, SULT1A3; SULT1A3 2026-12-18).
 #
 # The table holds no abundances: the capacity of a process is a rate of the
 # model, and the ratio of two enzymes of one pathway is a `RateOf` of the first
@@ -71,6 +71,11 @@ ncit = "C45999"
 name = "UDP-glucuronosyltransferase 1A1"
 uniprot = "P22309"
 ncit = "C28288"
+
+[proteins.UGT1A6]
+name = "UDP-glucuronosyltransferase 1A6"
+uniprot = "P19224"
+ncit = "C105574"
 
 [proteins.UGT1A9]
 name = "UDP-glucuronosyltransferase 1A9"
