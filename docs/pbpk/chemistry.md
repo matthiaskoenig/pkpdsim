@@ -232,6 +232,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `UGT1A9` | UDP-glucuronosyltransferase 1A9 | [O60656](https://www.uniprot.org/uniprotkb/O60656) | `C105864` |
 | `UGT2B7` | UDP-glucuronosyltransferase 2B7 | [P16662](https://www.uniprot.org/uniprotkb/P16662) | `C105577` |
 | `SULT1A1` | Sulfotransferase 1A1 | [P50225](https://www.uniprot.org/uniprotkb/P50225) | `C107443` |
+| `SULT1A3` | Sulfotransferase 1A3 | [P0DMM9](https://www.uniprot.org/uniprotkb/P0DMM9) |  |
 | `SLCO1B1` | Solute carrier organic anion transporter family member 1B1 | [Q9Y6L6](https://www.uniprot.org/uniprotkb/Q9Y6L6) | `C106616` |
 | `SLCO1B3` | Solute carrier organic anion transporter family member 1B3 | [Q9NPD5](https://www.uniprot.org/uniprotkb/Q9NPD5) | `C106619` |
 | `SLC22A1` | Solute carrier family 22 member 1 (OCT1) | [O15245](https://www.uniprot.org/uniprotkb/O15245) | `C105075` |
