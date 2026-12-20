@@ -70,9 +70,9 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 174 |
-| none | 36 |
-| all kinds | 248 |
+| `[0, inf)` | 177 |
+| none | 37 |
+| all kinds | 252 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -277,6 +277,10 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `metabolism_saturable` | none | `NON_LINEAR_ELIMINATION` |
 | `gut_metabolism` | none | `GUT_METABOLISM` |
 | `metabolism_product` | none |  |
+| `plasma_reaction` | none | `LINEAR_ELIMINATION` |
+| `plasma_reaction_clearance` | `[0, inf)` | `CLEARANCE_RATE` |
+| `plasma_reaction_vmax` | `[0, inf)` | `MAXIMUM_RATE` |
+| `plasma_reaction_km` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `transport` | none | `DISTRIBUTION_PROCESS` |
 | `biliary_excretion` | none | `BILIARY_ELIMINATION` |
 | `renal_secretion` | none | `RENAL_EXCRETION` |

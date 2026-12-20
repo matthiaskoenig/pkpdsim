@@ -338,3 +338,47 @@ print([p.sid for p in deep_pool.parameters])
 ```
 
 The formula of a custom reaction reads the elements of its organ (its species, compartments and parameters such as `Vti` and `Cti_<s>`, the parameters of the reaction) and the constant parameters and compartments of the top model, such as a [parameter of the definition](substances.md#parameters-of-the-definition) (`PBPKDefinition.parameters`) or a covariate: the organ reads such an id through an input port under the same id, as for the ids of a `Formula`, so a constant which two processes share (a production rate which the baseline reads as well) is defined once. An element of the organ comes first; the build refuses a parameter of the definition under a local id of an organ, and names every id of a custom reaction which is neither an element of the organ nor a constant of the top model (a species or an observer of the top model is not read by an organ, an unknown id).
+
+## Reactions of the plasma
+
+A substance which reacts in the plasma itself has no organ: it converts
+wherever the plasma is, not in a tissue. A prodrug hydrolysed by a plasma
+esterase, the thiol-disulfide exchange of a sulfhydryl drug with the small
+thiols of the plasma, the decay of a chemically unstable compound - each is a
+reaction of the blood, and placing it in one organ would make its rate follow
+the volume and the blood flow of that organ.
+
+Such a reaction is a `PlasmaReaction` of the `plasma` of the definition, not
+of its `chemistry`:
+
+```text
+PBPKDefinition(
+    ...,
+    plasma=[
+        PlasmaReaction("CAP2CAPSS", "cap", {"capss": 1.0}, FirstOrder(k=0.15)),
+        PlasmaReaction("CAPSS2CAP", "capss", {"cap": 1.0}, FirstOrder(k=0.004)),
+    ],
+)
+```
+
+The build writes it into the plasma of every blood pool (venous, arterial,
+portal) with one rate law and one set of constants of the top model, on the
+unbound concentration and per litre of the plasma of the pool,
+
+```text
+<sid>_<pool>: C<pool>_<substrate> -> C<pool>_<product>
+  = <sid>_k * V<pool>_pl * fu_<s> * C<pool>_<s>                   (FirstOrder)
+  = <sid>_Vmax * V<pool>_pl * Cu / (<sid>_Km + Cu)                (MM)
+```
+
+so the reaction follows the plasma volume of the individual. An empty
+`products` is an elimination (the substrate leaves the model); several
+products take their fractions, as a `Metabolism` does; a reversible
+conversion is two reactions, one each way.
+
+The scope is the plasma of the blood pools. The vascular plasma inside the
+organs is not part of it: a reaction fast against the circulation would
+convert there as well, and the constant of such a reaction is the clearance
+per litre of the plasma of the pools, not of all the plasma of the body. The
+id of a plasma reaction is an id of the top model, so it may not be the id of
+a process of the chemistry, whose constants would collide with it.

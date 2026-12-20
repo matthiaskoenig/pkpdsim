@@ -1372,6 +1372,31 @@ KINDS: dict[str, Kind] = {
     "metabolism_product": Kind(
         SBO.BIOCHEMICAL_REACTION, None, terms=((BQB.IS_PART_OF, "go/GO:0008152"),)
     ),
+    # a reaction of a substance in the plasma of a blood pool
+    "plasma_reaction": Kind(
+        SBO.BIOCHEMICAL_REACTION,
+        "LINEAR_ELIMINATION",
+        requested="chemical reaction in the plasma",
+        terms=((BQB.IS, "go/GO:0008152"),),  # metabolic process
+    ),
+    "plasma_reaction_clearance": Kind(
+        SBO.KINETIC_CONSTANT,
+        "CLEARANCE_RATE",
+        requested="clearance per volume of plasma of a plasma reaction",
+        domain=NONNEGATIVE,
+    ),
+    "plasma_reaction_vmax": Kind(
+        SBO.MAXIMAL_VELOCITY,
+        "MAXIMUM_RATE",
+        requested="maximal rate per volume of plasma of a plasma reaction",
+        domain=NONNEGATIVE,
+    ),
+    "plasma_reaction_km": Kind(
+        SBO.MICHAELIS_CONSTANT,
+        _BIOCHEM,
+        requested="Michaelis constant",
+        domain=NONNEGATIVE,
+    ),
     "transport": Kind(
         _T,
         "DISTRIBUTION_PROCESS",

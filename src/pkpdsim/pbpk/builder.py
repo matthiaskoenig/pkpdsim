@@ -93,7 +93,7 @@ from pkpdsim.pbpk.cardiovascular import (
     circulation_physiology,
     circulation_transport,
 )
-from pkpdsim.pbpk.chemistry import Membrane, Transport
+from pkpdsim.pbpk.chemistry import FirstOrder, Membrane, Transport
 from pkpdsim.pbpk.circadian import circadian_ids, circadian_objects
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.definition import PBPKDefinition
@@ -133,8 +133,10 @@ from pkpdsim.pbpk.placement import (
     kp_id,
     species_start,
     start_formula,
+    stoichiometry,
     with_domain,
 )
+from pkpdsim.pbpk.plasma import PlasmaReaction
 from pkpdsim.pbpk.pregnancy import pregnancy_objects, pregnancy_physiology_factors
 from pkpdsim.pbpk.remodelling import lobes_dynamic
 from pkpdsim.pbpk.routes import DEPOT, ORAL, depot_site, route_objects
@@ -654,6 +656,7 @@ def _body(
         top.substance(s)
     for pool in Pool:
         top.pool(pool)
+    top.plasma_reactions()
     top.add(circulation_transport(definition))
     top.add(sink_objects(definition, lumen=gut is not None))
     if gut is not None:
@@ -2035,6 +2038,99 @@ class _Top:
         self._erythrocytes(s)
         self._interactions(s)
         self._slow_pool(s)
+
+    def plasma_reactions(self) -> None:
+        """The reactions of the plasma of the blood, one per blood pool.
+
+        A substance which reacts in the plasma itself (`PlasmaReaction`,
+        `pkpdsim.pbpk.plasma`) converts in every blood pool with one rate law
+        and one set of constants of the top model, on the unbound
+        concentration and per litre of the plasma of the pool.
+        """
+        for r in self.definition.plasma:
+            rate, parameters = self._plasma_constants(r)
+            self.add(parameters)
+            for pool in Pool:
+                self._plasma_reaction(r, pool, rate)
+
+    def _plasma_constants(self, r: PlasmaReaction) -> tuple[str, list[Sbase]]:
+        """The rate law of a plasma reaction with `{pool}` for the pool, and its constants."""
+        k = r.kinetics
+        volume = f"V{{pool}}_{Part.PLASMA.value}"
+        cu = f"{ids.fu(r.substrate)} * C{{pool}}_{r.substrate}"
+        if isinstance(k, FirstOrder):
+            pid = f"{r.sid}_k"
+            return f"{pid} * {volume} * {cu}", [
+                annotate(
+                    value_parameter(
+                        pid,
+                        k.k,
+                        U.per_min,
+                        f"clearance per volume of plasma {r.sid} [1/min]",
+                        SBO.KINETIC_CONSTANT,
+                        "Clearance per litre of the plasma of a blood pool on the "
+                        f"unbound concentration; a pool has `{pid} * {volume}`, "
+                        "so the reaction follows the plasma volume of the "
+                        "individual.",
+                    ),
+                    "plasma_reaction_clearance",
+                )
+            ]
+        vmax, km = f"{r.sid}_Vmax", f"{r.sid}_Km"
+        return f"{vmax} * {volume} * ({cu}) / ({km} + {cu})", [
+            annotate(
+                value_parameter(
+                    vmax,
+                    k.vmax,
+                    U.mmole_per_min_l,
+                    f"Vmax {r.sid} [mmole/min/l]",
+                    SBO.MAXIMAL_VELOCITY,
+                    "Maximal rate per litre of the plasma of a blood pool; a pool "
+                    f"has `{vmax} * {volume}`.",
+                ),
+                "plasma_reaction_vmax",
+            ),
+            annotate(
+                value_parameter(
+                    km,
+                    k.km,
+                    U.mM,
+                    f"Km {r.sid} [mM]",
+                    SBO.MICHAELIS_CONSTANT,
+                    "On the unbound concentration of the plasma.",
+                ),
+                "plasma_reaction_km",
+            ),
+        ]
+
+    def _plasma_reaction(self, r: PlasmaReaction, pool: Pool, rate: str) -> None:
+        """One reaction of a plasma reaction, in the plasma of `pool`."""
+        substrate = ids.pool_species(pool, r.substrate)
+        products = " + ".join(
+            stoichiometry(fraction, ids.pool_species(pool, product))
+            for product, fraction in r.products.items()
+        )
+        label = pool.name.lower()
+        name = r.name or (
+            f"{r.substrate} to {', '.join(r.products)}"
+            if r.products
+            else f"{r.substrate} elimination"
+        )
+        self.add(
+            [
+                annotate(
+                    Reaction(
+                        sid=f"{r.sid}_{pool.value}",
+                        equation=f"{substrate} -> {products}",
+                        formula=(rate.format(pool=pool.value), U.mmole_per_min),
+                        name=f"{name} ({label} plasma)",
+                        notes=r.notes,
+                    ),
+                    "plasma_reaction",
+                    pool=pool,
+                )
+            ]
+        )
 
     def _slow_pool(self, s: Substance) -> None:
         """The constants of the slow pool of a substance, `kslow_<s>` and `Kpslow_<s>`.

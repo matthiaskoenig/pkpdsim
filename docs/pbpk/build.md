@@ -160,6 +160,9 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Kpslow_<s>` | the slow pool to tissue coefficient at equilibrium | `ids.kp_slow(s)` |
 | `Bmaxslow_<s>` | the capacity of a saturable slow pool per litre of tissue (mM) | `ids.bmax_slow(s)` |
 | `Kdslow_<s>` | the dissociation constant of a saturable slow pool (mM) | `ids.kd_slow(s)` |
+| `<sid>_<pool>` | a reaction of a substance in the plasma of a blood pool (`PlasmaReaction`), `DRG2MET_ve` | |
+| `<sid>_k` | the clearance of a plasma reaction per litre of plasma (1/min) | |
+| `<sid>_Vmax`, `<sid>_Km` | the saturable rate law of a plasma reaction (mmole/min/l, mM) | |
 | `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
