@@ -148,6 +148,9 @@ def growing_states(
 #: equilibration moves to the start
 DOSE_PREFIXES: tuple[str, ...] = (
     *(f("") for f in (ids.po_dose, ids.iv_dose, ids.sol_dose, ids.infusion_rate)),
+    # the rate of an infusion into a segment of the intestinal lumen, which
+    # carries the segment after the substance (`Ri_<s>_<seg>`)
+    ids.lumen_rate("", ""),
     *(ids.depot_dose(kind, "") for kind in ("im", "sc", "rectal", "inhaled")),
 )
 

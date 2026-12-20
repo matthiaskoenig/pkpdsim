@@ -2595,14 +2595,17 @@ class _Top:
             ValueError: if a route of a substance is given twice.
         """
         by_id = {s.sid: s for s in self.definition.substances}
-        seen: set[tuple[str, str]] = set()
+        seen: set[tuple[str, str, str | None]] = set()
         sites: set[str] = set()
         for route in self.definition.routes:
-            key = (route.kind, route.substance)
+            # a lumen route is one per segment, every other route one per
+            # substance (`segment` is None for them)
+            key = (route.kind, route.substance, route.segment)
             if key in seen:
+                where = f" into the segment '{route.segment}'" if route.segment else ""
                 raise ValueError(
-                    f"Route '{route.kind}' of substance '{route.substance}' is "
-                    "given twice."
+                    f"Route '{route.kind}' of substance '{route.substance}'"
+                    f"{where} is given twice."
                 )
             seen.add(key)
             # the compartment of the depots of a route kind, once

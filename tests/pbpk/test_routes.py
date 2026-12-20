@@ -113,6 +113,9 @@ def test_every_route_kind_is_a_dose_of_the_equilibration() -> None:
         "sc": ids.depot_dose("sc", ""),
         "rectal": ids.depot_dose("rectal", ""),
         "inhaled": ids.depot_dose("inhaled", ""),
+        # the infusion into a segment of the lumen is a rate, as the
+        # intravenous infusion is, and has no dose state of its own
+        "lumen": ids.lumen_rate("", ""),
     }
     kinds = set(get_args(get_type_hints(Route)["kind"]))
     assert kinds == set(prefixes)

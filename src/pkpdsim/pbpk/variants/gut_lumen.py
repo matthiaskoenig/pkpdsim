@@ -86,6 +86,7 @@ class LumenBuilder(StandardBuilder):
         conversions: the conversions of a substance into another in the
             lumen (`LumenConversion`).
         oral: the oral routes by (kind, substance).
+        lumen_routes: the infusions into a lumen segment.
         bile: the substances excreted into the bile.
         luminal: the substances which reach the lumen.
         mucosal: the substances with mucosa species.
@@ -108,6 +109,7 @@ class LumenBuilder(StandardBuilder):
     conversions: tuple[LumenConversion, ...]
     ka_protein: dict[str, str]
     oral: dict[tuple[str, str], Route]
+    lumen_routes: tuple[Route, ...] = ()
     bile: set[str]
     luminal: set[str]
     mucosal: set[str]
@@ -391,6 +393,10 @@ class LumenBuilder(StandardBuilder):
             self._tablet(s, tablet, lumen, feces)
         if ("oral_solution", sid) in self.oral:
             self._solution(s, lumen[0])
+        tokens = {str(seg.token): lumen[i] for i, seg in enumerate(self.segments)}
+        for route in self.lumen_routes:
+            if route.substance == sid:
+                self._lumen_infusion(s, route, tokens)
 
     def _absorption(
         self, s: Substance, parts: Parts, seg: Segment, c: str, feces: str, ka: str
@@ -533,6 +539,35 @@ class LumenBuilder(StandardBuilder):
         )
         self.rate_rules.append(
             RateRule(dose, f"-{reaction} * {mr}", U.mg_per_min, name=f"oral dose {sid}")
+        )
+
+    def _lumen_infusion(
+        self, s: Substance, route: Route, tokens: dict[str, str]
+    ) -> None:
+        """The infusion of a substance into a segment of the lumen through a tube.
+
+        Raises:
+            ValueError: if the route names no segment of the intestine.
+        """
+        sid, seg = s.sid, route.segment
+        if seg is None or seg not in tokens:
+            raise ValueError(
+                f"The lumen route of '{sid}' names the segment '{seg}', which is "
+                f"no segment of the intestine; its segments are {sorted(tokens)}."
+            )
+        ri = self._input(
+            ids.lumen_rate(sid, seg),
+            U.mg_per_min,
+            f"infusion rate {sid} into the lumen {seg} [mg/min]",
+        )
+        mr = self._input(ids.mr(sid), U.g_per_mole, f"molecular weight {sid} [g/mole]")
+        self._reaction(
+            ids.dose_reaction(f"lumen_{seg}", sid),
+            f"-> {tokens[seg]}",
+            f"{ri} / {mr}",
+            f"infusion {sid} into the lumen {seg}",
+            kind="oral_application",
+            segment=seg,
         )
 
     def _tablet(self, s: Substance, route: Route, lumen: list[str], feces: str) -> None:

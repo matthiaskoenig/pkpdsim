@@ -171,6 +171,7 @@ __all__ = [
     "impairment_activity",
     "impairment_factor",
     "inflow_reaction",
+    "infused",
     "infusion_rate",
     "inhaled_deposited_fraction",
     "inhaled_swallow_rate",
@@ -212,6 +213,8 @@ __all__ = [
     "lumen_amount",
     "lumen_conversion_rate",
     "lumen_conversion_reaction",
+    "lumen_infused",
+    "lumen_rate",
     "lumen_volume",
     "mr",
     "mucosa",
@@ -1637,6 +1640,21 @@ def injection_rate(s: str) -> str:
 def infusion_rate(s: str) -> str:
     """The id of the rate of an intravenous infusion (mg/min), `Ri_<s>`."""
     return f"Ri_{s}"
+
+
+def infused(s: str) -> str:
+    """The id of the amount an intravenous infusion has given (mg), `Ainfused_<s>`."""
+    return f"Ainfused_{s}"
+
+
+def lumen_rate(s: str, segment: str) -> str:
+    """The id of the rate of an infusion into a lumen segment (mg/min), `Ri_<s>_<seg>`."""
+    return f"Ri_{s}_{segment}"
+
+
+def lumen_infused(s: str, segment: str) -> str:
+    """The id of the amount a lumen infusion has given (mg), `Ainfused_<s>_<seg>`."""
+    return f"Ainfused_{s}_{segment}"
 
 
 def po_dose(s: str) -> str:

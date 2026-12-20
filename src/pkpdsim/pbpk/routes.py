@@ -205,7 +205,7 @@ class DoseDependentDissolution:
 type Formulation = FirstOrderDissolution | WeibullDissolution | DoseDependentDissolution
 """The dissolution of a tablet."""
 
-ORAL = frozenset({"oral", "oral_solution"})
+ORAL = frozenset({"oral", "oral_solution", "lumen"})
 """The routes into the intestine."""
 
 DEPOT = frozenset({"im", "sc", "rectal", "inhaled"})
@@ -270,12 +270,17 @@ class Route:
             dissolution of the data (`Ka_dis`) if `None`.
         depot: the parameters of a depot route (intramuscular, subcutaneous,
             rectal, inhaled), the defaults of the data if `None`.
+        segment: the token of the lumen segment a `lumen` route is infused
+            into (`du`, `jej1`, ...), `None` for every other route.
     """
 
-    kind: Literal["iv", "oral", "oral_solution", "im", "sc", "rectal", "inhaled"]
+    kind: Literal[
+        "iv", "oral", "oral_solution", "lumen", "im", "sc", "rectal", "inhaled"
+    ]
     substance: str
     formulation: Formulation | None = None
     depot: Depot | None = None
+    segment: str | None = None
 
     def __post_init__(self) -> None:
         """Check the kind against its choices and the depot against the kind.
@@ -319,6 +324,19 @@ class Route:
     def oral_solution(cls, s: str) -> Route:
         """Get the oral route of a substance given as solution."""
         return cls("oral_solution", s)
+
+    @classmethod
+    def lumen(cls, s: str, segment: str) -> Route:
+        """Get the infusion of a substance into a segment of the intestinal lumen.
+
+        The perfusion studies of the intestine infuse a solution into a
+        segment through a tube (talinolol: Gramatte1996, Bogman2005), which
+        no oral route describes: the drug is given past the stomach and past
+        the segments above it. The route adds the rate `Ri_<s>_<seg>`
+        (mg/min), which an experiment sets, and the amount it has given
+        (`Ainfused_<s>_<seg>`).
+        """
+        return cls("lumen", s, segment=segment)
 
     @classmethod
     def im(
@@ -721,6 +739,8 @@ def route_objects(route: Route, substance: Substance) -> list[Sbase]:
         return _inhaled(route, substance)
     if route.kind in DEPOT:
         return _depot(route, substance)
+    if route.kind == "lumen":
+        return _lumen_route(route, substance)
     if route.kind == "oral":
         fate = (
             "which empties undissolved into the intestine (enteric-coated, it "
@@ -755,6 +775,44 @@ def route_objects(route: Route, substance: Substance) -> list[Sbase]:
             ),
             "application_rate",
         ),
+    ]
+
+
+def _lumen_route(route: Route, s: Substance) -> list[Sbase]:
+    """The infusion into a segment of the intestinal lumen: its rate and what it gave."""
+    sid, seg = s.sid, route.segment
+    if seg is None:
+        raise ValueError(f"The lumen route of '{sid}' states no segment.")
+    ri, infused = ids.lumen_rate(sid, seg), ids.lumen_infused(sid, seg)
+    return [
+        annotate(
+            Parameter(
+                ri,
+                0.0,
+                U.mg_per_min,
+                constant=True,
+                name=f"infusion rate {sid} into the lumen {seg} [mg/min]",
+                sboTerm=_SBO_PARAMETER,
+                notes=f"Rate at which {s.name} is infused into the lumen of the "
+                f"segment {seg} through a tube, past the stomach and past the "
+                "segments above it; an experiment sets it.",
+            ),
+            "infusion_rate",
+        ),
+        annotate(
+            Parameter(
+                infused,
+                0.0,
+                U.mg,
+                constant=False,
+                name=f"infused amount {sid} into the lumen {seg} [mg]",
+                sboTerm=_SBO_PARAMETER,
+                notes=f"Amount which the infusion into the lumen {seg} has given, "
+                f"the integral of `{ri}`.\n\n`d{infused}/dt = {ri}`",
+            ),
+            "infused_amount",
+        ),
+        RateRule(infused, ri, U.mg_per_min, name=f"infused amount {sid} (lumen {seg})"),
     ]
 
 
@@ -793,6 +851,7 @@ def _iv(s: Substance) -> list[Sbase]:
     sid = s.sid
     dose, ti = ids.iv_dose(sid), ids.injection_time(sid)
     kiv, ri = ids.injection_rate(sid), ids.infusion_rate(sid)
+    infused = ids.infused(sid)
     reaction = ids.dose_reaction("iv", sid)
     kiv_formula = f"ln(2) / {ti} * 60 s_per_min"
     return [
@@ -857,6 +916,25 @@ def _iv(s: Substance) -> list[Sbase]:
             U.mg_per_min,
             name=f"intravenous dose {sid}",
         ),
+        annotate(
+            Parameter(
+                infused,
+                0.0,
+                U.mg,
+                constant=False,
+                name=f"infused amount {sid} [mg]",
+                sboTerm=_SBO_PARAMETER,
+                notes="Amount which the intravenous infusion has given, the "
+                f"integral of `{ri}`: the dose state `{dose}` holds what is "
+                "left to inject, which falls as the drug enters the plasma, "
+                "so it is no cumulative dose. A study which infuses over "
+                "hours reports the dose given up to a time, and the "
+                "noncompartmental analysis of an infusion needs it.\n\n"
+                f"`d{infused}/dt = {ri}`",
+            ),
+            "infused_amount",
+        ),
+        RateRule(infused, ri, U.mg_per_min, name=f"infused amount {sid}"),
     ]
 
 

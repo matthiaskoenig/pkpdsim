@@ -350,7 +350,12 @@ class GutBuilder(LumenBuilder):
         self.mucosa_segments = tuple(seg for seg in segments if seg.region)
         self.mucosal = mucosal_substances(ctx.substances, ctx.chemistry)
         self.bile = bile_substances(ctx.substances, ctx.chemistry)
-        self.oral = {(r.kind, r.substance): r for r in ctx.routes if r.kind in ORAL}
+        self.oral = {
+            (r.kind, r.substance): r
+            for r in ctx.routes
+            if r.kind in ORAL and r.kind != "lumen"
+        }
+        self.lumen_routes = tuple(r for r in ctx.routes if r.kind == "lumen")
         self.luminal = luminal_substances(
             ctx.substances, ctx.chemistry, ctx.routes, conversions
         )

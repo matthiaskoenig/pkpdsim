@@ -648,6 +648,11 @@ def assert_reference_sbml(result: BuildResult) -> None:
     organ with its own factor instead of the compact sum which grouped the
     organs that close the cardiac output under cirrhosis (the same value in
     health and under every condition, the terms in the order of the organs).
+    The references with an intravenous route were rebuilt with the amount
+    which an infusion has given (`Ainfused_<s>` [mg], the integral of the
+    infusion rate `Ri_<s>`, which a study of an infusion reads): additions
+    only, the parameter with its domain and port and its rate rule, no value
+    changed, and the flat models order their elements anew around them.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

@@ -1226,6 +1226,14 @@ KINDS: dict[str, Kind] = {
     # the rate of a reaction of an organ which an observer reads, a result of
     # the model as the urinary rate is; a reaction may run in both directions,
     # so its rate is not bounded below
+    # the amount an intravenous infusion has given, a result of the model
+    "infused_amount": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        terms=((BQB.IS_PART_OF, pbpko("INTRAVENOUS_INFUSION_EXPOSURE")),),
+        requested="amount given by an intravenous infusion up to a time",
+        domain=NONNEGATIVE,
+    ),
     "organ_flux": Kind(
         _P,
         "OUTPUT_PARAMETER",
