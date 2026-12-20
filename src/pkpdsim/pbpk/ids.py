@@ -113,6 +113,7 @@ __all__ = [
     "bile",
     "bile_reaction",
     "blood",
+    "bmax_slow",
     "bp",
     "buffer_factor",
     "buffer_target",
@@ -185,6 +186,7 @@ __all__ = [
     "k_organ",
     "kbc",
     "kbc_exchange",
+    "kd_slow",
     "kdeg",
     "ki",
     "kinact",
@@ -230,6 +232,7 @@ __all__ = [
     "oral_dose_applied",
     "organ_flow",
     "organ_flow_factor",
+    "organ_flux",
     "organ_mass",
     "organ_outflow",
     "organ_outflow_bc",
@@ -965,6 +968,16 @@ def kslow(s: str) -> str:
 def kp_slow(s: str) -> str:
     """The id of the slow pool of `s` to the tissue at equilibrium, `Kpslow_<s>`."""
     return f"Kpslow_{s}"
+
+
+def bmax_slow(s: str) -> str:
+    """The id of the capacity of the saturable slow pool of `s`, `Bmaxslow_<s>` (mM)."""
+    return f"Bmaxslow_{s}"
+
+
+def kd_slow(s: str) -> str:
+    """The id of the dissociation constant of the saturable slow pool of `s`, `Kdslow_<s>` (mM)."""
+    return f"Kdslow_{s}"
 
 
 def slow_reaction(s: str) -> str:

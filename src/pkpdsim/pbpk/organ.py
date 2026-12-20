@@ -1308,6 +1308,13 @@ class StandardBuilder(OrganBuilder):
         of a substance with a generated steady state at `Kpslow_<s>` times the
         start of its source.
 
+        A saturable pool (`SlowPool.capacity`, `SlowPool.kd`) binds to a
+        finite number of sites instead,
+        `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
+        Cslow_<s>)`, the mass action binding whose equilibrium is the
+        Langmuir isotherm `Bmaxslow_<s>*Cti_<s>/(Kdslow_<s> + Cti_<s>)`; its
+        start is that isotherm of the start of its source.
+
         Raises:
             ValueError: if the substance has no merged tissue in the organ or
                 the organ has zones (`PBPKDefinition.validate` refuses both).
@@ -1328,11 +1335,25 @@ class StandardBuilder(OrganBuilder):
                 f"exchange of the slow pool {s.sid} per litre of tissue [1/min]",
             )
             plasma = pool.source is Part.PLASMA
-            kp = self._input(
-                ids.kp_slow(s.sid),
-                U.dimensionless,
-                f"slow pool to {'plasma' if plasma else 'tissue'} coefficient {s.sid}",
-            )
+            where = "plasma" if plasma else "tissue"
+            kp = bmax = kd = None
+            if pool.saturable:
+                bmax = self._input(
+                    ids.bmax_slow(s.sid),
+                    U.mM,
+                    f"capacity of the slow pool {s.sid} per litre of tissue [mM]",
+                )
+                kd = self._input(
+                    ids.kd_slow(s.sid),
+                    U.mM,
+                    f"dissociation constant of the slow pool {s.sid} [mM]",
+                )
+            else:
+                kp = self._input(
+                    ids.kp_slow(s.sid),
+                    U.dimensionless,
+                    f"slow pool to {where} coefficient {s.sid}",
+                )
             vti = ids.compartment(Part.TISSUE)
             source = ids.species(Part.PLASMA if plasma else Part.TISSUE, s.sid)
             cslow = ids.slow_species(s.sid)
@@ -1346,7 +1367,12 @@ class StandardBuilder(OrganBuilder):
                     name=f"{s.name} (slow pool, {label(self.organ)})",
                     sboTerm=SBO.SIMPLE_CHEMICAL,
                     notes="The slow (deep) pool of the tissue, a concentration in "
-                    f"the tissue volume: at equilibrium `{cslow} = {kp}*{source}`"
+                    + (
+                        "the tissue volume: at equilibrium the Langmuir isotherm "
+                        f"`{cslow} = {bmax}*{source}/({kd} + {source})`"
+                        if pool.saturable
+                        else f"the tissue volume: at equilibrium `{cslow} = {kp}*{source}`"
+                    )
                     + (
                         ", reached from the plasma through the capillary wall in "
                         "parallel with the tissue."
@@ -1361,15 +1387,26 @@ class StandardBuilder(OrganBuilder):
             # at its equilibrium with its source: of the baseline (the plasma
             # starts at it, the tissue at Kp times it), or of the start of the
             # source at a generated steady state
-            coefficient = kp if plasma else f"{kp} * {self._kp(s)}"
-            self._defer_start(
-                cslow, s, coefficient=coefficient, steady=f"{kp} * {source}"
-            )
+            if pool.saturable:
+                # the mass action binding to `Bmaxslow_<s>` sites with
+                # `kon = koff/Kdslow_<s>`, whose equilibrium is the Langmuir
+                # isotherm of the source
+                formula = (
+                    f"{k} * {vti} * (({bmax} - {cslow}) * {source} / {kd} - {cslow})"
+                )
+                isotherm = f"{bmax} * {source} / ({kd} + {source})"
+                self._defer_start(cslow, s, steady=isotherm)
+            else:
+                coefficient = kp if plasma else f"{kp} * {self._kp(s)}"
+                formula = f"{k} * {vti} * ({kp} * {source} - {cslow})"
+                self._defer_start(
+                    cslow, s, coefficient=coefficient, steady=f"{kp} * {source}"
+                )
             self._reaction(
                 ids.slow_reaction(s.sid),
                 f"{source} <-> {cslow}",
-                f"{k} * {vti} * ({kp} * {source} - {cslow})",
-                f"exchange {s.sid} {'plasma' if plasma else 'tissue'} and slow pool",
+                formula,
+                f"exchange {s.sid} {where} and slow pool",
                 kind="exchange",
             )
 

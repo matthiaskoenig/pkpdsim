@@ -158,6 +158,9 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Cslow_<s>` | the slow (deep) pool of the tissue of an organ (`SlowPool`, local id) | `ids.slow_species(s)` |
 | `kslow_<s>` | the exchange of the slow pool per litre of tissue (1/min) | `ids.kslow(s)` |
 | `Kpslow_<s>` | the slow pool to tissue coefficient at equilibrium | `ids.kp_slow(s)` |
+| `Bmaxslow_<s>` | the capacity of a saturable slow pool per litre of tissue (mM) | `ids.bmax_slow(s)` |
+| `Kdslow_<s>` | the dissociation constant of a saturable slow pool (mM) | `ids.kd_slow(s)` |
+| `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
 | `Kbc_<s>` | the blood cell to plasma coefficient | `ids.kbc(s)` |
@@ -173,6 +176,9 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Css_<o>_<s>` | the plasma of the organ of a saturable process at the solved steady state (mM) | `ids.steady_plasma(o, s)` |
 | `IVDOSE_<s>` | the intravenous dose state (mg) | `ids.iv_dose(s)` |
 | `Ri_<s>` | the intravenous infusion (mg/min) | `ids.infusion_rate(s)` |
+| `Ainfused_<s>` | the amount an intravenous infusion has given (mg) | `ids.infused(s)` |
+| `Ri_<s>_<seg>` | the infusion into a lumen segment (mg/min) | `ids.lumen_rate(s, seg)` |
+| `Ainfused_<s>_<seg>` | the amount a lumen infusion has given (mg) | `ids.lumen_infused(s, seg)` |
 | `PODOSE_<s>` | the oral dose state of a tablet (mg) | `ids.po_dose(s)` |
 | `SOLDOSE_<s>` | the oral dose state of a solution (mg) | `ids.sol_dose(s)` |
 | `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |

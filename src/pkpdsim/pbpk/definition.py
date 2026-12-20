@@ -197,8 +197,11 @@ class PBPKDefinition:
             each of its organs with the exchange
             `kslow_<s>*Vti*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue
             (the default) or `kslow_<s>*Vti*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)`
-            with the plasma of the organ (`SlowPool.source`); a model without
-            them has none of their elements.
+            with the plasma of the organ (`SlowPool.source`), or, for a
+            saturable pool (`SlowPool.capacity`, `SlowPool.kd`), the mass
+            action binding to its sites,
+            `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
+            Cslow_<s>)`; a model without them has none of their elements.
         circadian: the circadian rhythms of the physiology (`Circadian`,
             `pkpdsim.pbpk.circadian`): the clock time `CLOCK` at the start of
             a simulation and the factors `fcirc_<key>` of the rhythms over the

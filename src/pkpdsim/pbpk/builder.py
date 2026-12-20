@@ -2039,7 +2039,9 @@ class _Top:
     def _slow_pool(self, s: Substance) -> None:
         """The constants of the slow pool of a substance, `kslow_<s>` and `Kpslow_<s>`.
 
-        One value for every organ of the pool (`SlowPool`), read by the organs.
+        One value for every organ of the pool (`SlowPool`), read by the
+        organs; a saturable pool has `Bmaxslow_<s>` and `Kdslow_<s>` in place
+        of `Kpslow_<s>`, and `kslow_<s>` is its dissociation rate `koff`.
         """
         pool = next(
             (p for p in self.definition.slow_pools if p.substance == s.sid), None
@@ -2073,24 +2075,68 @@ class _Top:
                         "[1/min]",
                         _SBO_PARAMETER,
                         f"Exchange between {between} per litre of tissue, "
-                        f"`{ids.kslow(s.sid)}*Vti*({ids.kp_slow(s.sid)}*{source} - "
-                        "Cslow)`, so it follows the tissue volume of the "
+                        + (
+                            f"`{ids.kslow(s.sid)}*Vti*(({ids.bmax_slow(s.sid)} - "
+                            f"Cslow)*{source}/{ids.kd_slow(s.sid)} - Cslow)`, the "
+                            "dissociation rate `koff` of the binding"
+                            if pool.saturable
+                            else f"`{ids.kslow(s.sid)}*Vti*({ids.kp_slow(s.sid)}*"
+                            f"{source} - Cslow)`"
+                        )
+                        + ", so it follows the tissue volume of the "
                         f"individual; the organs of the pool: {organs}.",
                     ),
                     "slow_pool_exchange",
                 ),
-                annotate(
-                    value_parameter(
-                        ids.kp_slow(s.sid),
-                        pool.kp,
-                        U.dimensionless,
-                        f"slow pool to {word} coefficient {s.sid}",
-                        _SBO_PARAMETER,
-                        "Concentration of the slow (deep) pool of a tissue to that "
-                        f"of {of} at equilibrium, `Cslow = "
-                        f"{ids.kp_slow(s.sid)}*{source}`.",
-                    ),
-                    "partition",
+                *(
+                    [
+                        annotate(
+                            value_parameter(
+                                ids.bmax_slow(s.sid),
+                                pool.capacity,
+                                U.mM,
+                                f"capacity of the slow pool {s.sid} per litre of "
+                                "tissue [mM]",
+                                _SBO_PARAMETER,
+                                "Concentration of the binding sites of the slow "
+                                "(deep) pool of a tissue, per litre of tissue, so "
+                                "the capacity of an organ follows its tissue "
+                                f"volume; at equilibrium `Cslow = "
+                                f"{ids.bmax_slow(s.sid)}*{source}/"
+                                f"({ids.kd_slow(s.sid)} + {source})`.",
+                            ),
+                            "concentration_tissue",
+                        ),
+                        annotate(
+                            value_parameter(
+                                ids.kd_slow(s.sid),
+                                pool.kd,
+                                U.mM,
+                                f"dissociation constant of the slow pool {s.sid} [mM]",
+                                _SBO_PARAMETER,
+                                "Dissociation constant of the binding to the slow "
+                                f"(deep) pool of a tissue, the concentration of "
+                                f"{of} at which half of the sites are bound.",
+                            ),
+                            "km",
+                        ),
+                    ]
+                    if pool.saturable
+                    else [
+                        annotate(
+                            value_parameter(
+                                ids.kp_slow(s.sid),
+                                pool.kp,
+                                U.dimensionless,
+                                f"slow pool to {word} coefficient {s.sid}",
+                                _SBO_PARAMETER,
+                                "Concentration of the slow (deep) pool of a tissue "
+                                f"to that of {of} at equilibrium, `Cslow = "
+                                f"{ids.kp_slow(s.sid)}*{source}`.",
+                            ),
+                            "partition",
+                        )
+                    ]
                 ),
             ]
         )

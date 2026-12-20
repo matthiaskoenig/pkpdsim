@@ -400,3 +400,100 @@ def test_a_plasma_pool_needs_the_merged_tissue() -> None:
             pool(source=Part.PLASMA),
             substance=drug(distribution=Kp(2.0, mode=Mode.PERFUSION)),
         ).validate()
+
+
+# --- the saturable pool, the binding to a finite number of sites --------------
+
+BMAX = 5e-4  # the capacity of the saturable pool per litre of tissue (mM)
+KD = 2e-5  # the dissociation constant of the saturable pool (mM)
+
+
+def saturable(**fields: Any) -> SlowPool:  # noqa: ANN401
+    """Get the saturable slow pool of the drug in muscle and skin."""
+    values: dict[str, Any] = {
+        "substance": "drg",
+        "organs": frozenset({Organ.MUSCLE, Organ.SKIN}),
+        "k": K,
+        "capacity": BMAX,
+        "kd": KD,
+    }
+    values.update(fields)
+    return SlowPool(**values)
+
+
+def test_a_saturable_pool_is_the_capacity_and_the_dissociation_constant() -> None:
+    """A pool with a capacity and a dissociation constant is saturable."""
+    p = saturable()
+    assert p.saturable
+    assert p.kp is None
+    assert not pool().saturable
+
+
+def test_a_saturable_pool_writes_its_capacity_and_its_affinity(
+    tmp_path: Path,
+) -> None:
+    """The top model carries `Bmaxslow_<s>` and `Kdslow_<s>`, not `Kpslow_<s>`."""
+    model = build(with_pool(saturable()), tmp_path).flat_path
+    doc = libsbml.readSBMLFromFile(str(model))
+    sbml = doc.getModel()
+    assert sbml.getParameter(ids.bmax_slow("drg")).getValue() == pytest.approx(BMAX)
+    assert sbml.getParameter(ids.kd_slow("drg")).getValue() == pytest.approx(KD)
+    assert sbml.getParameter(ids.kp_slow("drg")) is None
+    assert sbml.getParameter(ids.kslow("drg")).getValue() == pytest.approx(K)
+
+
+def test_a_saturable_pool_binds_by_mass_action(tmp_path: Path) -> None:
+    """Its exchange is `kslow*Vti*((Bmaxslow - Cslow)*Cti/Kdslow - Cslow)`."""
+    model = build(with_pool(saturable()), tmp_path).flat_path
+    doc = libsbml.readSBMLFromFile(str(model))
+    sbml = doc.getModel()
+    reaction = sbml.getReaction(f"MU__{ids.slow_reaction('drg')}")
+    assert reaction is not None
+    formula = libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
+    for token in (
+        ids.kslow("drg"),
+        ids.bmax_slow("drg"),
+        ids.kd_slow("drg"),
+        ids.slow_species("drg"),
+    ):
+        assert token in formula, formula
+    assert ids.kp_slow("drg") not in formula
+
+
+def test_a_saturable_pool_saturates(tmp_path: Path) -> None:
+    """Twice the dose does not put twice the amount into the pool."""
+    path = build(with_pool(saturable()), tmp_path).flat_path
+    pools = [ids.flat(o, ids.slow_species("drg")) for o in (Organ.MUSCLE, Organ.SKIN)]
+    bound = []
+    for dose in (1.0, 2.0):
+        r = individual(path)
+        r.integrator.absolute_tolerance = 1e-16
+        r.integrator.relative_tolerance = 1e-12
+        r[ids.iv_dose("drg")] = dose
+        r.simulate(0, 600, 3)
+        bound.append(sum(float(r[f"[{sid}]"]) for sid in pools))
+    assert bound[0] > 0
+    assert bound[1] < 2.0 * bound[0]
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"kp": KP, "capacity": BMAX, "kd": KD}, "not the coefficient 'kp'"),
+        ({"capacity": BMAX}, "needs 'kd'"),
+        ({"kd": KD}, "needs 'capacity'"),
+        ({}, "no 'kp'"),
+    ],
+)
+def test_a_pool_states_either_a_coefficient_or_a_capacity(
+    fields: dict[str, Any], expected: str
+) -> None:
+    """A pool is either linear with `kp` or saturable with `capacity` and `kd`."""
+    values: dict[str, Any] = {
+        "substance": "drg",
+        "organs": frozenset({Organ.MUSCLE}),
+        "k": K,
+    }
+    values.update(fields)
+    with pytest.raises(ValueError, match=expected):
+        with_pool(SlowPool(**values)).validate()

@@ -135,6 +135,7 @@ The enzymes and transporters of the liver are the consensus of the studies of th
 | `ABCC3` | 0.474 | 0.4243 | 0.7358 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
 | `ABCC4` | 0.3636 | 0.6364 | 0.2727 | `ElKhateeb2021` |
 | `ABCG2` | 0.75 | 1.25 | 0.973 | `ElKhateeb2021`, `Wang2016` |
+| `ADH1B` | 0.7614* | 0.5227* | 0.2841 | `Prasad2018` |
 | `CES1` | 0.5288 | 0.2765 | 0.168 | `ElKhateeb2021`, `Prasad2018` |
 | `CYP1A2` | 0.481 | 0.536 | 0.1869 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
 | `CYP2C19` | 0.793 | 0.1162 | 0.2467 | `Drozdzik2021`, `ElKhateeb2021` |
@@ -154,6 +155,7 @@ The enzymes and transporters of the liver are the consensus of the studies of th
 | `UGT1A6` | 0.7445 | 0.4365 | 0.1174 | `ElKhateeb2021`, `Prasad2018` |
 | `UGT1A9` | 1.356 | 0.4759 | 0.2799 | `ElKhateeb2021` |
 | `UGT2B15` | 0.6701 | 0.6507 | 0.4335 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
+| `UGT2B4` | 0.6917 | 0.404 | 0.2464 | `ElKhateeb2021` |
 | `UGT2B7` | 0.7633 | 0.4251 | 0.2091 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
 
 The consensus of the studies of the database on the abundance per amount of liver tissue over the controls, see [the database](../database.md); a value marked `*` is the interpolation of a class without a study, a choice of the library.

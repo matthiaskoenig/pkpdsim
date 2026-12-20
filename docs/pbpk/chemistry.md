@@ -231,6 +231,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `UGT1A1` | UDP-glucuronosyltransferase 1A1 | [P22309](https://www.uniprot.org/uniprotkb/P22309) | `C28288` |
 | `UGT1A6` | UDP-glucuronosyltransferase 1A6 | [P19224](https://www.uniprot.org/uniprotkb/P19224) | `C105574` |
 | `UGT1A9` | UDP-glucuronosyltransferase 1A9 | [O60656](https://www.uniprot.org/uniprotkb/O60656) | `C105864` |
+| `UGT2B4` | UDP-glucuronosyltransferase 2B4 | [P06133](https://www.uniprot.org/uniprotkb/P06133) |  |
 | `UGT2B7` | UDP-glucuronosyltransferase 2B7 | [P16662](https://www.uniprot.org/uniprotkb/P16662) | `C105577` |
 | `SULT1A1` | Sulfotransferase 1A1 | [P50225](https://www.uniprot.org/uniprotkb/P50225) | `C107443` |
 | `SULT1A3` | Sulfotransferase 1A3 | [P0DMM9](https://www.uniprot.org/uniprotkb/P0DMM9) |  |
@@ -250,6 +251,7 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `SLC6A8` | Sodium- and chloride-dependent creatine transporter 1 | [P48029](https://www.uniprot.org/uniprotkb/P48029) | `C153432` |
 | `CES1` | Liver carboxylesterase 1 | [P23141](https://www.uniprot.org/uniprotkb/P23141) | `C116036` |
 | `CYP2E1` | Cytochrome P450 2E1 | [P05181](https://www.uniprot.org/uniprotkb/P05181) | `C16485` |
+| `ADH1B` | Alcohol dehydrogenase 1B | [P00325](https://www.uniprot.org/uniprotkb/P00325) |  |
 | `UGT2B15` | UDP-glucuronosyltransferase 2B15 | [P54855](https://www.uniprot.org/uniprotkb/P54855) | `C105422` |
 | `UGT1A3` | UDP-glucuronosyltransferase 1A3 | [P35503](https://www.uniprot.org/uniprotkb/P35503) |  |
 

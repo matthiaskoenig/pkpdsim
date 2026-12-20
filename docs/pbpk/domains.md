@@ -64,15 +64,15 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 
 | domain | kinds |
 | --- | ---: |
-| `(-inf, inf)` | 5 |
+| `(-inf, inf)` | 6 |
 | `[0, 1] boolean` | 2 |
 | `[0, 1]` | 27 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 173 |
+| `[0, inf)` | 174 |
 | none | 36 |
-| all kinds | 246 |
+| all kinds | 248 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -244,6 +244,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `outflow_lobe` | `[0, inf)` | `TOTAL_VENOUS_CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |
 | `organ_concentration` | `[0, inf)` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |
 | `organ_amount` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `infused_amount` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `organ_flux` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
 | `plasma_concentration` | `[0, inf)` | `CONCENTRATION_IN_PLASMA` |
 | `free_concentration` | `[0, inf)` | `UNBOUND_CONCENTRATION_IN_PLASMA` |
 | `blood_concentration` | `[0, inf)` | `CONCENTRATION_IN_BLOOD` |
