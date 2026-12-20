@@ -116,12 +116,12 @@ def test_write_requires_the_cell_model_next_to_it(tmp_path: Path) -> None:
         write(compose(_builder(2), TOY_ID, CellPorts()), tmp_path)
 
 
-def test_the_flat_model_has_no_submodels_left(tmp_path: Path) -> None:
+def test_the_flat_model_has_no_comp_package(tmp_path: Path) -> None:
     """Flattened, and the unflat model is kept next to it."""
     path = _written(tmp_path)
     document = libsbml.readSBMLFromFile(str(path))
     plugin = document.getModel().getPlugin("comp")
-    assert plugin is None or plugin.getNumSubmodels() == 0
+    assert plugin is None
     assert (tmp_path / "zonated_liver_rat.xml").is_file()
 
 

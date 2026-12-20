@@ -558,7 +558,7 @@ def write(model: Model, output_dir: Path, cell_model: Model | None = None) -> Pa
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
     # the flat model is written once, with the units of the submodels merged
     # (`merge_unit_definitions`): a flattening copies them, one set per zone
-    flat = flatten_sbml_doc(read_sbml(path), leave_ports=True, validate=False)
+    flat = flatten_sbml_doc(read_sbml(path), leave_ports=False, validate=False)
     merge_unit_definitions(flat.getModel())
     write_sbml(flat, filepath=flat_path)
     return flat_path

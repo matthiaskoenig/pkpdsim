@@ -52,18 +52,14 @@ def test_unchanged_generated_history_preserves_both_outputs(
             )
         ]
     )
-    monkeypatch.setattr(
-        factory_model, "date_now", lambda: libsbml.Date("2025-01-01T00:00:00Z")
-    )
+    monkeypatch.setattr(factory_model, "_timestamp_now", lambda: "2025-01-01T00:00:00Z")
     result = builder.build(d, tmp_path)
     contents = [path.read_bytes() for path in _outputs(result)]
     assert b"2025-01-01" in contents[0]
     for path in _outputs(result):
         os.utime(path, ns=(1_000_000_000, 1_000_000_000))
 
-    monkeypatch.setattr(
-        factory_model, "date_now", lambda: libsbml.Date("2025-01-02T00:00:00Z")
-    )
+    monkeypatch.setattr(factory_model, "_timestamp_now", lambda: "2025-01-02T00:00:00Z")
     with monkeypatch.context() as patch:
         patch.setattr(builder, "_validate", lambda *args: pytest.fail("revalidated"))
         patch.setattr(builder, "_flatten", lambda *args: pytest.fail("reflattened"))
