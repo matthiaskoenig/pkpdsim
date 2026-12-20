@@ -151,7 +151,10 @@ DOSE_PREFIXES: tuple[str, ...] = (
     # the rate of an infusion into a segment of the intestinal lumen, which
     # carries the segment after the substance (`Ri_<s>_<seg>`)
     ids.lumen_rate("", ""),
-    *(ids.depot_dose(kind, "") for kind in ("im", "sc", "rectal", "inhaled")),
+    *(
+        ids.depot_dose(kind, "")
+        for kind in ("im", "sc", "rectal", "inhaled", "sublingual")
+    ),
 )
 
 

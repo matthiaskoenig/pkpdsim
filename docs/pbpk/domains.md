@@ -66,13 +66,13 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | --- | ---: |
 | `(-inf, inf)` | 6 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 27 |
+| `[0, 1]` | 28 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 177 |
-| none | 37 |
-| all kinds | 252 |
+| `[0, inf)` | 183 |
+| none | 40 |
+| all kinds | 262 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -330,8 +330,18 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `depot_absorption_inhaled` | none | `ABSORPTION` |
 | `depot_loss_inhaled` | none |  |
 | `depot_loss_amount_inhaled` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_sublingual` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_sublingual` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_time_sublingual` | `[0, inf)` | `PARAMETER` |
+| `depot_rate_sublingual` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_sublingual` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_sublingual` | none |  |
+| `depot_absorption_sublingual` | none | `ABSORPTION` |
+| `depot_loss_sublingual` | none |  |
+| `depot_loss_amount_sublingual` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `rectal_portal_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `inhaled_swallowed_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
+| `sublingual_swallow_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `inhaled_swallow_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `custom_reaction` | none |  |
 <!-- end generated -->

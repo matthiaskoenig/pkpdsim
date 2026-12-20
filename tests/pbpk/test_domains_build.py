@@ -32,6 +32,7 @@ from sbmlutils.factory import Parameter
 from sbmlutils.factory import Species as SpeciesSBML
 
 from pkpdsim.pbpk import (
+    MM,
     REST,
     Adipose,
     Binding,
@@ -52,6 +53,7 @@ from pkpdsim.pbpk import (
     Organ,
     Part,
     PBPKDefinition,
+    PlasmaReaction,
     Pregnancy,
     PrescribedVolume,
     RateOf,
@@ -317,9 +319,21 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
                 Route.sc("drg"),
                 Route.rectal("drg"),
                 Route.inhaled("drg"),
+                Route.sublingual("drg"),
             ],
         )
         return d, [({_dose(r): DOSE for r in d.routes}, DAY)]
+
+    def plasma() -> Shape:
+        # the reactions of the plasma of the blood, both rate laws
+        d = definition(
+            sid="plasma",
+            plasma=[
+                PlasmaReaction("DRG2MET", "drg", {"drg_m": 1.0}, FirstOrder(k=0.01)),
+                PlasmaReaction("METOUT", "drg_m", {}, MM(vmax=1e-3, km=1e-3)),
+            ],
+        )
+        return d, [(_both("drg"), DAY)]
 
     def circadian() -> Shape:
         d = definition(sid="circadian", circadian=Circadian())
@@ -553,6 +567,7 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         "impaired": impaired,
         "readouts": readouts,
         "depots": depots,
+        "plasma": plasma,
         "circadian": circadian,
         "steady": steady,
         "processes": processes,

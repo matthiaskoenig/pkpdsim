@@ -386,6 +386,12 @@ _DEPOT_ROUTES: dict[str, _DepotRoute] = {
         "uberon/UBERON:0002048",  # lung
         "inhaled",
     ),
+    "sublingual": _DepotRoute(
+        None,
+        "ncit/C38300",  # sublingual route of administration
+        "uberon/UBERON:0001723",  # tongue
+        "sublingual",
+    ),
 }
 """The depot routes by the kind of `Route`."""
 
@@ -1481,6 +1487,13 @@ KINDS: dict[str, Kind] = {
         ),
         requested="fraction of an inhaled dose which is swallowed",
         domain=FRACTION,
+    ),
+    "sublingual_swallow_rate": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        terms=((BQB.IS_PART_OF, _DEPOT_ROUTES["sublingual"].route),),
+        requested="swallowed part of a sublingual dose (mass per time)",
+        domain=NONNEGATIVE,
     ),
     "inhaled_swallow_rate": Kind(
         _P,

@@ -287,7 +287,10 @@ def dose_amount(r: CoreRunner, sid: str) -> float:
         ids.iv_dose(sid),
         ids.po_dose(sid),
         ids.sol_dose(sid),
-        *(ids.depot_dose(kind, sid) for kind in ("im", "sc", "rectal", "inhaled")),
+        *(
+            ids.depot_dose(kind, sid)
+            for kind in ("im", "sc", "rectal", "inhaled", "sublingual")
+        ),
     )
     mg = sum(float(r[d]) for d in doses if d in r.model.getGlobalParameterIds())
     return mg / float(r[ids.mr(sid)])

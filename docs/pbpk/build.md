@@ -184,7 +184,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Ainfused_<s>_<seg>` | the amount a lumen infusion has given (mg) | `ids.lumen_infused(s, seg)` |
 | `PODOSE_<s>` | the oral dose state of a tablet (mg) | `ids.po_dose(s)` |
 | `SOLDOSE_<s>` | the oral dose state of a solution (mg) | `ids.sol_dose(s)` |
-| `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |
+| `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `SLDOSE_<s>` sublingual (`"sublingual"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |
 | `Ka_dis_<s>` | the first order dissolution of a tablet (1/hr) | `ids.dissolution(s)` |
 | `ka_<s>` | the absorption rate constant of the small intestine (1/hr) | `ids.absorption(s)` |
 | `Clumen_<seg>_<s>` | the dissolved substance in a lumen segment | `ids.lumen(s, seg)` |
@@ -327,6 +327,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `f_inh_deposited_<s>` | the fraction of an inhaled dose which is deposited in the lung | `ids.inhaled_deposited_fraction(s)` |
 | `f_inh_swallowed_<s>` | the fraction of an inhaled dose which is swallowed, added to `PODOSE_<s>` | `ids.inhaled_swallowed_fraction(s)` |
 | `R_inh_swallow_<s>` | the swallowed part of an inhaled dose (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.inhaled_swallow_rate(s)` |
+| `R_sl_swallow_<s>` | the part of a sublingual dose which the oral mucosa does not absorb (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.sublingual_swallow_rate(s)` |
 | `fabs_<s>` | the fraction of the absorbed flux which enters the body | `ids.fraction_absorbed(s)` |
 | `f_ka_colon_<s>` | the factor of the absorption in the large intestine (segmented intestine) | `ids.colon_absorption_factor(s)` |
 | `f_ka_<seg>_<s>` | the factor of the absorption in a lumen segment, the regional absorption profile (segmented intestine) | `ids.regional_absorption_factor(s, seg)` |

@@ -44,6 +44,15 @@ applied by a first order process, the conventions of the hand-written models:
   substance. The rest is lost into `Aloss_inh_<s>` (exhaled, or left in the
   device and the mouth); a route which states one fraction only gets the
   rest of the dose as the other and loses nothing (`inhaled_split`).
+- sublingual: `SLDOSE_<s>` drains with the half-life `ti_sl_<s>` (s) of the
+  application into the depot of the oral mucosa `Asl_<s>` (mmole, in `Vsl`),
+  which empties with first order `ka_sl_<s>` (1/hr): the fraction
+  `f_sl_<s>` is absorbed through the mucosa into the venous plasma
+  `Cve_<s>`, the rest is swallowed and added to the oral dose state
+  `PODOSE_<s>` (`R_sl_swallow_<s>`, mg/min, which the intestine reads in
+  the rate rule of that dose state, as it reads the swallowed part of an
+  inhaled dose), so a sublingual route needs an oral route of its
+  substance. Nothing is lost: `Aloss_sl_<s>` counts what was swallowed.
 
 The dose in mg is converted to mmole with the molecular weight `Mr_<s>`. The
 dose states and the parameters of the formulations are parameters of the
@@ -208,7 +217,7 @@ type Formulation = FirstOrderDissolution | WeibullDissolution | DoseDependentDis
 ORAL = frozenset({"oral", "oral_solution", "lumen"})
 """The routes into the intestine."""
 
-DEPOT = frozenset({"im", "sc", "rectal", "inhaled"})
+DEPOT = frozenset({"im", "sc", "rectal", "inhaled", "sublingual"})
 """The routes into a depot at the site of the administration."""
 
 WEIBULL_ONSET = 0.02
@@ -275,7 +284,15 @@ class Route:
     """
 
     kind: Literal[
-        "iv", "oral", "oral_solution", "lumen", "im", "sc", "rectal", "inhaled"
+        "iv",
+        "oral",
+        "oral_solution",
+        "lumen",
+        "im",
+        "sc",
+        "rectal",
+        "inhaled",
+        "sublingual",
     ]
     substance: str
     formulation: Formulation | None = None
@@ -307,7 +324,8 @@ class Route:
         if self.depot.swallowed is not None and self.kind != "inhaled":
             raise ValueError(
                 f"Route '{self.kind}' of '{self.substance}': only the inhaled "
-                "route has a swallowed fraction."
+                "route has a swallowed fraction; the swallowed part of a "
+                "sublingual dose is the rest of its `fraction`."
             )
 
     @classmethod
@@ -374,6 +392,27 @@ class Route:
     ) -> Route:
         """Get the rectal route of a substance, see `Depot`."""
         return cls("rectal", s, depot=_given(ka, fraction, portal, application))
+
+    @classmethod
+    def sublingual(
+        cls,
+        s: str,
+        *,
+        ka: Q | None = None,
+        fraction: Q | None = None,
+        application: Q | None = None,
+    ) -> Route:
+        """Get the sublingual route of a substance, see `Depot`.
+
+        The dose is applied into the depot of the oral mucosa under the
+        tongue, from which the fraction `fraction` is absorbed into the
+        venous blood with `ka` and the rest is swallowed into the oral dose
+        state `PODOSE_<s>` (the rate `R_sl_swallow_<s>`, which the intestine
+        reads), so a sublingual route needs an oral route of its substance.
+        Nothing is lost: the two parts leave the depot at the rate at which
+        they enter their destination.
+        """
+        return cls("sublingual", s, depot=_given(ka, fraction, None, application))
 
     @classmethod
     def inhaled(
@@ -950,14 +989,24 @@ _SITES: dict[str, _Site] = {
     "sc": _Site("subcutaneous", "the subcutis at the site of the injection"),
     "rectal": _Site("rectal", "the rectum"),
     "inhaled": _Site("inhaled", "the lung"),
+    "sublingual": _Site("sublingual", "the oral mucosa under the tongue"),
 }
 """The depot routes by kind, the sections of their defaults in `routes.toml`."""
 
 
-def _depot_kind(route: Route) -> Literal["im", "sc", "rectal", "inhaled"]:
+def _depot_kind(
+    route: Route,
+) -> Literal["im", "sc", "rectal", "inhaled", "sublingual"]:
     """The kind of a depot route, narrowed."""
     kind = route.kind
-    if kind == "im" or kind == "sc" or kind == "rectal" or kind == "inhaled":
+    if kind in DEPOT:
+        assert (
+            kind == "im"
+            or kind == "sc"
+            or kind == "rectal"
+            or kind == "inhaled"
+            or kind == "sublingual"
+        )
         return kind
     raise ValueError(f"Route '{kind}' is no depot route.")
 
@@ -1047,7 +1096,11 @@ def _depot(route: Route, s: Substance) -> list[Sbase]:
                 f"fraction absorbed {sid} ({site.name})",
                 _SBO_PARAMETER,
                 f"Fraction of the {site.name} depot which is absorbed; the rest "
-                f"leaves into `{sink}`.",
+                + (
+                    f"is swallowed into the oral dose state `{ids.po_dose(sid)}`."
+                    if kind == "sublingual"
+                    else f"leaves into `{sink}`."
+                ),
             ),
             f"depot_fraction_{kind}",
         ),
@@ -1084,7 +1137,7 @@ def _depot(route: Route, s: Substance) -> list[Sbase]:
             name=f"{site.name} dose {sid}",
         ),
     ]
-    if kind != "rectal":
+    if kind != "rectal" and kind != "sublingual":
         objects.append(
             annotate(
                 Species(
@@ -1144,18 +1197,83 @@ def _depot(route: Route, s: Substance) -> list[Sbase]:
             f"depot_absorption_{kind}",
             pool=Pool.VENOUS,
         ),
+    ]
+    if kind == "sublingual":
+        objects += _swallowed(s, f"(1 dimensionless - {f}) * {rate}")
+    else:
+        objects.append(
+            annotate(
+                Reaction(
+                    sid=loss,
+                    equation=f"{depot} -> {sink}",
+                    formula=(f"(1 dimensionless - {f}) * {rate}", U.mmole_per_min),
+                    name=f"{site.name} depot not absorbed {sid}",
+                    sboTerm=SBO.TRANSPORT_REACTION,
+                ),
+                f"depot_loss_{kind}",
+            )
+        )
+    return objects
+
+
+def _swallowed(s: Substance, rate: str) -> list[Sbase]:
+    """The swallowed part of a sublingual depot, into the oral dose state.
+
+    The drug which the oral mucosa does not absorb leaves the depot at the
+    rate `rate` (mmole/min) and is added to the oral dose state `PODOSE_<s>`
+    by the rate `R_sl_swallow_<s>` (mg/min), which the intestine reads in
+    the rate rule of that dose state, as it reads the swallowed part of an
+    inhaled dose.
+    """
+    sid, mr = s.sid, ids.mr(s.sid)
+    kind = "sublingual"
+    depot = ids.depot(kind, sid)
+    swallow = ids.sublingual_swallow_rate(sid)
+    swallowed = ids.depot_loss(kind, sid)
+    po = ids.po_dose(sid)
+    return [
+        annotate(
+            Species(
+                swallowed,
+                ids.depot_compartment(kind),
+                initialAmount=0.0,
+                substanceUnit=U.mmole,
+                hasOnlySubstanceUnits=True,
+                name=f"{s.name} (sublingual dose, swallowed)",
+                sboTerm=SBO.SIMPLE_CHEMICAL,
+                notes="The part of the sublingual dose which the oral mucosa "
+                f"does not absorb; it is swallowed into the oral dose state "
+                f"`{po}` and the species counts what was swallowed.",
+            ),
+            f"depot_loss_amount_{kind}",
+            substance=s,
+        ),
+        annotate(
+            Parameter(
+                swallow,
+                None,
+                U.mg_per_min,
+                constant=False,
+                name=f"swallowed dose rate {sid} (sublingual) [mg/min]",
+                sboTerm=_SBO_PARAMETER,
+                notes="Swallowed part of the sublingual dose, which the "
+                f"intestine adds to the oral dose state `{po}`.\n\n"
+                f"`{swallow} = ({rate}) * {mr}`",
+            ),
+            "sublingual_swallow_rate",
+        ),
+        AssignmentRule(swallow, f"({rate}) * {mr}", U.mg_per_min),
         annotate(
             Reaction(
-                sid=loss,
-                equation=f"{depot} -> {sink}",
-                formula=(f"(1 dimensionless - {f}) * {rate}", U.mmole_per_min),
-                name=f"{site.name} depot not absorbed {sid}",
+                sid=ids.depot_loss_reaction(kind, sid),
+                equation=f"{depot} -> {swallowed}",
+                formula=(rate, U.mmole_per_min),
+                name=f"sublingual dose swallowed {sid}",
                 sboTerm=SBO.TRANSPORT_REACTION,
             ),
             f"depot_loss_{kind}",
         ),
     ]
-    return objects
 
 
 def _inhaled(route: Route, s: Substance) -> list[Sbase]:

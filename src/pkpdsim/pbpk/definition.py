@@ -937,6 +937,10 @@ class PBPKDefinition:
     def _check_routes(self, known: set[str]) -> list[str]:
         """Check the routes: their substances, and the oral route and split of an inhaled one.
 
+        A sublingual dose splits into the part which the oral mucosa absorbs
+        and the rest, which is swallowed into the oral dose state, so a
+        sublingual route needs an oral route of its substance.
+
         An inhaled dose splits into its deposited and its swallowed fraction
         and the rest, which is the loss, so every fraction is between 0 and 1
         and a pair of numbers is at most the dose (a route which states one
@@ -951,6 +955,13 @@ class PBPKDefinition:
             if r.substance not in known
         ]
         oral = {r.substance for r in self.routes if r.kind == "oral"}
+        problems += [
+            f"the sublingual route of '{r.substance}' needs an oral route of "
+            "that substance: the part which the oral mucosa does not absorb is "
+            f"swallowed into the oral dose state '{ids.po_dose(r.substance)}'"
+            for r in self.routes
+            if r.kind == "sublingual" and r.substance not in oral
+        ]
         for r in self.routes:
             if r.kind != "inhaled":
                 continue

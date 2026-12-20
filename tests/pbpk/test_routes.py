@@ -113,6 +113,7 @@ def test_every_route_kind_is_a_dose_of_the_equilibration() -> None:
         "sc": ids.depot_dose("sc", ""),
         "rectal": ids.depot_dose("rectal", ""),
         "inhaled": ids.depot_dose("inhaled", ""),
+        "sublingual": ids.depot_dose("sublingual", ""),
         # the infusion into a segment of the lumen is a rate, as the
         # intravenous infusion is, and has no dose state of its own
         "lumen": ids.lumen_rate("", ""),
@@ -572,3 +573,83 @@ def test_a_dissolution_without_the_options_is_unchanged(tmp_path: Path) -> None:
         f"({k} / 60 min_per_hr) * {d50} / ({d50} + {ids.po_dose(S)} + "
         f"{ids.mr(S)} * ({solids}))"
     )
+
+
+def _sublingual(sid: str, **changes: object) -> PBPKDefinition:
+    """A definition with a sublingual and an oral route of the drug."""
+    routes = [Route.sublingual(S, fraction=0.3), Route.oral(S)]
+    return _depot(routes, sid, **changes)
+
+
+def test_a_sublingual_dose_splits_into_the_mucosa_and_the_swallowed_part(
+    tmp_path: Path,
+) -> None:
+    """The fraction is absorbed into the venous blood, the rest is swallowed."""
+    result = build(_sublingual("sublingual"), tmp_path)
+    found = _ids(result.flat_path)
+    absorption = ids.depot_absorption("sublingual", S)
+    assert {
+        ids.depot_dose("sublingual", S),
+        ids.depot("sublingual", S),
+        ids.depot_loss("sublingual", S),
+        ids.depot_compartment("sublingual"),
+        ids.depot_application_time("sublingual", S),
+        ids.depot_absorption_rate("sublingual", S),
+        ids.depot_fraction("sublingual", S),
+        ids.sublingual_swallow_rate(S),
+        ids.depot_application("sublingual", S),
+        ids.depot_loss_reaction("sublingual", S),
+        absorption,
+    } <= found
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    reaction = model.getReaction(absorption)
+    assert [p.getSpecies() for p in reaction.getListOfReactants()] == [
+        ids.depot("sublingual", S)
+    ]
+    # the mucosa drains into the venous blood, not into an organ
+    assert [p.getSpecies() for p in reaction.getListOfProducts()] == [
+        ids.pool_species(Pool.VENOUS, S)
+    ]
+    assert load(result)[ids.depot_fraction("sublingual", S)] == 0.3
+    assert ids.depot("sublingual", "drg_m") not in found
+    assert ids.sublingual_swallow_rate(S) == f"R_sl_swallow_{S}"
+    assert ids.depot_dose("sublingual", S) == f"SLDOSE_{S}"
+
+
+def test_a_sublingual_dose_is_absorbed_or_swallowed_and_nothing_is_lost(
+    tmp_path: Path,
+) -> None:
+    """The fraction reaches the body, the rest the oral dose state; the dose is kept.
+
+    With the absorption from the depot switched off the two parts are
+    distinguishable: the depot holds what the mucosa would absorb and the
+    swallowed species counts the rest, which went into the oral dose state.
+    """
+    r = load(build(_sublingual("sublingual_balance"), tmp_path))
+    mmole = 10.0 / r[ids.mr(S)]
+    r[ids.depot_absorption_rate("sublingual", S)] = 0.0
+    r[ids.depot_dose("sublingual", S)] = 10.0
+    assert dose_amount(r, S) == pytest.approx(mmole, rel=1e-12)
+    r.simulate(0, 10, 10)
+    assert r[ids.depot("sublingual", S)] == pytest.approx(mmole, rel=1e-6)
+    assert total_amount(r, S) + dose_amount(r, S) == pytest.approx(mmole, rel=1e-9)
+    # with the absorption on the mucosa takes its fraction and the rest is
+    # swallowed into the oral dose state, so the whole dose is accounted for
+    r.reset()
+    r[ids.depot_dose("sublingual", S)] = 10.0
+    r.simulate(0, 3 * DAY, 100)
+    assert r[ids.depot("sublingual", S)] < 1e-9 * mmole
+    assert r[ids.depot_loss("sublingual", S)] == pytest.approx(0.7 * mmole, rel=1e-4)
+    assert total_amount(r, S) + dose_amount(r, S) == pytest.approx(mmole, rel=1e-9)
+
+
+def test_a_sublingual_route_needs_an_oral_route_of_its_substance() -> None:
+    """The swallowed part goes into the oral dose state, which an oral route makes."""
+    with pytest.raises(ValueError, match="needs an oral route"):
+        _depot([Route.sublingual(S)], "sublingual_alone").validate()
+
+
+def test_a_sublingual_route_has_no_swallowed_fraction() -> None:
+    """The swallowed part of a sublingual dose is the rest of its `fraction`."""
+    with pytest.raises(ValueError, match="only the inhaled route has a swallowed"):
+        Route("sublingual", S, depot=Depot(swallowed=0.5))

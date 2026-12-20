@@ -283,6 +283,7 @@ __all__ = [
     "steady_plasma",
     "steady_rate",
     "steady_vmax",
+    "sublingual_swallow_rate",
     "submodel",
     "tissue_volume_total_ref",
     "transit_reaction",
@@ -1680,7 +1681,7 @@ def sol_dose(s: str) -> str:
     return f"SOLDOSE_{s}"
 
 
-type _DepotKind = Literal["im", "sc", "rectal", "inhaled"]
+type _DepotKind = Literal["im", "sc", "rectal", "inhaled", "sublingual"]
 """The kinds of the depot routes (`Route.kind`)."""
 
 _DEPOT_TOKENS: dict[str, str] = {
@@ -1688,8 +1689,9 @@ _DEPOT_TOKENS: dict[str, str] = {
     "sc": "sc",
     "rectal": "rec",
     "inhaled": "inh",
+    "sublingual": "sl",
 }
-"""The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled."""
+"""The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled, sublingual."""
 
 
 def depot_dose(kind: _DepotKind, s: str) -> str:
@@ -1765,6 +1767,17 @@ def inhaled_swallow_rate(s: str) -> str:
     rule of `PODOSE_<s>`.
     """
     return f"R_inh_swallow_{s}"
+
+
+def sublingual_swallow_rate(s: str) -> str:
+    """The id of the swallowed part of a sublingual dose (mg/min), `R_sl_swallow_<s>`.
+
+    The rate at which the part of the sublingual depot which the oral mucosa
+    does not absorb is swallowed into the oral dose state `PODOSE_<s>`, an
+    assignment rule of the top model which the intestine reads in the rate
+    rule of that dose state.
+    """
+    return f"R_sl_swallow_{s}"
 
 
 def depot_loss(kind: _DepotKind, s: str) -> str:
