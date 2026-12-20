@@ -51,7 +51,18 @@ def flatten_model(path: Path) -> str:
 
 
 def merge_unit_definitions(xml: str) -> str:
-    """Merge equivalent unit copies, preferring unprefixed top-level identifiers.
+    """Merge equivalent unit copies and give a unit of a submodel its name back.
+
+    The flattening prefixes every element of a submodel with the id of that
+    submodel, units included, so the millimetres of mercury of a PD component
+    become `<component>__mmHg`. A unit is a name, not a quantity: two models
+    which define the same unit mean the same thing, and a reader of the flat
+    model - a simulator, a unit registry, a plot of a scan which reads the
+    unit of its variable - should see the unit it knows. Equivalent copies
+    are merged into the unprefixed one, and a prefixed definition which has
+    no such twin is renamed to its own name where no other unit of the flat
+    model carries that name. A collision stays prefixed, which is what the
+    prefix is for.
 
     The native editor does not support deleting unit definitions. Preserve
     namespace prefixes in annotations, package attributes and MathML while
@@ -89,6 +100,23 @@ def merge_unit_definitions(xml: str) -> str:
                     renames[definition.getAttribute("id")] = keep.getAttribute("id")
                     assert definition.parentNode is not None
                     definition.parentNode.removeChild(definition)
+        taken = {
+            definition.getAttribute("id")
+            for definitions in groups.values()
+            for definition in definitions
+            if definition.getAttribute("id") not in renames
+        }
+        for definitions in groups.values():
+            for definition in definitions:
+                uid = definition.getAttribute("id")
+                if uid in renames or "__" not in uid:
+                    continue
+                name = uid.rsplit("__", 1)[1]
+                if not name or name in taken:
+                    continue
+                definition.setAttribute("id", name)
+                renames[uid] = name
+                taken.add(name)
         if not renames:
             return xml
         # Only SBML and MathML references name units of the model. The same

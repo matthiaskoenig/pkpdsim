@@ -20,6 +20,7 @@ from sbmlutils.factory import (
     Port,
     PortType,
     Species,
+    UnitDefinition,
 )
 
 from pkpdsim.pbpk import (
@@ -383,3 +384,46 @@ def test_pd_input_of_a_species_outside_the_id_scheme_raises(
     d = dataclasses.replace(d, chemistry=[*d.chemistry, reaction])
     with pytest.raises(ValueError, match=match):
         compose(d)
+
+
+def _unit_reader(sid: str = "pressure") -> PDComponent:
+    """A PD component which carries a unit definition of its own."""
+
+    class PDU(U):
+        """The units of the component, millimetres of mercury on top of them."""
+
+        mmHg = UnitDefinition("mmHg", "133.322387415 pascal", name="mmHg")
+
+    model = Model(
+        sid,
+        units=PDU,
+        model_units=MODEL_UNITS,
+        objects=[
+            Parameter(
+                "C_drug",
+                0.0,
+                PDU.mM,
+                constant=False,
+                port=Port("C_drug_port", portType=PortType.INPUT_PORT),
+            ),
+            Parameter("SBP", None, PDU.mmHg, constant=False),
+            Parameter("SBP0", 120.0, PDU.mmHg),
+            AssignmentRule("SBP", "SBP0 - (C_drug / 1 mM) * SBP0", PDU.mmHg),
+        ],
+    )
+    return PDComponent(model=model, inputs={"C_drug": ids.arm_free("drg")}, outputs={})
+
+
+def test_a_unit_of_a_component_keeps_its_name_in_the_flat_model(tmp_path: Path) -> None:
+    """A unit of a PD component is not prefixed when its name is free.
+
+    A unit is a name, not a quantity: a reader of the flat model should see
+    `mmHg`, the unit it knows, and not `<component>__mmHg`.
+    """
+    result = build(definition(pd=[_unit_reader()]), tmp_path)
+    document = libsbml.readSBMLFromFile(str(result.flat_path))
+    model = document.getModel()
+    units = {u.getId() for u in model.getListOfUnitDefinitions()}
+    assert "mmHg" in units
+    assert "pressure__mmHg" not in units
+    assert model.getParameter("pressure__SBP").getUnits() == "mmHg"
