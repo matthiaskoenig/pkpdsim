@@ -1223,6 +1223,15 @@ KINDS: dict[str, Kind] = {
         _P, "CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT", domain=NONNEGATIVE
     ),
     "organ_amount": Kind(_P, "AMOUNT_OF_COMPOUND_IN_COMPARTMENT", domain=NONNEGATIVE),
+    # the rate of a reaction of an organ which an observer reads, a result of
+    # the model as the urinary rate is; a reaction may run in both directions,
+    # so its rate is not bounded below
+    "organ_flux": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="rate of a reaction of an organ (amount of compound per time)",
+        domain=REAL,
+    ),
     "plasma_concentration": Kind(_P, "CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE),
     "free_concentration": Kind(
         _P, "UNBOUND_CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE

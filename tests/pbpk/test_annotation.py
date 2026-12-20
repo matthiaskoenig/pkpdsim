@@ -723,6 +723,9 @@ _REAL = [
     "body_weight_change",
     "lobe_growth",
     "observer",
+    # a reaction of an organ which an observer reads may run in both
+    # directions, an exchange of a tissue with its plasma
+    "organ_flux",
     "steady_rate",
 ]
 

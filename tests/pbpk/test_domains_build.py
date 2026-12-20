@@ -506,10 +506,15 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
             ],
         )
         deep = ids.flat(Organ.MUSCLE, "Adeep_drg")
+        rate = ids.flat(Organ.MUSCLE, "DRGDEEP")
         d = definition(
             sid="amounts",
             chemistry=[reaction],
-            observers=[Observer("Adeep_total", deep, U.mmole, "deep amount")],
+            observers=[
+                Observer("Adeep_total", deep, U.mmole, "deep amount"),
+                # the rate of a reaction of an organ, which the organ exposes
+                Observer("Jdeep_total", rate, U.mmole_per_min, "deep rate"),
+            ],
         )
         return d, [(_iv("drg"), DAY)]
 

@@ -1016,6 +1016,17 @@ def organ_species(organ: Organ, local: str) -> str:
     return f"{local[0]}{organ.value}_{local[1:]}"
 
 
+def organ_flux(organ: Organ, local: str) -> str:
+    """The id of the top model of a flux of an organ which an observer reads.
+
+    The organ exposes the rate of one of its reactions as an output, which
+    replaces this parameter of the top model: `J_<o>_<reaction>`, the flux of
+    `LI__TALEX` being `J_li_TALEX`. The reaction keeps its id; the flat model
+    has the reaction `LI__TALEX` and the parameter `J_li_TALEX` of its rate.
+    """
+    return f"J_{organ.value}_{local}"
+
+
 def organ_outflow_bc(organ: Organ, s: str) -> str:
     """The id of the blood cell concentration leaving an organ, `Cout_li_bc_<s>`.
 

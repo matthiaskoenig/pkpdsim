@@ -695,8 +695,13 @@ def _body(
         )
         started |= applied
         outputs = _expose(md, organ, reads.get(organ, {}), boundary.replacements)
+        _fluxes = {str(r.sid) for r in md.reactions or []}
         top.exposed |= {
-            ids.flat(organ, local): ids.organ_species(organ, local)
+            ids.flat(organ, local): (
+                ids.organ_flux(organ, local)
+                if local in _fluxes
+                else ids.organ_species(organ, local)
+            )
             for local in reads.get(organ, {})
         }
         if organ is Organ.SMALL_INTESTINE and definition.readouts:
@@ -1040,6 +1045,7 @@ _EXPOSED = {
         "Unbound concentration",
     ),
     "organ_amount": ("amount", "The species", "Amount of a species"),
+    "organ_flux": ("rate", "The reaction", "Rate of a reaction"),
 }
 """By the kind of an exposed element: the quantity in its names, the start of
 its notes in the organ and the start of its notes in the top model."""
@@ -1080,6 +1086,7 @@ def _expose(
         The outputs by the id of the top model (the local id of the output).
     """
     species = {str(sp.sid): sp for sp in md.species or []}
+    reactions = {str(r.sid) for r in md.reactions or []}
     ruled = {str(r.variable) for r in md.rules or []}
     unbound = {
         str(p.sid)
@@ -1092,13 +1099,13 @@ def _expose(
         flat = ids.flat(organ, local)
         sp = species.get(local)
         if sp is None:
-            if local in unbound:
+            if local in unbound or local in reactions:
                 return None
             return (
-                f"'{flat}', which is no species of the organ '{organ.value}' and no "
-                "unbound concentration `Cu_<part>_<s>` of it (a PD component or an "
-                "observer reads a species or an unbound concentration of an organ "
-                "by its flat id)"
+                f"'{flat}', which is no species, no reaction of the organ "
+                f"'{organ.value}' and no unbound concentration `Cu_<part>_<s>` of "
+                "it (a PD component or an observer reads a species, the rate of a "
+                "reaction or an unbound concentration of an organ by its flat id)"
             )
         if local in inputs:
             return (
@@ -1131,10 +1138,16 @@ def _expose(
     outputs: dict[str, OrganOutput] = {}
     label = organ.name.lower()
     for local in sorted(reads):
-        top_id = ids.organ_species(organ, local)
-        who, verb = _readers(reads[local])
         sp = species.get(local)
-        if sp is None:
+        top_id = (
+            ids.organ_flux(organ, local)
+            if sp is None and local in reactions
+            else ids.organ_species(organ, local)
+        )
+        who, verb = _readers(reads[local])
+        if sp is None and local in reactions:
+            kind, unit = "organ_flux", U.mmole_per_min
+        elif sp is None:
             kind, unit = "unbound_concentration", U.mM
         elif getattr(sp, "hasOnlySubstanceUnits", False):
             kind, unit = "organ_amount", sp.substanceUnits or U.mmole

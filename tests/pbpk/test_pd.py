@@ -334,8 +334,11 @@ def test_pd_without_an_organ_input_is_unchanged(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("organ_species", "match"),
     [
-        ("MU__Cnothing_drg", r"'MU__Cnothing_drg'.*no species of the organ"),
-        ("MU__Vti", r"'MU__Vti'.*no species of the organ"),
+        (
+            "MU__Cnothing_drg",
+            r"'MU__Cnothing_drg'.*no species, no reaction of the organ",
+        ),
+        ("MU__Vti", r"'MU__Vti'.*no species, no reaction of the organ"),
         ("XX__Cti_drg", r"reads the unknown id 'XX__Cti_drg'"),
     ],
     ids=["unknown species", "compartment", "unknown submodel"],
