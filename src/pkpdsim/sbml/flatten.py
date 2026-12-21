@@ -119,6 +119,16 @@ def merge_unit_definitions(xml: str) -> str:
                 taken.add(name)
         if not renames:
             return xml
+        # The merge renames a duplicate to the definition it keeps, and the
+        # un-prefixing may rename that one again, so a reference of the first
+        # follows two steps.
+        for uid in list(renames):
+            seen = {uid}
+            target = renames[uid]
+            while target in renames and target not in seen:
+                seen.add(target)
+                target = renames[target]
+            renames[uid] = target
         # Only SBML and MathML references name units of the model. The same
         # attribute names in third-party annotations belong to their authors.
         distrib = "http://www.sbml.org/sbml/level3/version1/distrib/version1"

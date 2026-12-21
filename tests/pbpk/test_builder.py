@@ -181,6 +181,31 @@ def test_merging_units_preserves_foreign_annotations() -> None:
     assert root.findall(".//{urn:custom}item")[0].get("units") == "sub__volume"
 
 
+def test_a_merged_unit_which_is_un_prefixed_again_keeps_its_references() -> None:
+    """A reference of a merged duplicate follows the un-prefixing of what it kept."""
+    from pkpdsim.sbml.flatten import merge_unit_definitions
+
+    xml = """<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+                   level="3" version="2">
+      <model id="m">
+        <listOfUnitDefinitions>
+          <unitDefinition id="M01__degree"><listOfUnits><unit kind="radian"/></listOfUnits></unitDefinition>
+          <unitDefinition id="M02__degree"><listOfUnits><unit kind="radian"/></listOfUnits></unitDefinition>
+        </listOfUnitDefinitions>
+        <listOfParameters>
+          <parameter id="a" units="M01__degree"/>
+          <parameter id="b" units="M02__degree"/>
+        </listOfParameters>
+      </model>
+    </sbml>"""
+    root = ElementTree.fromstring(merge_unit_definitions(xml))
+    assert [d.get("id") for d in root.findall(".//{*}unitDefinition")] == ["degree"]
+    assert [p.get("units") for p in root.findall(".//{*}parameter")] == [
+        "degree",
+        "degree",
+    ]
+
+
 def test_an_unflattenable_comp_model_is_refused(tmp_path: Path) -> None:
     """The flattening, which does not validate again, refuses what it cannot flatten."""
     comp_path = tmp_path / "comp.xml"
