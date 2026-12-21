@@ -26,6 +26,25 @@ holds `Kpslow` times the concentration of its source in the tissue volume.
 Both are constants of the top model, one value for every organ of the pool,
 which a fit changes.
 
+A pool whose sites are few and whose affinity is high saturates: a drug
+which binds to an enzyme of the tissues (lisinopril to tissue ACE) fills the
+sites at a low dose already, so the bound amount is not proportional to the
+free one and the terminal phase is the release of the sites. Such a pool
+gives its capacity and its dissociation constant instead of a coefficient
+(`capacity`, `kd`; `kp` is then `None`), and its exchange is the mass action
+binding to `Bmaxslow_<s>` sites with `kon = koff/Kdslow_<s>`,
+
+```
+J_slow_<s>: Cti_<s> <-> Cslow_<s>
+  = kslow_<s> * Vti * ((Bmaxslow_<s> - Cslow_<s>) * Cti_<s> / Kdslow_<s> - Cslow_<s>)
+```
+
+with `kslow_<s>` the dissociation rate `koff` (1/min), the capacity
+`Bmaxslow_<s>` the concentration of the sites per litre of tissue (mM) and
+`Kdslow_<s>` the dissociation constant (mM); at equilibrium the pool holds
+the Langmuir isotherm `Cslow = Bmax*Cti/(Kd + Cti)` of its source. The
+capacity of an organ follows its tissue volume, as `kslow_<s>` does.
+
 The plasma form reads the total plasma concentration, as the Kp of a tissue
 does: `Kpslow_<s>` is relative to the total plasma and the rate has no fu,
 so a change of fu (the CKD profile of the binding) changes neither the
@@ -66,9 +85,16 @@ class SlowPool:
             (`OrganCollection`), normalised to a frozenset of `Organ` members
             in `__post_init__`, which is what the field holds afterwards.
         k: the exchange between the tissue and the pool per litre of tissue
-            (1/min), `kslow_<s>`: a number, a `Value` (fitted) or a `Formula`.
+            (1/min), `kslow_<s>`: a number, a `Value` (fitted) or a `Formula`;
+            the dissociation rate `koff` of a saturable pool.
         kp: the concentration of the pool to that of its source at
-            equilibrium (dimensionless), `Kpslow_<s>`.
+            equilibrium (dimensionless), `Kpslow_<s>`; `None` for a
+            saturable pool, which gives `capacity` and `kd` instead.
+        capacity: the concentration of the binding sites per litre of tissue
+            (mM), `Bmaxslow_<s>`, of a saturable pool; `None` for the linear
+            pool of `kp`.
+        kd: the dissociation constant of a saturable pool (mM),
+            `Kdslow_<s>`; `None` for the linear pool of `kp`.
         source: what the pool exchanges with (`SOURCES`): the merged tissue
             `Cti_<s>` (`Part.TISSUE`, the default) or the plasma of the organ
             `Cpl_<s>` (`Part.PLASMA`, a deep space reached through the
@@ -80,8 +106,15 @@ class SlowPool:
     substance: str
     organs: OrganCollection
     k: Q
-    kp: Q
+    kp: Q | None = None
     source: Part | str = Part.TISSUE
+    capacity: Q | None = None
+    kd: Q | None = None
+
+    @property
+    def saturable(self) -> bool:
+        """Whether the pool is the saturable binding of `capacity` and `kd`."""
+        return self.capacity is not None or self.kd is not None
 
     def __post_init__(self) -> None:
         """Normalise the organs to a frozenset of `Organ` members, the source to a `Part`."""
@@ -130,6 +163,27 @@ def check_slow_pools(pools: Iterable[SlowPool], known: set[str]) -> list[str]:
             )
         problems += check_positive(where, "k", p.k)
         problems += check_unit(where, "k", p.k, U.per_min)
-        problems += check_positive(where, "kp", p.kp)
-        problems += check_unit(where, "kp", p.kp, U.dimensionless)
+        if p.saturable:
+            if p.kp is not None:
+                problems.append(
+                    f"{where}: a saturable pool gives 'capacity' and 'kd', not "
+                    "the coefficient 'kp' of a linear pool"
+                )
+            for name, value in (("capacity", p.capacity), ("kd", p.kd)):
+                if value is None:
+                    problems.append(
+                        f"{where}: a saturable pool needs '{name}', the other "
+                        "of 'capacity' and 'kd' is given"
+                    )
+                    continue
+                problems += check_positive(where, name, value)
+                problems += check_unit(where, name, value, U.mM)
+        elif p.kp is None:
+            problems.append(
+                f"{where}: no 'kp': a linear pool needs its coefficient, a "
+                "saturable one 'capacity' and 'kd'"
+            )
+        else:
+            problems += check_positive(where, "kp", p.kp)
+            problems += check_unit(where, "kp", p.kp, U.dimensionless)
     return problems

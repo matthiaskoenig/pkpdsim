@@ -180,6 +180,26 @@ Two optional attributes of `SegmentedIntestine` change the absorption of the seg
 - `fabs`: the fraction of the absorbed flux of every segment which enters the body, the parameter `fabs_<s>` of the top model (as in the single lumen). The rest, `1 - fabs_<s>`, goes from the lumen of the segment into the feces (`J_feces_<seg>_<s>`). The lumen empties as fast as without it, so the onset of the absorption stays and less of the drug enters the body: for a substance with incomplete absorption and a fast onset, which a smaller `ka_<s>` cannot give (it delays the onset and moves the absorption down the intestine).
 - `f_ka_colon`: the factor `f_ka_colon_<s>` of the absorption of the segments of the large intestine (caecum to rectum, the segments of the region `Organ.LARGE_INTESTINE`; the shorthand of the group `colon` of a [regional profile](#regional-absorption)), relative to `ka_<s>*f_area_<seg>`; the area factors stay. For a substance which the colon absorbs less than its area factor gives, or not at all (0): its slow transit otherwise adds a late absorption of what the small intestine left.
 
+`ka_stomach` gives the stomach an absorption, which it otherwise does not
+have: the rate `ka_st_<s>` (1/hr) of the segment itself, which the area
+factor of the stomach does not scale. Only a substance which the model
+names has the parameter and the reaction; the attribute takes one value for
+every substance with an oral route or a value per substance, a number, a
+`Value` or a `Formula`. A peptide of an oral formulation with a permeation
+enhancer is absorbed there, as the oral semaglutide of the SNAC formulation
+is, whose rate is a `Formula` over the SNAC of the gastric lumen.
+
+`fabs_fed` is the factor of the fraction absorbed in the fed state, by
+substance: food which lowers the exposure of a drug beyond the delay of
+the gastric emptying lowers how much of it reaches the enterocyte, and
+the fraction absorbed becomes `fabs_fasted_<s> * (1 + FED*(f_fabs_fed_<s>
+- 1))` (pravastatin, 0.75). Only with `fabs`.
+
+A substance which `ka` names without an oral route is reabsorbed after
+its biliary excretion, and `fabs` and `fabs_fed` take the same substances:
+the rest of its absorbed flux goes into the feces (simvastatin, whose
+metabolites circulate enterohepatically).
+
 `SegmentedIntestine` also takes the transit times of the stomach, both `None`
 by default (the data of the species, human 22.79 min fasted and 63.48 min
 fed):

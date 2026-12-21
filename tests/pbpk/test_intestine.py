@@ -1423,3 +1423,164 @@ def test_the_transporter_of_the_absorption_is_a_known_protein(tmp_path: Path) ->
     )
     with pytest.raises(ValueError, match="unknown protein"):
         build(d, tmp_path)
+
+
+def test_the_stomach_absorbs_what_a_model_gives_it(tmp_path: Path) -> None:
+    """`SegmentedIntestine.ka_stomach` gives the stomach an absorption.
+
+    The stomach of the library absorbs nothing; a substance of
+    `ka_stomach` is absorbed from it at its own rate `ka_st_<s>`, which
+    the area factor of the stomach does not scale - the gastric absorption
+    of a peptide given with a permeation enhancer.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_stomach=Value(2.0, U.per_hr)
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.gastric_absorption("drg")).getValue() == 2.0
+    reactions = {r.getId() for r in model.getListOfReactions()}
+    absorbed = [r for r in reactions if "st" in r and "drg" in r]
+    assert absorbed, "the stomach absorbs nothing"
+
+
+def test_the_stomach_of_a_model_without_the_option_absorbs_nothing(
+    tmp_path: Path,
+) -> None:
+    """Without `ka_stomach` the model has neither the parameter nor the reaction."""
+    d = definition(routes=[Route.iv("drg"), Route.oral("drg")])
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.gastric_absorption("drg")) is None
+
+
+def test_a_gastric_absorption_which_follows_the_lumen(tmp_path: Path) -> None:
+    """A `Formula` for `ka_stomach` is an assignment rule of the intestine.
+
+    A number is a parameter of the top model; a formula may read the lumen
+    of the stomach, so it is a rule of the intestine itself - the
+    enhancement of the absorption of a peptide by a permeation enhancer
+    which is in the stomach with it.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg"), Route.oral("drg_m")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_stomach={
+                        "drg": Formula(
+                            "2 per_hr * Clumen_st_drg_m / (Clumen_st_drg_m + 0.1 mM)",
+                            U.per_hr,
+                        )
+                    }
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    pid = f"GU__{ids.gastric_absorption('drg')}"
+    assert model.getParameter(pid) is not None, "the rate is no element of the gut"
+    assert not model.getParameter(pid).getConstant()
+    assert pid in {r.getVariable() for r in model.getListOfRules()}
+    # the rate is 0 while the stomach holds no enhancer
+    r = CoreRunner(result.flat_path)
+    assert float(r[pid]) == pytest.approx(0.0)
+
+
+def test_food_lowers_the_fraction_absorbed(tmp_path: Path) -> None:
+    """`SegmentedIntestine.fabs_fed` makes the fraction absorbed follow the meal.
+
+    Food which lowers the exposure of a drug beyond the delay of the
+    gastric emptying lowers how much of it reaches the enterocyte: the
+    fraction absorbed becomes `fabs_fasted*(1 + FED*(f_fabs_fed - 1))`.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    fabs=Value(0.5, U.dimensionless),
+                    fabs_fed=Value(0.6, U.dimensionless),
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.fraction_absorbed_fasted("drg")).getValue() == 0.5
+    assert model.getParameter(ids.fraction_absorbed_fed_factor("drg")).getValue() == 0.6
+    fabs = model.getParameter(ids.fraction_absorbed("drg"))
+    assert not fabs.getConstant()
+    assert model.getAssignmentRuleByVariable(ids.fraction_absorbed("drg")) is not None
+
+
+def test_the_fraction_absorbed_without_a_fed_factor_is_a_constant(
+    tmp_path: Path,
+) -> None:
+    """Without `fabs_fed` the fraction absorbed stays one constant parameter."""
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    fabs=Value(0.5, U.dimensionless)
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.fraction_absorbed("drg")).getConstant()
+    assert model.getParameter(ids.fraction_absorbed_fasted("drg")) is None
+
+
+def test_the_fraction_absorbed_of_a_substance_which_only_the_bile_brings(
+    tmp_path: Path,
+) -> None:
+    """`fabs` takes what `ka` takes: a substance reabsorbed after biliary excretion.
+
+    A metabolite which reaches the lumen only through the bile has no
+    oral route; `ka` already names such a substance, and the fraction
+    absorbed belongs with it - the rest of its flux goes into the feces
+    (simvastatin, whose metabolites circulate enterohepatically).
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg"), Route.iv("drg_m")],
+        chemistry=[
+            Transport(
+                sid="BILE_M",
+                organ=Organ.LIVER,
+                substance="drg_m",
+                direction=Direction.EFFLUX,
+                membrane=Membrane.APICAL,
+                kinetics=FirstOrder(k=0.1),
+            )
+        ],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka={"drg": Value(1.0, U.per_hr), "drg_m": Value(0.5, U.per_hr)},
+                    fabs={"drg_m": Value(0.4, U.dimensionless)},
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.absorption("drg_m")).getValue() == 0.5
+    assert model.getParameter(ids.fraction_absorbed("drg_m")).getValue() == 0.4
+    reactions = {r.getId() for r in model.getListOfReactions()}
+    assert any("drg_m" in r and "fece" in r.lower() for r in reactions), sorted(
+        r for r in reactions if "drg_m" in r and r.startswith("GU__")
+    )
+    assert any("drg_m" in r and "abs" in r.lower() for r in reactions), (
+        "the bile brings it back but the lumen does not absorb it"
+    )

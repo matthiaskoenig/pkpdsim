@@ -23,6 +23,8 @@ __all__ = [
     "EXTRA_UNITS",
     "HOUR",
     "KG_PER_MIN",
+    "MG_PER_DAY",
+    "MIN_PER_DAY",
     "ML_PER_MIN_1P73M2",
     "UNIT_LABELS",
     "WEEK",
@@ -58,7 +60,23 @@ KG_PER_MIN = UnitDefinition("kg_per_min", "kg/min", name="kg/min")
 with an effect on the weight (`pkpdsim.pbpk.adipose`); a model defines it only
 when its weight changes."""
 
-EXTRA_UNITS: tuple[UnitDefinition, ...] = (ML_PER_MIN_1P73M2, HOUR, WEEK, KG_PER_MIN)
+MG_PER_DAY = UnitDefinition("mg_per_day", "mg/day", name="mg/day")
+"""Milligram per day, the unit of the nominal release of a drug delivery
+device (`TDRATE_<s>`, `VAGRATE_<s>`); a model defines it only when it has a
+device route (`Route.transdermal`, `Route.vaginal`)."""
+
+MIN_PER_DAY = UnitDefinition("min_per_day", "min/day", name="min/day")
+"""Minute per day, which turns the nominal release of a device into the rate
+of its application; a model defines it only when it has a device route."""
+
+EXTRA_UNITS: tuple[UnitDefinition, ...] = (
+    ML_PER_MIN_1P73M2,
+    HOUR,
+    WEEK,
+    KG_PER_MIN,
+    MG_PER_DAY,
+    MIN_PER_DAY,
+)
 """The units of the library outside `U`: a model defines one when it uses it, as
 the unit of an element or by its id in a formula."""
 
@@ -68,6 +86,8 @@ UNIT_LABELS: Mapping[str, str] = MappingProxyType(
         "hr": "h",
         "week": "week",
         "kg_per_min": "kg/min",
+        "mg_per_day": "mg/day",
+        "min_per_day": "min/day",
     }
 )
 """The text of a unit of `EXTRA_UNITS` on a figure, by the unit id.

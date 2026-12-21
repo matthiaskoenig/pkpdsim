@@ -64,15 +64,15 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 
 | domain | kinds |
 | --- | ---: |
-| `(-inf, inf)` | 5 |
+| `(-inf, inf)` | 6 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 27 |
+| `[0, 1]` | 30 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 173 |
-| none | 36 |
-| all kinds | 246 |
+| `[0, inf)` | 193 |
+| none | 46 |
+| all kinds | 280 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -244,6 +244,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `outflow_lobe` | `[0, inf)` | `TOTAL_VENOUS_CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |
 | `organ_concentration` | `[0, inf)` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |
 | `organ_amount` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `infused_amount` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `organ_flux` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
 | `plasma_concentration` | `[0, inf)` | `CONCENTRATION_IN_PLASMA` |
 | `free_concentration` | `[0, inf)` | `UNBOUND_CONCENTRATION_IN_PLASMA` |
 | `blood_concentration` | `[0, inf)` | `CONCENTRATION_IN_BLOOD` |
@@ -275,6 +277,10 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `metabolism_saturable` | none | `NON_LINEAR_ELIMINATION` |
 | `gut_metabolism` | none | `GUT_METABOLISM` |
 | `metabolism_product` | none |  |
+| `plasma_reaction` | none | `LINEAR_ELIMINATION` |
+| `plasma_reaction_clearance` | `[0, inf)` | `CLEARANCE_RATE` |
+| `plasma_reaction_vmax` | `[0, inf)` | `MAXIMUM_RATE` |
+| `plasma_reaction_km` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `transport` | none | `DISTRIBUTION_PROCESS` |
 | `biliary_excretion` | none | `BILIARY_ELIMINATION` |
 | `renal_secretion` | none | `RENAL_EXCRETION` |
@@ -324,8 +330,36 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `depot_absorption_inhaled` | none | `ABSORPTION` |
 | `depot_loss_inhaled` | none |  |
 | `depot_loss_amount_inhaled` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_transdermal` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_transdermal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_rate_transdermal` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_transdermal` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_transdermal` | none |  |
+| `device_release_transdermal` | `[0, inf)` |  |
+| `depot_absorption_transdermal` | none | `ABSORPTION` |
+| `depot_loss_transdermal` | none |  |
+| `depot_loss_amount_transdermal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_vaginal` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_vaginal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_rate_vaginal` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_vaginal` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_vaginal` | none |  |
+| `device_release_vaginal` | `[0, inf)` |  |
+| `depot_absorption_vaginal` | none | `ABSORPTION` |
+| `depot_loss_vaginal` | none |  |
+| `depot_loss_amount_vaginal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_sublingual` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_sublingual` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_time_sublingual` | `[0, inf)` | `PARAMETER` |
+| `depot_rate_sublingual` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_sublingual` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_sublingual` | none |  |
+| `depot_absorption_sublingual` | none | `ABSORPTION` |
+| `depot_loss_sublingual` | none |  |
+| `depot_loss_amount_sublingual` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `rectal_portal_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `inhaled_swallowed_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
+| `sublingual_swallow_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `inhaled_swallow_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `custom_reaction` | none |  |
 <!-- end generated -->

@@ -113,6 +113,7 @@ __all__ = [
     "bile",
     "bile_reaction",
     "blood",
+    "bmax_slow",
     "bp",
     "buffer_factor",
     "buffer_target",
@@ -131,6 +132,7 @@ __all__ = [
     "depot_fraction",
     "depot_loss",
     "depot_loss_reaction",
+    "device_release",
     "dissolution",
     "dissolution_age",
     "dissolution_clock",
@@ -160,17 +162,21 @@ __all__ = [
     "flat",
     "flow_fraction",
     "fraction_absorbed",
+    "fraction_absorbed_fasted",
+    "fraction_absorbed_fed_factor",
     "fraction_reabsorbed",
     "free",
     "ftissue",
     "fu",
     "fu_ref",
+    "gastric_absorption",
     "hepatic_vein",
     "hepatic_vein_blood",
     "hepatic_vein_free",
     "impairment_activity",
     "impairment_factor",
     "inflow_reaction",
+    "infused",
     "infusion_rate",
     "inhaled_deposited_fraction",
     "inhaled_swallow_rate",
@@ -184,6 +190,7 @@ __all__ = [
     "k_organ",
     "kbc",
     "kbc_exchange",
+    "kd_slow",
     "kdeg",
     "ki",
     "kinact",
@@ -212,6 +219,8 @@ __all__ = [
     "lumen_amount",
     "lumen_conversion_rate",
     "lumen_conversion_reaction",
+    "lumen_infused",
+    "lumen_rate",
     "lumen_volume",
     "mr",
     "mucosa",
@@ -227,6 +236,7 @@ __all__ = [
     "oral_dose_applied",
     "organ_flow",
     "organ_flow_factor",
+    "organ_flux",
     "organ_mass",
     "organ_outflow",
     "organ_outflow_bc",
@@ -277,6 +287,7 @@ __all__ = [
     "steady_plasma",
     "steady_rate",
     "steady_vmax",
+    "sublingual_swallow_rate",
     "submodel",
     "tissue_volume_total_ref",
     "transit_reaction",
@@ -964,6 +975,16 @@ def kp_slow(s: str) -> str:
     return f"Kpslow_{s}"
 
 
+def bmax_slow(s: str) -> str:
+    """The id of the capacity of the saturable slow pool of `s`, `Bmaxslow_<s>` (mM)."""
+    return f"Bmaxslow_{s}"
+
+
+def kd_slow(s: str) -> str:
+    """The id of the dissociation constant of the saturable slow pool of `s`, `Kdslow_<s>` (mM)."""
+    return f"Kdslow_{s}"
+
+
 def slow_reaction(s: str) -> str:
     """The local id of the exchange of `s` between the tissue and its slow pool, `J_slow_<s>`."""
     return f"J_slow_{s}"
@@ -1014,6 +1035,17 @@ def organ_species(organ: Organ, local: str) -> str:
     if local.startswith("Cu_"):
         return f"Cu_{organ.value}_{local.removeprefix('Cu_')}"
     return f"{local[0]}{organ.value}_{local[1:]}"
+
+
+def organ_flux(organ: Organ, local: str) -> str:
+    """The id of the top model of a flux of an organ which an observer reads.
+
+    The organ exposes the rate of one of its reactions as an output, which
+    replaces this parameter of the top model: `J_<o>_<reaction>`, the flux of
+    `LI__TALEX` being `J_li_TALEX`. The reaction keeps its id; the flat model
+    has the reaction `LI__TALEX` and the parameter `J_li_TALEX` of its rate.
+    """
+    return f"J_{organ.value}_{local}"
 
 
 def organ_outflow_bc(organ: Organ, s: str) -> str:
@@ -1628,6 +1660,21 @@ def infusion_rate(s: str) -> str:
     return f"Ri_{s}"
 
 
+def infused(s: str) -> str:
+    """The id of the amount an intravenous infusion has given (mg), `Ainfused_<s>`."""
+    return f"Ainfused_{s}"
+
+
+def lumen_rate(s: str, segment: str) -> str:
+    """The id of the rate of an infusion into a lumen segment (mg/min), `Ri_<s>_<seg>`."""
+    return f"Ri_{s}_{segment}"
+
+
+def lumen_infused(s: str, segment: str) -> str:
+    """The id of the amount a lumen infusion has given (mg), `Ainfused_<s>_<seg>`."""
+    return f"Ainfused_{s}_{segment}"
+
+
 def po_dose(s: str) -> str:
     """The id of the oral dose state of a tablet (mg), `PODOSE_<s>`."""
     return f"PODOSE_{s}"
@@ -1638,7 +1685,9 @@ def sol_dose(s: str) -> str:
     return f"SOLDOSE_{s}"
 
 
-type _DepotKind = Literal["im", "sc", "rectal", "inhaled"]
+type DepotKind = Literal[
+    "im", "sc", "rectal", "inhaled", "sublingual", "transdermal", "vaginal"
+]
 """The kinds of the depot routes (`Route.kind`)."""
 
 _DEPOT_TOKENS: dict[str, str] = {
@@ -1646,16 +1695,19 @@ _DEPOT_TOKENS: dict[str, str] = {
     "sc": "sc",
     "rectal": "rec",
     "inhaled": "inh",
+    "sublingual": "sl",
+    "transdermal": "td",
+    "vaginal": "vag",
 }
-"""The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled."""
+"""The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled, sublingual."""
 
 
-def depot_dose(kind: _DepotKind, s: str) -> str:
+def depot_dose(kind: DepotKind, s: str) -> str:
     """The id of the dose state of a depot route (mg), `IMDOSE_<s>`, `SCDOSE_<s>`, `RECDOSE_<s>`, `INHDOSE_<s>`."""
     return f"{_DEPOT_TOKENS[kind].upper()}DOSE_{s}"
 
 
-def depot(kind: _DepotKind, s: str) -> str:
+def depot(kind: DepotKind, s: str) -> str:
     """The id of the depot of a depot route (mmole), `Aim_<s>`, `Asc_<s>`, `Arec_<s>`, `Ainh_<s>`.
 
     The amount at the site of the administration (muscle, subcutis, rectum,
@@ -1665,7 +1717,7 @@ def depot(kind: _DepotKind, s: str) -> str:
     return f"A{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_compartment(kind: _DepotKind) -> str:
+def depot_compartment(kind: DepotKind) -> str:
     """The id of the compartment of the depots of a route, `Vim`, `Vsc`, `Vrec`, `Vinh`.
 
     A compartment of amounts with the nominal volume 1 l, as the urine.
@@ -1673,17 +1725,17 @@ def depot_compartment(kind: _DepotKind) -> str:
     return f"V{_DEPOT_TOKENS[kind]}"
 
 
-def depot_application_time(kind: _DepotKind, s: str) -> str:
+def depot_application_time(kind: DepotKind, s: str) -> str:
     """The id of the half-life of the application of a depot dose (s), `ti_im_<s>`."""
     return f"ti_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_absorption_rate(kind: _DepotKind, s: str) -> str:
+def depot_absorption_rate(kind: DepotKind, s: str) -> str:
     """The id of the rate of the absorption from a depot (1/hr), `ka_im_<s>`, `ka_rec_<s>`."""
     return f"ka_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_fraction(kind: _DepotKind, s: str) -> str:
+def depot_fraction(kind: DepotKind, s: str) -> str:
     """The id of the fraction of a depot which is absorbed, `f_im_<s>`, `f_rec_<s>`.
 
     The inhaled route has no such fraction: its dose splits into the
@@ -1725,7 +1777,18 @@ def inhaled_swallow_rate(s: str) -> str:
     return f"R_inh_swallow_{s}"
 
 
-def depot_loss(kind: _DepotKind, s: str) -> str:
+def sublingual_swallow_rate(s: str) -> str:
+    """The id of the swallowed part of a sublingual dose (mg/min), `R_sl_swallow_<s>`.
+
+    The rate at which the part of the sublingual depot which the oral mucosa
+    does not absorb is swallowed into the oral dose state `PODOSE_<s>`, an
+    assignment rule of the top model which the intestine reads in the rate
+    rule of that dose state.
+    """
+    return f"R_sl_swallow_{s}"
+
+
+def depot_loss(kind: DepotKind, s: str) -> str:
     """The id of the amount of an injected depot which is not absorbed (mmole), `Aloss_im_<s>`.
 
     The sink of the intramuscular and the subcutaneous depot (degraded at
@@ -1739,7 +1802,18 @@ def depot_loss(kind: _DepotKind, s: str) -> str:
     return f"Aloss_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_application(kind: _DepotKind, s: str) -> str:
+def device_release(kind: DepotKind, s: str) -> str:
+    """The id of the nominal release of a device route (mg/day), `TDRATE_<s>`.
+
+    A device route - a transdermal patch, a vaginal ring - releases its drug
+    at a set rate while it is worn, instead of emptying a dose state: the
+    experiment sets this rate when the device is applied and 0 when it is
+    removed.
+    """
+    return f"{_DEPOT_TOKENS[kind].upper()}RATE_{s}"
+
+
+def depot_application(kind: DepotKind, s: str) -> str:
     """The id of the application of a depot dose into the depot, `J_im_<s>`, `J_rec_<s>`.
 
     Of an inhaled dose (`J_inh_<s>`) the deposited part only, the rest is
@@ -1748,7 +1822,7 @@ def depot_application(kind: _DepotKind, s: str) -> str:
     return dose_reaction(_DEPOT_TOKENS[kind], s)
 
 
-def depot_absorption(kind: _DepotKind, s: str, portal: bool = False) -> str:
+def depot_absorption(kind: DepotKind, s: str, portal: bool = False) -> str:
     """The id of the absorption from a depot, `J_im_abs_<s>`; `J_rec_abs_po_<s>` into the portal vein.
 
     The absorption of the inhaled depot (`J_inh_abs_<s>`) is a reaction of
@@ -1758,7 +1832,7 @@ def depot_absorption(kind: _DepotKind, s: str, portal: bool = False) -> str:
     return f"J_{_DEPOT_TOKENS[kind]}_abs{suffix}_{s}"
 
 
-def depot_loss_reaction(kind: _DepotKind, s: str) -> str:
+def depot_loss_reaction(kind: DepotKind, s: str) -> str:
     """The id of the part of a depot which is not absorbed, into its sink, `J_im_loss_<s>`.
 
     Of an inhaled dose (`J_inh_loss_<s>`) the part which is neither
@@ -1770,6 +1844,16 @@ def depot_loss_reaction(kind: _DepotKind, s: str) -> str:
 def dissolution(s: str) -> str:
     """The id of the rate of the dissolution of a tablet, `Ka_dis_<s>`."""
     return f"Ka_dis_{s}"
+
+
+def fraction_absorbed_fasted(s: str) -> str:
+    """The id of the fraction absorbed in the fasted state, `fabs_fasted_<s>`."""
+    return f"fabs_fasted_{s}"
+
+
+def fraction_absorbed_fed_factor(s: str) -> str:
+    """The id of the factor of the fraction absorbed in the fed state, `f_fabs_fed_<s>`."""
+    return f"f_fabs_fed_{s}"
 
 
 def dissolution_fed_factor(s: str) -> str:
@@ -1815,6 +1899,18 @@ def absorption(s: str) -> str:
     area factor of a segment scales.
     """
     return f"ka_{s}"
+
+
+def gastric_absorption(s: str) -> str:
+    """The id of the rate of the absorption from the stomach, `ka_st_<s>`.
+
+    The stomach of the segmented intestine does not absorb, unless a
+    substance is given one (`SegmentedIntestine.ka_stomach`): the gastric
+    absorption of a peptide given with a permeation enhancer, the oral
+    semaglutide of the SNAC formulation. The area factor of the stomach does
+    not scale it, the rate is that of the segment itself.
+    """
+    return f"ka_st_{s}"
 
 
 def dose_reaction(kind: str, s: str) -> str:

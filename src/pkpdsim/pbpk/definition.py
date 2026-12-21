@@ -28,6 +28,7 @@ from pkpdsim.pbpk.organs import Organ, Part, Pool, as_member, as_organ_keys
 from pkpdsim.pbpk.pd import PDComponent
 from pkpdsim.pbpk.physiology import DEFAULT_POPULATION, Sex
 from pkpdsim.pbpk.placement import turnover_proteins
+from pkpdsim.pbpk.plasma import PlasmaReaction, check_plasma_reactions
 from pkpdsim.pbpk.populations import POPULATIONS
 from pkpdsim.pbpk.pregnancy import Pregnancy
 from pkpdsim.pbpk.proteins import PROTEINS
@@ -197,8 +198,20 @@ class PBPKDefinition:
             each of its organs with the exchange
             `kslow_<s>*Vti*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue
             (the default) or `kslow_<s>*Vti*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)`
-            with the plasma of the organ (`SlowPool.source`); a model without
-            them has none of their elements.
+            with the plasma of the organ (`SlowPool.source`), or, for a
+            saturable pool (`SlowPool.capacity`, `SlowPool.kd`), the mass
+            action binding to its sites,
+            `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
+            Cslow_<s>)`; a model without them has none of their elements.
+        plasma: the reactions of the plasma of the blood (`PlasmaReaction`,
+            `pkpdsim.pbpk.plasma`): a substance which reacts in the plasma
+            itself, not in a tissue - a prodrug hydrolysed by a plasma
+            esterase, the thiol-disulfide exchange of a sulfhydryl drug - has
+            its reaction written into the plasma of every blood pool with one
+            rate law and one set of constants of the top model, `<sid>_<pool>`
+            with the clearance `<sid>_k` per litre of plasma (1/min) or
+            `<sid>_Vmax` and `<sid>_Km`; a model without them has none of
+            their elements.
         circadian: the circadian rhythms of the physiology (`Circadian`,
             `pkpdsim.pbpk.circadian`): the clock time `CLOCK` at the start of
             a simulation and the factors `fcirc_<key>` of the rhythms over the
@@ -257,6 +270,7 @@ class PBPKDefinition:
     deltas: tuple[str, ...] = ()
     readouts: tuple[str, ...] = ()
     slow_pools: Sequence[SlowPool] = ()
+    plasma: Sequence[PlasmaReaction] = ()
     circadian: Circadian | None = None
     pregnancy: Pregnancy | None = None
     adipose: Adipose | None = None
@@ -403,6 +417,12 @@ class PBPKDefinition:
                 (x for d in definitions for x in d.slow_pools),
                 lambda x: x.substance,
             ),
+            plasma=_union(
+                sid,
+                "plasma reaction",
+                (x for d in definitions for x in d.plasma),
+                lambda x: x.sid,
+            ),
             turnover=dict(
                 _union(
                     sid,
@@ -483,6 +503,7 @@ class PBPKDefinition:
         known = {s.sid for s in self.substances}
         problems += self._check_chemistry(known)
         problems += self._check_slow_pools(known)
+        problems += self._check_plasma(known)
         problems += self._check_routes(known)
         problems += self._check_dynamic()
         problems += self._check_observers()
@@ -829,6 +850,23 @@ class PBPKDefinition:
                 problems.append(f"{p.sid}: unknown protein '{p.protein}'")
         return problems
 
+    def _check_plasma(self, known: set[str]) -> list[str]:
+        """Check the plasma reactions: each on its own, then against the chemistry.
+
+        The id of a plasma reaction is an id of the top model, so it is no
+        id of a process of an organ, whose reactions carry the prefix of
+        their organ but whose constants (`<sid>_k`) do not.
+        """
+        problems = check_plasma_reactions(self.plasma, known)
+        organs = {p.sid for p in self.chemistry}
+        for r in self.plasma:
+            if r.sid in organs:
+                problems.append(
+                    f"plasma reaction '{r.sid}': a process of the chemistry has "
+                    "the same id, the constants of the two would collide"
+                )
+        return problems
+
     def _check_slow_pools(self, known: set[str]) -> list[str]:
         """Check the slow pools: each on its own, then its organs.
 
@@ -899,6 +937,10 @@ class PBPKDefinition:
     def _check_routes(self, known: set[str]) -> list[str]:
         """Check the routes: their substances, and the oral route and split of an inhaled one.
 
+        A sublingual dose splits into the part which the oral mucosa absorbs
+        and the rest, which is swallowed into the oral dose state, so a
+        sublingual route needs an oral route of its substance.
+
         An inhaled dose splits into its deposited and its swallowed fraction
         and the rest, which is the loss, so every fraction is between 0 and 1
         and a pair of numbers is at most the dose (a route which states one
@@ -913,6 +955,13 @@ class PBPKDefinition:
             if r.substance not in known
         ]
         oral = {r.substance for r in self.routes if r.kind == "oral"}
+        problems += [
+            f"the sublingual route of '{r.substance}' needs an oral route of "
+            "that substance: the part which the oral mucosa does not absorb is "
+            f"swallowed into the oral dose state '{ids.po_dose(r.substance)}'"
+            for r in self.routes
+            if r.kind == "sublingual" and r.substance not in oral
+        ]
         for r in self.routes:
             if r.kind != "inhaled":
                 continue

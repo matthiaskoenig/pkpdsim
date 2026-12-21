@@ -1,7 +1,7 @@
 # The enzymes and transporters of the PBPK models (human).
 # `uniprot` is the reviewed human UniProtKB accession (UniProt, checked against rest.uniprot.org
-# 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, SULT1A3 and UGT1A6 2026-12-18, SLCO2B1 2026-12-19); `ncit` the NCI Thesaurus concept of the protein
-# (checked against the NCIt EVS API 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, UGT1A6 2026-12-18, SLCO2B1 2026-12-19), left out where NCIt has no concept for the protein (SLC22A6, SLC22A8, UGT1A3, SULT1A3; SULT1A3 2026-12-18).
+# 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, SULT1A3 and UGT1A6 2026-12-18, SLCO2B1 2026-12-19, ADH1B 2026-12-20); `ncit` the NCI Thesaurus concept of the protein
+# (checked against the NCIt EVS API 2026-10-25, ABCC3, ABCC4 and SLC6A8 2026-10-27, CES1, CYP2E1, UGT2B15 and UGT1A3 2026-11-02, CYP3A5 2026-11-04, UGT1A6 2026-12-18, SLCO2B1 2026-12-19, ADH1B 2026-12-20), left out where NCIt has no concept for the protein (SLC22A6, SLC22A8, UGT1A3, SULT1A3, ADH1B; SULT1A3 2026-12-18, ADH1B 2026-12-20: NCIt has Alcohol Dehydrogenase 1C, C111826, but no concept for the 1B isoform).
 #
 # The table holds no abundances: the capacity of a process is a rate of the
 # model, and the ratio of two enzymes of one pathway is a `RateOf` of the first
@@ -81,6 +81,10 @@ ncit = "C105574"
 name = "UDP-glucuronosyltransferase 1A9"
 uniprot = "O60656"
 ncit = "C105864"
+
+[proteins.UGT2B4]
+name = "UDP-glucuronosyltransferase 2B4"
+uniprot = "P06133"
 
 [proteins.UGT2B7]
 name = "UDP-glucuronosyltransferase 2B7"
@@ -183,6 +187,10 @@ ncit = "C116036"
 name = "Cytochrome P450 2E1"
 uniprot = "P05181"
 ncit = "C16485"
+
+[proteins.ADH1B]
+name = "Alcohol dehydrogenase 1B"
+uniprot = "P00325"
 
 [proteins.UGT2B15]
 name = "UDP-glucuronosyltransferase 2B15"

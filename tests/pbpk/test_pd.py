@@ -20,11 +20,15 @@ from sbmlutils.factory import (
     Port,
     PortType,
     Species,
+    UnitDefinition,
 )
 
 from pkpdsim.pbpk import (
     MODEL_UNITS,
+    Binding,
     CustomReaction,
+    Formula,
+    ModelParameter,
     Organ,
     Part,
     PDComponent,
@@ -33,6 +37,7 @@ from pkpdsim.pbpk import (
     ids,
 )
 from pkpdsim.pbpk.builder import build, compose
+from pkpdsim.sbml.domains import NONNEGATIVE
 
 from .conftest import cardiac_pd, definition, load
 
@@ -334,8 +339,11 @@ def test_pd_without_an_organ_input_is_unchanged(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("organ_species", "match"),
     [
-        ("MU__Cnothing_drg", r"'MU__Cnothing_drg'.*no species of the organ"),
-        ("MU__Vti", r"'MU__Vti'.*no species of the organ"),
+        (
+            "MU__Cnothing_drg",
+            r"'MU__Cnothing_drg'.*no species, no reaction of the organ",
+        ),
+        ("MU__Vti", r"'MU__Vti'.*no species, no reaction of the organ"),
         ("XX__Cti_drg", r"reads the unknown id 'XX__Cti_drg'"),
     ],
     ids=["unknown species", "compartment", "unknown submodel"],
@@ -380,3 +388,81 @@ def test_pd_input_of_a_species_outside_the_id_scheme_raises(
     d = dataclasses.replace(d, chemistry=[*d.chemistry, reaction])
     with pytest.raises(ValueError, match=match):
         compose(d)
+
+
+def _unit_reader(sid: str = "pressure") -> PDComponent:
+    """A PD component which carries a unit definition of its own."""
+
+    class PDU(U):
+        """The units of the component, millimetres of mercury on top of them."""
+
+        mmHg = UnitDefinition("mmHg", "133.322387415 pascal", name="mmHg")
+
+    model = Model(
+        sid,
+        units=PDU,
+        model_units=MODEL_UNITS,
+        objects=[
+            Parameter(
+                "C_drug",
+                0.0,
+                PDU.mM,
+                constant=False,
+                port=Port("C_drug_port", portType=PortType.INPUT_PORT),
+            ),
+            Parameter("SBP", None, PDU.mmHg, constant=False),
+            Parameter("SBP0", 120.0, PDU.mmHg),
+            AssignmentRule("SBP", "SBP0 - (C_drug / 1 mM) * SBP0", PDU.mmHg),
+        ],
+    )
+    return PDComponent(model=model, inputs={"C_drug": ids.arm_free("drg")}, outputs={})
+
+
+def test_a_unit_of_a_component_keeps_its_name_in_the_flat_model(tmp_path: Path) -> None:
+    """A unit of a PD component is not prefixed when its name is free.
+
+    A unit is a name, not a quantity: a reader of the flat model should see
+    `mmHg`, the unit it knows, and not `<component>__mmHg`.
+    """
+    result = build(definition(pd=[_unit_reader()]), tmp_path)
+    document = libsbml.readSBMLFromFile(str(result.flat_path))
+    model = document.getModel()
+    units = {u.getId() for u in model.getListOfUnitDefinitions()}
+    assert "mmHg" in units
+    assert "pressure__mmHg" not in units
+    assert model.getParameter("pressure__SBP").getUnits() == "mmHg"
+
+
+def test_a_binding_which_changes_during_a_simulation(tmp_path: Path) -> None:
+    """`Binding.dynamic` drives `fu_ref_<s>` by an expression.
+
+    The reference value stays the number of the partition coefficients and
+    of the scaling of the impairments; the expression, over a parameter
+    which a PD component writes, drives the parameter itself, so the
+    fraction unbound changes while the simulation runs.
+    """
+    pd = dataclasses.replace(cardiac_pd(), outputs={"f_cardiac": "f_shbg"})
+    d = definition(
+        pd=[pd],
+        parameters=[
+            ModelParameter(
+                "f_shbg", 1.0, U.dimensionless, domain=NONNEGATIVE, name="SHBG"
+            )
+        ],
+    )
+    binding = Binding(
+        fu=0.2, dynamic=Formula("0.2 dimensionless / f_shbg", U.dimensionless)
+    )
+    # the binding of the metabolite, which the component does not read: a
+    # component which read the unbound concentration of the substance whose
+    # binding it changes would be a circular dependency
+    s = dataclasses.replace(d.substances[1], binding=binding)
+    d = dataclasses.replace(d, substances=[d.substances[0], s])
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    fu_ref = ids.fu_ref(s.sid)
+    assert not model.getParameter(fu_ref).getConstant()
+    rules = {r.getVariable() for r in model.getListOfRules()}
+    assert fu_ref in rules
+    # the fraction unbound itself follows, it is no initial assignment
+    assert ids.fu(s.sid) in rules

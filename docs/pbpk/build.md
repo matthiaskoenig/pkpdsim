@@ -158,6 +158,12 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Cslow_<s>` | the slow (deep) pool of the tissue of an organ (`SlowPool`, local id) | `ids.slow_species(s)` |
 | `kslow_<s>` | the exchange of the slow pool per litre of tissue (1/min) | `ids.kslow(s)` |
 | `Kpslow_<s>` | the slow pool to tissue coefficient at equilibrium | `ids.kp_slow(s)` |
+| `Bmaxslow_<s>` | the capacity of a saturable slow pool per litre of tissue (mM) | `ids.bmax_slow(s)` |
+| `Kdslow_<s>` | the dissociation constant of a saturable slow pool (mM) | `ids.kd_slow(s)` |
+| `<sid>_<pool>` | a reaction of a substance in the plasma of a blood pool (`PlasmaReaction`), `DRG2MET_ve` | |
+| `<sid>_k` | the clearance of a plasma reaction per litre of plasma (1/min) | |
+| `<sid>_Vmax`, `<sid>_Km` | the saturable rate law of a plasma reaction (mmole/min/l, mM) | |
+| `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
 | `Kbc_<s>` | the blood cell to plasma coefficient | `ids.kbc(s)` |
@@ -173,11 +179,17 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Css_<o>_<s>` | the plasma of the organ of a saturable process at the solved steady state (mM) | `ids.steady_plasma(o, s)` |
 | `IVDOSE_<s>` | the intravenous dose state (mg) | `ids.iv_dose(s)` |
 | `Ri_<s>` | the intravenous infusion (mg/min) | `ids.infusion_rate(s)` |
+| `Ainfused_<s>` | the amount an intravenous infusion has given (mg) | `ids.infused(s)` |
+| `Ri_<s>_<seg>` | the infusion into a lumen segment (mg/min) | `ids.lumen_rate(s, seg)` |
+| `Ainfused_<s>_<seg>` | the amount a lumen infusion has given (mg) | `ids.lumen_infused(s, seg)` |
 | `PODOSE_<s>` | the oral dose state of a tablet (mg) | `ids.po_dose(s)` |
 | `SOLDOSE_<s>` | the oral dose state of a solution (mg) | `ids.sol_dose(s)` |
-| `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |
+| `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `SLDOSE_<s>` sublingual (`"sublingual"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |
 | `Ka_dis_<s>` | the first order dissolution of a tablet (1/hr) | `ids.dissolution(s)` |
 | `ka_<s>` | the absorption rate constant of the small intestine (1/hr) | `ids.absorption(s)` |
+| `ka_st_<s>` | the absorption rate constant of the stomach (1/hr), of a substance which the model gives one (`SegmentedIntestine.ka_stomach`); the stomach absorbs nothing without it | `ids.gastric_absorption(s)` |
+| `fabs_fasted_<s>` | the fraction absorbed in the fasted state, of a substance with a `fabs_fed` factor; this is the value a fit adjusts | `ids.fraction_absorbed_fasted(s)` |
+| `f_fabs_fed_<s>` | the factor of the fraction absorbed in the fed state (`SegmentedIntestine.fabs_fed`); the fraction is `fabs_fasted_<s>*(1 + FED*(f_fabs_fed_<s> - 1))` | `ids.fraction_absorbed_fed_factor(s)` |
 | `Clumen_<seg>_<s>` | the dissolved substance in a lumen segment | `ids.lumen(s, seg)` |
 | `Cmu_<seg>_<s>` | the mucosa (enterocytes) of a segment | `ids.mucosa(s, seg)` |
 | `V<o>` | the volume of an organ (tissue and blood) | `ids.organ_volume(o)` |
@@ -318,6 +330,8 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `f_inh_deposited_<s>` | the fraction of an inhaled dose which is deposited in the lung | `ids.inhaled_deposited_fraction(s)` |
 | `f_inh_swallowed_<s>` | the fraction of an inhaled dose which is swallowed, added to `PODOSE_<s>` | `ids.inhaled_swallowed_fraction(s)` |
 | `R_inh_swallow_<s>` | the swallowed part of an inhaled dose (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.inhaled_swallow_rate(s)` |
+| `TDRATE_<s>` | the nominal release of a device route (mg/day) while the device is worn, `VAGRATE_<s>` of a vaginal ring (`"vaginal"`); a device has no dose state, the experiment sets the rate on application and 0 on removal | `ids.device_release("transdermal", s)` |
+| `R_sl_swallow_<s>` | the part of a sublingual dose which the oral mucosa does not absorb (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.sublingual_swallow_rate(s)` |
 | `fabs_<s>` | the fraction of the absorbed flux which enters the body | `ids.fraction_absorbed(s)` |
 | `f_ka_colon_<s>` | the factor of the absorption in the large intestine (segmented intestine) | `ids.colon_absorption_factor(s)` |
 | `f_ka_<seg>_<s>` | the factor of the absorption in a lumen segment, the regional absorption profile (segmented intestine) | `ids.regional_absorption_factor(s, seg)` |

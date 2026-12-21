@@ -9,6 +9,7 @@ the mucosa) before it builds.
 from dataclasses import replace
 
 from sbmlutils.factory import (
+    AssignmentRule,
     Compartment,
     Parameter,
     PortType,
@@ -26,6 +27,7 @@ from pkpdsim.pbpk.organ import StandardBuilder
 from pkpdsim.pbpk.organ_builder import ONE
 from pkpdsim.pbpk.organs import Organ, Part
 from pkpdsim.pbpk.parts import Parts
+from pkpdsim.pbpk.placement import formula_ids
 from pkpdsim.pbpk.routes import (
     Route,
     dissolution_inputs,
@@ -46,7 +48,7 @@ from pkpdsim.pbpk.variants.lumen_options import LumenConversion
 from pkpdsim.pbpk.variants.segments import SMALL, Segment
 from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.units import U
-from pkpdsim.sbml.values import Value
+from pkpdsim.sbml.values import Formula, Q, Value
 
 __all__ = ["LumenBuilder"]
 
@@ -86,6 +88,7 @@ class LumenBuilder(StandardBuilder):
         conversions: the conversions of a substance into another in the
             lumen (`LumenConversion`).
         oral: the oral routes by (kind, substance).
+        lumen_routes: the infusions into a lumen segment.
         bile: the substances excreted into the bile.
         luminal: the substances which reach the lumen.
         mucosal: the substances with mucosa species.
@@ -93,6 +96,14 @@ class LumenBuilder(StandardBuilder):
             substance, by its id; its segments absorb with the activity
             factor `f_<protein>` of the organ, so an inhibition or an
             induction of the transporter changes the absorption.
+        gastric: the absorption from the stomach of the substances which it
+            absorbs (`SegmentedIntestine.ka_stomach`), their own rate
+            `ka_st_<s>`, which the area factor of the stomach does not
+            scale: the gastric absorption of a peptide given with a
+            permeation enhancer. A number or a `Value` is a parameter of the
+            top model which the stomach reads; a `Formula` is an assignment
+            rule of the intestine itself, so that it may read the lumen (the
+            enhancement by a permeation enhancer which is in the stomach).
         t_stomach: the transit time of the stomach of the model, which
             replaces the one of the data of the species; `None` keeps it.
         t_stomach_fed: the transit time of the stomach in the fed state of
@@ -107,7 +118,9 @@ class LumenBuilder(StandardBuilder):
     regional: dict[str, frozenset[str]]
     conversions: tuple[LumenConversion, ...]
     ka_protein: dict[str, str]
+    gastric: dict[str, Q]
     oral: dict[tuple[str, str], Route]
+    lumen_routes: tuple[Route, ...] = ()
     bile: set[str]
     luminal: set[str]
     mucosal: set[str]
@@ -322,29 +335,39 @@ class LumenBuilder(StandardBuilder):
         return pid
 
     def _swallowed_input(self, sid: str) -> str | None:
-        """The swallowed part of an inhaled dose of a substance (mg/min), `None` without one.
+        """The swallowed part of an inhaled or sublingual dose (mg/min), `None` without one.
 
-        The rate `R_inh_swallow_<s>` of the top model
+        The rates `R_inh_swallow_<s>` and `R_sl_swallow_<s>` of the top model
         (`pkpdsim.pbpk.routes`), which the rate rule of the oral dose state
-        adds: the swallowed part of an inhaled dose is the undissolved drug
-        in the stomach, as a tablet is.
+        adds: the swallowed part of an inhaled dose, and the part of a
+        sublingual dose which the oral mucosa does not absorb, are the
+        undissolved drug in the stomach, as a tablet is. A substance with
+        both routes gets their sum.
         """
-        if not any(r.kind == "inhaled" and r.substance == sid for r in self.ctx.routes):
+        rates = []
+        for kind, which in (
+            ("inhaled", ids.inhaled_swallow_rate),
+            ("sublingual", ids.sublingual_swallow_rate),
+        ):
+            if not any(r.kind == kind and r.substance == sid for r in self.ctx.routes):
+                continue
+            pid = which(sid)
+            self.parameters[pid] = Parameter(
+                pid,
+                0.0,
+                U.mg_per_min,
+                constant=False,
+                name=f"swallowed dose rate {sid} ({kind}) [mg/min]",
+                sboTerm=_SBO_PARAMETER,
+                notes=f"Swallowed part of the {kind} dose of the body, replaced "
+                "by it; the intestine adds it to the oral dose state.",
+                port=_Port(f"{pid}_port", portType=PortType.INPUT_PORT),
+            )
+            self.replacements[pid] = pid
+            rates.append(pid)
+        if not rates:
             return None
-        pid = ids.inhaled_swallow_rate(sid)
-        self.parameters[pid] = Parameter(
-            pid,
-            0.0,
-            U.mg_per_min,
-            constant=False,
-            name=f"swallowed dose rate {sid} (inhaled) [mg/min]",
-            sboTerm=_SBO_PARAMETER,
-            notes="Swallowed part of the inhaled dose of the body, replaced by "
-            "it; the intestine adds it to the oral dose state.",
-            port=_Port(f"{pid}_port", portType=PortType.INPUT_PORT),
-        )
-        self.replacements[pid] = pid
-        return pid
+        return " + ".join(rates)
 
     def _absorbed_into(self, s: Substance, parts: Parts, seg: Segment) -> str:
         """The species the absorbed drug enters: the mucosa, else the plasma of the wall."""
@@ -385,12 +408,67 @@ class LumenBuilder(StandardBuilder):
             )
             if seg.absorbs or self.single:
                 self._absorption(s, parts, seg, c, feces, ka)
+            elif seg.token == "st" and sid in self.gastric:
+                # the stomach of a substance which it absorbs, at its own
+                # rate and without the area factor of the segment
+                self._absorption(s, parts, seg, c, feces, self._gastric_rate(sid))
         self._bile(s, lumen[0 if self.single else 1])
         tablet = self.oral.get(("oral", sid))
         if tablet is not None:
             self._tablet(s, tablet, lumen, feces)
         if ("oral_solution", sid) in self.oral:
             self._solution(s, lumen[0])
+        tokens = {str(seg.token): lumen[i] for i, seg in enumerate(self.segments)}
+        for route in self.lumen_routes:
+            if route.substance == sid:
+                self._lumen_infusion(s, route, tokens)
+
+    def _gastric_rate(self, sid: str) -> str:
+        """The id of the absorption from the stomach of a substance it absorbs.
+
+        A number or a `Value` is the parameter `ka_st_<s>` of the top model,
+        which the intestine reads through an input port; a `Formula` is the
+        assignment rule of the intestine itself, whose other ids are inputs
+        of the top model, so that it may read the lumen of the stomach (the
+        enhancement by a permeation enhancer which is in it).
+        """
+        pid = ids.gastric_absorption(sid)
+        q = self.gastric[sid]
+        name = f"absorption stomach {sid} [1/hr]"
+        if not isinstance(q, Formula):
+            return self._input(pid, U.per_hr, name)
+        local = (
+            set(self.parameters)
+            | set(self.compartments)
+            | set(self.species)
+            # the lumen of every substance and segment, which the species of
+            # a substance the loop has not reached yet is not yet among
+            | {
+                ids.lumen(x.sid, seg.token)
+                for x in self.ctx.substances
+                for seg in self.segments
+            }
+            | {ids.lumen_volume(seg.token) for seg in self.segments}
+        )
+        for symbol in sorted(formula_ids(q.expression)):
+            if symbol not in local and symbol != "time":
+                self._input(symbol, None, symbol)
+        self.parameters[pid] = self._annotate(
+            Parameter(
+                pid,
+                None,
+                U.per_hr,
+                constant=False,
+                name=name,
+                sboTerm=_SBO_PARAMETER,
+                notes=(q.notes or "")
+                + f"\n\nAbsorption from the stomach: `{pid} = {q.expression}`.",
+            ),
+            kind="absorption_rate",
+            segment="st",
+        )
+        self.rules.append(AssignmentRule(pid, q.expression, U.per_hr, name=name))
+        return pid
 
     def _absorption(
         self, s: Substance, parts: Parts, seg: Segment, c: str, feces: str, ka: str
@@ -533,6 +611,35 @@ class LumenBuilder(StandardBuilder):
         )
         self.rate_rules.append(
             RateRule(dose, f"-{reaction} * {mr}", U.mg_per_min, name=f"oral dose {sid}")
+        )
+
+    def _lumen_infusion(
+        self, s: Substance, route: Route, tokens: dict[str, str]
+    ) -> None:
+        """The infusion of a substance into a segment of the lumen through a tube.
+
+        Raises:
+            ValueError: if the route names no segment of the intestine.
+        """
+        sid, seg = s.sid, route.segment
+        if seg is None or seg not in tokens:
+            raise ValueError(
+                f"The lumen route of '{sid}' names the segment '{seg}', which is "
+                f"no segment of the intestine; its segments are {sorted(tokens)}."
+            )
+        ri = self._input(
+            ids.lumen_rate(sid, seg),
+            U.mg_per_min,
+            f"infusion rate {sid} into the lumen {seg} [mg/min]",
+        )
+        mr = self._input(ids.mr(sid), U.g_per_mole, f"molecular weight {sid} [g/mole]")
+        self._reaction(
+            ids.dose_reaction(f"lumen_{seg}", sid),
+            f"-> {tokens[seg]}",
+            f"{ri} / {mr}",
+            f"infusion {sid} into the lumen {seg}",
+            kind="oral_application",
+            segment=seg,
         )
 
     def _tablet(self, s: Substance, route: Route, lumen: list[str], feces: str) -> None:

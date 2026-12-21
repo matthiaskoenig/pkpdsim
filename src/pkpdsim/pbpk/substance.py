@@ -11,6 +11,7 @@ from pkpdsim.pbpk.organs import Organ, as_member, as_organ_keys, as_organs
 from pkpdsim.pbpk.proteins import Induction, Inhibition, Stabilisation
 from pkpdsim.sbml.values import (
     DIFFUSION_UNITS,
+    Formula,
     Q,
     Value,
     check_literals,
@@ -35,7 +36,16 @@ class Binding:
     """The binding to plasma proteins.
 
     Attributes:
-        fu: the fraction unbound in plasma.
+        fu: the fraction unbound in plasma of the reference individual.
+        dynamic: the fraction unbound as an expression, for a substance whose
+            binding changes during a simulation - a drug which induces or
+            displaces its binding protein, the sex hormone binding globulin
+            of a contraceptive. `fu` is then the reference value, which the
+            partition coefficients and the scaling of the impairments use,
+            and the expression drives `fu_<s>` itself. It reads the
+            parameters of the top model, so what makes it change must be one
+            of them: a parameter of the definition which a PD component
+            writes, or one of `PBPKDefinition.dynamic`.
         protein: the binding protein.
         ckd: whether the CKD factor of the binding acts on the fu of the
             substance (the CKD profile of albumin or alpha-1-acid
@@ -49,6 +59,7 @@ class Binding:
     fu: Q
     protein: Literal["albumin", "agp", "unknown"] = "unknown"
     ckd: bool = True
+    dynamic: Formula | None = None
 
     def __post_init__(self) -> None:
         """Check the protein against its choices."""

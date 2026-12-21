@@ -7,7 +7,7 @@ A `Substance` is a short id, a name, a molecular weight and the mechanism flags 
 | `sid` | `str` | | the id, unique over all models; a metabolite takes the prefix of its parent (`api_m2`) |
 | `name`, `mr` | `str`, number | | the name and the molecular weight (g/mole), `Mr_<s>` |
 | `annotations` | list of `(BQB, resource)` | | the ChEBI, PubChem and NCIT terms of the species of the substance |
-| `binding` | `Binding(fu, protein, ckd=True)` | `fu = 1` | protein binding: `fu_ref_<s>`, and `fu_<s>` which follows the binding protein in impairment |
+| `binding` | `Binding(fu, protein, ckd=True, dynamic=None)` | `fu = 1` | protein binding: `fu_ref_<s>`, and `fu_<s>` which follows the binding protein in impairment |
 | `erythrocytes` | `Erythrocytes(mode, bp, kbc, k_exchange)` | no blood cells, `BP = 1 - HCT` | the distribution into the erythrocytes, in equilibrium or kinetic |
 | `distribution` | `Kp(...)` or `KpMethod(...)` | vascular only | the distribution into the tissues: one Kp with overrides, or a Kp method |
 | `excretion` | `Excretion(urine, fraction_reabsorbed, reabsorption)` | the default `Excretion()`: no filtration | glomerular filtration `fu*GFR` into the urine, a constant reabsorbed fraction or a saturable reabsorption (`ThresholdReabsorption(threshold, n)`) |
@@ -21,6 +21,8 @@ The routes are declared on the definition (`PBPKDefinition.routes`), not on the 
 ## Protein binding
 
 `Binding(fu=0.13, protein="albumin")` gives the fraction unbound in plasma of the healthy individual, `fu_ref_<s>`, and the binding protein: `albumin`, `agp` (alpha-1-acid glycoprotein) or `unknown`. The unbound fraction which every rate reads, `fu_<s>`, is an initial assignment of `fu_ref_<s>` and the impairment: the binding protein falls in liver cirrhosis, and in chronic kidney disease the binding follows the CKD profile of the protein (albumin falls, so fu rises; alpha-1-acid glycoprotein rises, so fu falls) or, for an unknown protein, the binding capacity of the plasma proteins (see [Impairment](impairment.md#binding-in-chronic-kidney-disease)); `ckd=False` keeps the substance free of the CKD factor of the binding, for a substance whose binding is measured unchanged in renal impairment (apixaban: 92-94 % bound in healthy and ESRD subjects), so that only the factor of its binding protein (cirrhosis) acts on fu; healthy, `fu_<s> = fu_ref_<s>`. Fit `fu_ref_<s>`, not `fu_<s>`.
+
+`Binding(fu=0.013, dynamic=Formula("1 dimensionless / (1 dimensionless + KA_alb + KA_shbg * f_shbg)", U.dimensionless))` is the binding of a substance which changes while the simulation runs - a drug which induces or displaces its binding protein, the sex hormone binding globulin of a contraceptive. `fu` stays the reference value, the number which the partition coefficients and the scaling of the impairments use; the expression drives `fu_ref_<s>` itself, which becomes an assignment rule, and so do `fu_<s>` and everything downstream of it. The expression reads the parameters of the top model, so what makes it change is one of them: a parameter of the definition which a PD component writes, or one of `PBPKDefinition.dynamic`. A component which reads the unbound concentration of the very substance whose binding it changes is a circular dependency, which libSBML refuses.
 
 ## Erythrocytes
 

@@ -64,6 +64,7 @@ from pkpdsim.pbpk.physiology import (
     physiology_objects,
     reference_individual,
 )
+from pkpdsim.pbpk.plasma import PlasmaReaction
 from pkpdsim.pbpk.pregnancy import Pregnancy
 from pkpdsim.pbpk.proteins import (
     PROTEINS,
@@ -216,6 +217,7 @@ __all__ = [
     "PDComponent",
     "Part",
     "Parts",
+    "PlasmaReaction",
     "Pool",
     "Pregnancy",
     "PrescribedFlow",

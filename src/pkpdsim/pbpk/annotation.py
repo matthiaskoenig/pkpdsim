@@ -386,8 +386,31 @@ _DEPOT_ROUTES: dict[str, _DepotRoute] = {
         "uberon/UBERON:0002048",  # lung
         "inhaled",
     ),
+    "transdermal": _DepotRoute(
+        None,
+        "ncit/C38305",  # transdermal route of administration
+        "uberon/UBERON:0002097",  # skin of body
+        "transdermal",
+    ),
+    "vaginal": _DepotRoute(
+        None,
+        "ncit/C38313",  # vaginal route of administration
+        "uberon/UBERON:0000996",  # vagina
+        "vaginal",
+    ),
+    "sublingual": _DepotRoute(
+        None,
+        "ncit/C38300",  # sublingual route of administration
+        "uberon/UBERON:0001723",  # tongue
+        "sublingual",
+    ),
 }
 """The depot routes by the kind of `Route`."""
+
+_DEVICE_ROUTES = frozenset({"transdermal", "vaginal"})
+"""The depot routes of a device, which releases at a rate while it is worn
+(`pkpdsim.pbpk.routes.DEVICE`): they have no dose state, so no application
+time, and they carry the nominal release of the device instead."""
 
 
 def _depot_kinds() -> dict[str, Kind]:
@@ -426,12 +449,18 @@ def _depot_kinds() -> dict[str, Kind]:
                 terms=prop,
                 domain=NONNEGATIVE,
             ),
-            f"depot_time_{key}": Kind(
-                _P,
-                "PARAMETER",
-                terms=prop,
-                requested="application time of a depot dose",
-                domain=NONNEGATIVE,
+            **(
+                {}
+                if key in _DEVICE_ROUTES
+                else {
+                    f"depot_time_{key}": Kind(
+                        _P,
+                        "PARAMETER",
+                        terms=prop,
+                        requested="application time of a depot dose",
+                        domain=NONNEGATIVE,
+                    )
+                }
             ),
             f"depot_rate_{key}": Kind(
                 SBO.FORWARD_RATE_CONSTANT,
@@ -443,6 +472,19 @@ def _depot_kinds() -> dict[str, Kind]:
                 _P, "UPTAKE_FRACTION_TO_BLOOD", terms=prop, domain=FRACTION
             ),
             f"depot_application_{key}": Kind(_T, None, terms=part, requested=requested),
+            **(
+                {
+                    f"device_release_{key}": Kind(
+                        _P,
+                        None,
+                        terms=prop,
+                        requested=("nominal release rate of a drug delivery device"),
+                        domain=NONNEGATIVE,
+                    )
+                }
+                if key in _DEVICE_ROUTES
+                else {}
+            ),
             f"depot_absorption_{key}": Kind(_T, "ABSORPTION", terms=part),
             f"depot_loss_{key}": (
                 Kind(_T, "FECAL_EXCRETION", terms=part)
@@ -1223,6 +1265,23 @@ KINDS: dict[str, Kind] = {
         _P, "CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT", domain=NONNEGATIVE
     ),
     "organ_amount": Kind(_P, "AMOUNT_OF_COMPOUND_IN_COMPARTMENT", domain=NONNEGATIVE),
+    # the rate of a reaction of an organ which an observer reads, a result of
+    # the model as the urinary rate is; a reaction may run in both directions,
+    # so its rate is not bounded below
+    # the amount an intravenous infusion has given, a result of the model
+    "infused_amount": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        terms=((BQB.IS_PART_OF, pbpko("INTRAVENOUS_INFUSION_EXPOSURE")),),
+        requested="amount given by an intravenous infusion up to a time",
+        domain=NONNEGATIVE,
+    ),
+    "organ_flux": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="rate of a reaction of an organ (amount of compound per time)",
+        domain=REAL,
+    ),
     "plasma_concentration": Kind(_P, "CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE),
     "free_concentration": Kind(
         _P, "UNBOUND_CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE
@@ -1355,6 +1414,31 @@ KINDS: dict[str, Kind] = {
     "metabolism_product": Kind(
         SBO.BIOCHEMICAL_REACTION, None, terms=((BQB.IS_PART_OF, "go/GO:0008152"),)
     ),
+    # a reaction of a substance in the plasma of a blood pool
+    "plasma_reaction": Kind(
+        SBO.BIOCHEMICAL_REACTION,
+        "LINEAR_ELIMINATION",
+        requested="chemical reaction in the plasma",
+        terms=((BQB.IS, "go/GO:0008152"),),  # metabolic process
+    ),
+    "plasma_reaction_clearance": Kind(
+        SBO.KINETIC_CONSTANT,
+        "CLEARANCE_RATE",
+        requested="clearance per volume of plasma of a plasma reaction",
+        domain=NONNEGATIVE,
+    ),
+    "plasma_reaction_vmax": Kind(
+        SBO.MAXIMAL_VELOCITY,
+        "MAXIMUM_RATE",
+        requested="maximal rate per volume of plasma of a plasma reaction",
+        domain=NONNEGATIVE,
+    ),
+    "plasma_reaction_km": Kind(
+        SBO.MICHAELIS_CONSTANT,
+        _BIOCHEM,
+        requested="Michaelis constant",
+        domain=NONNEGATIVE,
+    ),
     "transport": Kind(
         _T,
         "DISTRIBUTION_PROCESS",
@@ -1439,6 +1523,13 @@ KINDS: dict[str, Kind] = {
         ),
         requested="fraction of an inhaled dose which is swallowed",
         domain=FRACTION,
+    ),
+    "sublingual_swallow_rate": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        terms=((BQB.IS_PART_OF, _DEPOT_ROUTES["sublingual"].route),),
+        requested="swallowed part of a sublingual dose (mass per time)",
+        domain=NONNEGATIVE,
     ),
     "inhaled_swallow_rate": Kind(
         _P,

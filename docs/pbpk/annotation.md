@@ -36,6 +36,17 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 
 | missing term | broader term used |
 |---|---|
+| chemical reaction in the plasma | `LINEAR_ELIMINATION` |
+| clearance per volume of plasma of a plasma reaction | `CLEARANCE_RATE` |
+| maximal rate per volume of plasma of a plasma reaction | `MAXIMUM_RATE` |
+| sublingual exposure | `ROUTE_OF_EXPOSURE` |
+| sublingual depot compartment | `COMPARTMENT` |
+| swallowed part of a sublingual dose (mass per time) | `OUTPUT_PARAMETER` |
+| transdermal exposure | `ROUTE_OF_EXPOSURE` |
+| transdermal depot compartment | `COMPARTMENT` |
+| vaginal exposure | `ROUTE_OF_EXPOSURE` |
+| vaginal depot compartment | `COMPARTMENT` |
+| nominal release rate of a drug delivery device | `PARAMETER` |
 | plasma-equivalent capacity of the blood (volume times BP) | `COMPARTMENT` |
 | tissue compartment (interstitial and intracellular space) | `COMPARTMENT` |
 | interstitial compartment | `COMPARTMENT` |
@@ -127,6 +138,8 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | tubular flow fraction of the glomerular filtration rate | `PHYSIOLOGICAL_PARAMETER` |
 | weight of a tissue in the arm vein sampling site | `PHYSIOLOGICAL_PARAMETER` |
 | urinary excretion rate (amount of compound per time) | `OUTPUT_PARAMETER` |
+| rate of a reaction of an organ (amount of compound per time) | `OUTPUT_PARAMETER` |
+| amount given by an intravenous infusion up to a time | `OUTPUT_PARAMETER` |
 | intestinal absorption rate (amount of compound per time) | `OUTPUT_PARAMETER` |
 | intestinal efflux rate into the lumen (amount of compound per time) | `OUTPUT_PARAMETER` |
 | fecal excretion rate (amount of compound per time) | `OUTPUT_PARAMETER` |

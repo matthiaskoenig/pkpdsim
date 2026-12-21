@@ -32,6 +32,7 @@ from sbmlutils.factory import Parameter
 from sbmlutils.factory import Species as SpeciesSBML
 
 from pkpdsim.pbpk import (
+    MM,
     REST,
     Adipose,
     Binding,
@@ -52,6 +53,7 @@ from pkpdsim.pbpk import (
     Organ,
     Part,
     PBPKDefinition,
+    PlasmaReaction,
     Pregnancy,
     PrescribedVolume,
     RateOf,
@@ -204,6 +206,14 @@ def _dose(route: Route) -> str:
             return ids.po_dose(route.substance)
         case "oral_solution":
             return ids.sol_dose(route.substance)
+        case "transdermal" | "vaginal" as kind:
+            # a device has no dose: it releases at a rate while it is worn
+            return ids.device_release(kind, route.substance)
+        case "lumen":
+            # an infusion into a segment of the lumen, no dose
+            segment = route.segment
+            assert segment is not None
+            return ids.lumen_rate(route.substance, segment)
         case kind:
             return ids.depot_dose(kind, route.substance)
 
@@ -317,9 +327,23 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
                 Route.sc("drg"),
                 Route.rectal("drg"),
                 Route.inhaled("drg"),
+                Route.sublingual("drg"),
+                Route.transdermal("drg"),
+                Route.vaginal("drg"),
             ],
         )
         return d, [({_dose(r): DOSE for r in d.routes}, DAY)]
+
+    def plasma() -> Shape:
+        # the reactions of the plasma of the blood, both rate laws
+        d = definition(
+            sid="plasma",
+            plasma=[
+                PlasmaReaction("DRG2MET", "drg", {"drg_m": 1.0}, FirstOrder(k=0.01)),
+                PlasmaReaction("METOUT", "drg_m", {}, MM(vmax=1e-3, km=1e-3)),
+            ],
+        )
+        return d, [(_both("drg"), DAY)]
 
     def circadian() -> Shape:
         d = definition(sid="circadian", circadian=Circadian())
@@ -506,10 +530,15 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
             ],
         )
         deep = ids.flat(Organ.MUSCLE, "Adeep_drg")
+        rate = ids.flat(Organ.MUSCLE, "DRGDEEP")
         d = definition(
             sid="amounts",
             chemistry=[reaction],
-            observers=[Observer("Adeep_total", deep, U.mmole, "deep amount")],
+            observers=[
+                Observer("Adeep_total", deep, U.mmole, "deep amount"),
+                # the rate of a reaction of an organ, which the organ exposes
+                Observer("Jdeep_total", rate, U.mmole_per_min, "deep rate"),
+            ],
         )
         return d, [(_iv("drg"), DAY)]
 
@@ -548,6 +577,7 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         "impaired": impaired,
         "readouts": readouts,
         "depots": depots,
+        "plasma": plasma,
         "circadian": circadian,
         "steady": steady,
         "processes": processes,

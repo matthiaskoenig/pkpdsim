@@ -193,7 +193,10 @@ def test_an_observer_reads_an_amount_of_an_organ(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("read", "match"),
     [
-        ("MU__Vti", r"observer 'x' reads 'MU__Vti', which is no species of the organ"),
+        (
+            "MU__Vti",
+            r"observer 'x' reads 'MU__Vti', which is no species, no reaction of the organ",
+        ),
         ("MU__Car_drg", r"'MU__Car_drg', an element of the body .* read 'Car_drg'"),
         ("XX__Cti_drg", r"'x' reads \['XX__Cti_drg'\], which are no values"),
     ],

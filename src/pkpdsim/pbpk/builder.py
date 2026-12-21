@@ -93,7 +93,7 @@ from pkpdsim.pbpk.cardiovascular import (
     circulation_physiology,
     circulation_transport,
 )
-from pkpdsim.pbpk.chemistry import Membrane, Transport
+from pkpdsim.pbpk.chemistry import FirstOrder, Membrane, RateOf, Transport
 from pkpdsim.pbpk.circadian import circadian_ids, circadian_objects
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.definition import PBPKDefinition
@@ -133,12 +133,15 @@ from pkpdsim.pbpk.placement import (
     kp_id,
     species_start,
     start_formula,
+    stoichiometry,
     with_domain,
 )
+from pkpdsim.pbpk.plasma import PlasmaReaction
 from pkpdsim.pbpk.pregnancy import pregnancy_objects, pregnancy_physiology_factors
 from pkpdsim.pbpk.remodelling import lobes_dynamic
 from pkpdsim.pbpk.routes import DEPOT, ORAL, depot_site, route_objects
 from pkpdsim.pbpk.sinks import sink_objects
+from pkpdsim.pbpk.slow_pool import SlowPool
 from pkpdsim.pbpk.stationary import (
     SteadyPlan,
     check_built,
@@ -654,6 +657,7 @@ def _body(
         top.substance(s)
     for pool in Pool:
         top.pool(pool)
+    top.plasma_reactions()
     top.add(circulation_transport(definition))
     top.add(sink_objects(definition, lumen=gut is not None))
     if gut is not None:
@@ -695,8 +699,13 @@ def _body(
         )
         started |= applied
         outputs = _expose(md, organ, reads.get(organ, {}), boundary.replacements)
+        _fluxes = {str(r.sid) for r in md.reactions or []}
         top.exposed |= {
-            ids.flat(organ, local): ids.organ_species(organ, local)
+            ids.flat(organ, local): (
+                ids.organ_flux(organ, local)
+                if local in _fluxes
+                else ids.organ_species(organ, local)
+            )
             for local in reads.get(organ, {})
         }
         if organ is Organ.SMALL_INTESTINE and definition.readouts:
@@ -772,6 +781,14 @@ def _body(
             *(b for b in adipose_dynamic(definition) if b not in definition.dynamic),
             *circulation_dynamic(definition),
             *(b for b in lobes_dynamic(definition) if b not in definition.dynamic),
+            # the reference fu of a substance whose binding changes during a
+            # simulation (`Binding.dynamic`): an assignment rule, so the
+            # fraction unbound and everything downstream follow it
+            *(
+                ids.fu_ref(s.sid)
+                for s in definition.substances
+                if s.binding is not None and s.binding.dynamic is not None
+            ),
         ),
         top.objects,
         model_definitions,
@@ -1040,6 +1057,7 @@ _EXPOSED = {
         "Unbound concentration",
     ),
     "organ_amount": ("amount", "The species", "Amount of a species"),
+    "organ_flux": ("rate", "The reaction", "Rate of a reaction"),
 }
 """By the kind of an exposed element: the quantity in its names, the start of
 its notes in the organ and the start of its notes in the top model."""
@@ -1080,6 +1098,7 @@ def _expose(
         The outputs by the id of the top model (the local id of the output).
     """
     species = {str(sp.sid): sp for sp in md.species or []}
+    reactions = {str(r.sid) for r in md.reactions or []}
     ruled = {str(r.variable) for r in md.rules or []}
     unbound = {
         str(p.sid)
@@ -1092,13 +1111,13 @@ def _expose(
         flat = ids.flat(organ, local)
         sp = species.get(local)
         if sp is None:
-            if local in unbound:
+            if local in unbound or local in reactions:
                 return None
             return (
-                f"'{flat}', which is no species of the organ '{organ.value}' and no "
-                "unbound concentration `Cu_<part>_<s>` of it (a PD component or an "
-                "observer reads a species or an unbound concentration of an organ "
-                "by its flat id)"
+                f"'{flat}', which is no species, no reaction of the organ "
+                f"'{organ.value}' and no unbound concentration `Cu_<part>_<s>` of "
+                "it (a PD component or an observer reads a species, the rate of a "
+                "reaction or an unbound concentration of an organ by its flat id)"
             )
         if local in inputs:
             return (
@@ -1131,10 +1150,16 @@ def _expose(
     outputs: dict[str, OrganOutput] = {}
     label = organ.name.lower()
     for local in sorted(reads):
-        top_id = ids.organ_species(organ, local)
-        who, verb = _readers(reads[local])
         sp = species.get(local)
-        if sp is None:
+        top_id = (
+            ids.organ_flux(organ, local)
+            if sp is None and local in reactions
+            else ids.organ_species(organ, local)
+        )
+        who, verb = _readers(reads[local])
+        if sp is None and local in reactions:
+            kind, unit = "organ_flux", U.mmole_per_min
+        elif sp is None:
             kind, unit = "unbound_concentration", U.mM
         elif getattr(sp, "hasOnlySubstanceUnits", False):
             kind, unit = "organ_amount", sp.substanceUnits or U.mmole
@@ -1937,6 +1962,25 @@ class _Top:
                 ),
             ]
         )
+        if s.binding is not None and s.binding.dynamic is not None:
+            # the binding changes during a simulation (a protein which the
+            # drug induces): the reference value stays the number of the
+            # partition coefficients and of the scaling of the impairments,
+            # the expression drives the parameter itself
+            fu_ref = ids.fu_ref(sid)
+            for o in self.objects:
+                if isinstance(o, Parameter) and str(o.sid) == fu_ref:
+                    o.constant = False
+            self.add(
+                [
+                    AssignmentRule(
+                        fu_ref,
+                        s.binding.dynamic.expression,
+                        U.dimensionless,
+                        name=f"reference fraction unbound {sid}",
+                    )
+                ]
+            )
         self._initial(
             ids.fu(sid),
             unbound_fraction(s),
@@ -2023,10 +2067,111 @@ class _Top:
         self._interactions(s)
         self._slow_pool(s)
 
+    def plasma_reactions(self) -> None:
+        """The reactions of the plasma of the blood, one per blood pool.
+
+        A substance which reacts in the plasma itself (`PlasmaReaction`,
+        `pkpdsim.pbpk.plasma`) converts in every blood pool with one rate law
+        and one set of constants of the top model, on the unbound
+        concentration and per litre of the plasma of the pool.
+        """
+        for r in self.definition.plasma:
+            rate, parameters = self._plasma_constants(r)
+            self.add(parameters)
+            for pool in Pool:
+                self._plasma_reaction(r, pool, rate)
+
+    def _plasma_constants(self, r: PlasmaReaction) -> tuple[str, list[Sbase]]:
+        """The rate law of a plasma reaction with `{pool}` for the pool, and its constants."""
+        k = r.kinetics
+        volume = f"V{{pool}}_{Part.PLASMA.value}"
+        cu = f"{ids.fu(r.substrate)} * C{{pool}}_{r.substrate}"
+        if isinstance(k, FirstOrder):
+            pid = f"{r.sid}_k"
+            # a plasma reaction is in no organ, so `check_plasma_reactions`
+            # refuses a constant which follows another process
+            kk = k.k
+            assert not isinstance(kk, RateOf)
+            return f"{pid} * {volume} * {cu}", [
+                annotate(
+                    value_parameter(
+                        pid,
+                        kk,
+                        U.per_min,
+                        f"clearance per volume of plasma {r.sid} [1/min]",
+                        SBO.KINETIC_CONSTANT,
+                        "Clearance per litre of the plasma of a blood pool on the "
+                        f"unbound concentration; a pool has `{pid} * {volume}`, "
+                        "so the reaction follows the plasma volume of the "
+                        "individual.",
+                    ),
+                    "plasma_reaction_clearance",
+                )
+            ]
+        vmax, km = f"{r.sid}_Vmax", f"{r.sid}_Km"
+        kvmax = k.vmax
+        assert not isinstance(kvmax, RateOf)
+        return f"{vmax} * {volume} * ({cu}) / ({km} + {cu})", [
+            annotate(
+                value_parameter(
+                    vmax,
+                    kvmax,
+                    U.mmole_per_min_l,
+                    f"Vmax {r.sid} [mmole/min/l]",
+                    SBO.MAXIMAL_VELOCITY,
+                    "Maximal rate per litre of the plasma of a blood pool; a pool "
+                    f"has `{vmax} * {volume}`.",
+                ),
+                "plasma_reaction_vmax",
+            ),
+            annotate(
+                value_parameter(
+                    km,
+                    k.km,
+                    U.mM,
+                    f"Km {r.sid} [mM]",
+                    SBO.MICHAELIS_CONSTANT,
+                    "On the unbound concentration of the plasma.",
+                ),
+                "plasma_reaction_km",
+            ),
+        ]
+
+    def _plasma_reaction(self, r: PlasmaReaction, pool: Pool, rate: str) -> None:
+        """One reaction of a plasma reaction, in the plasma of `pool`."""
+        substrate = ids.pool_species(pool, r.substrate)
+        products = " + ".join(
+            stoichiometry(fraction, ids.pool_species(pool, product))
+            for product, fraction in r.products.items()
+        )
+        label = pool.name.lower()
+        name = r.name or (
+            f"{r.substrate} to {', '.join(r.products)}"
+            if r.products
+            else f"{r.substrate} elimination"
+        )
+        self.add(
+            [
+                annotate(
+                    Reaction(
+                        sid=f"{r.sid}_{pool.value}",
+                        equation=f"{substrate} -> {products}",
+                        formula=(rate.format(pool=pool.value), U.mmole_per_min),
+                        name=f"{name} ({label} plasma)",
+                        notes=r.notes,
+                    ),
+                    "plasma_reaction",
+                    pool=pool,
+                )
+            ]
+        )
+
     def _slow_pool(self, s: Substance) -> None:
         """The constants of the slow pool of a substance, `kslow_<s>` and `Kpslow_<s>`.
 
-        One value for every organ of the pool (`SlowPool`), read by the organs.
+        One value for every organ of the pool (`SlowPool`), read by the
+        organs; a saturable pool has `Bmaxslow_<s>` and `Kdslow_<s>` in place
+        of `Kpslow_<s>`, and `kslow_<s>` is its dissociation rate `koff`.
         """
         pool = next(
             (p for p in self.definition.slow_pools if p.substance == s.sid), None
@@ -2060,27 +2205,91 @@ class _Top:
                         "[1/min]",
                         _SBO_PARAMETER,
                         f"Exchange between {between} per litre of tissue, "
-                        f"`{ids.kslow(s.sid)}*Vti*({ids.kp_slow(s.sid)}*{source} - "
-                        "Cslow)`, so it follows the tissue volume of the "
+                        + (
+                            f"`{ids.kslow(s.sid)}*Vti*(({ids.bmax_slow(s.sid)} - "
+                            f"Cslow)*{source}/{ids.kd_slow(s.sid)} - Cslow)`, the "
+                            "dissociation rate `koff` of the binding"
+                            if pool.saturable
+                            else f"`{ids.kslow(s.sid)}*Vti*({ids.kp_slow(s.sid)}*"
+                            f"{source} - Cslow)`"
+                        )
+                        + ", so it follows the tissue volume of the "
                         f"individual; the organs of the pool: {organs}.",
                     ),
                     "slow_pool_exchange",
                 ),
-                annotate(
-                    value_parameter(
-                        ids.kp_slow(s.sid),
-                        pool.kp,
-                        U.dimensionless,
-                        f"slow pool to {word} coefficient {s.sid}",
-                        _SBO_PARAMETER,
-                        "Concentration of the slow (deep) pool of a tissue to that "
-                        f"of {of} at equilibrium, `Cslow = "
-                        f"{ids.kp_slow(s.sid)}*{source}`.",
-                    ),
-                    "partition",
-                ),
+                *self._slow_pool_binding(s, pool, source, word, of),
             ]
         )
+
+    def _slow_pool_binding(
+        self,
+        s: Substance,
+        pool: SlowPool,
+        source: str,
+        word: str,
+        of: str,
+    ) -> list[Sbase]:
+        """The constants of the equilibrium of a slow pool.
+
+        The capacity and the dissociation constant of a saturable pool,
+        `Bmaxslow_<s>` and `Kdslow_<s>`, or the partition coefficient
+        `Kpslow_<s>` of a linear one.
+        """
+        if pool.saturable:
+            # a saturable pool states both, checked by `check_slow_pools`
+            capacity, kd = pool.capacity, pool.kd
+            assert capacity is not None
+            assert kd is not None
+            return [
+                annotate(
+                    value_parameter(
+                        ids.bmax_slow(s.sid),
+                        capacity,
+                        U.mM,
+                        f"capacity of the slow pool {s.sid} per litre of tissue [mM]",
+                        _SBO_PARAMETER,
+                        "Concentration of the binding sites of the slow "
+                        "(deep) pool of a tissue, per litre of tissue, so "
+                        "the capacity of an organ follows its tissue "
+                        f"volume; at equilibrium `Cslow = "
+                        f"{ids.bmax_slow(s.sid)}*{source}/"
+                        f"({ids.kd_slow(s.sid)} + {source})`.",
+                    ),
+                    "concentration_tissue",
+                ),
+                annotate(
+                    value_parameter(
+                        ids.kd_slow(s.sid),
+                        kd,
+                        U.mM,
+                        f"dissociation constant of the slow pool {s.sid} [mM]",
+                        _SBO_PARAMETER,
+                        "Dissociation constant of the binding to the slow "
+                        f"(deep) pool of a tissue, the concentration of "
+                        f"{of} at which half of the sites are bound.",
+                    ),
+                    "km",
+                ),
+            ]
+        kp = pool.kp
+        # a linear pool states its partition coefficient
+        assert kp is not None
+        return [
+            annotate(
+                value_parameter(
+                    ids.kp_slow(s.sid),
+                    kp,
+                    U.dimensionless,
+                    f"slow pool to {word} coefficient {s.sid}",
+                    _SBO_PARAMETER,
+                    "Concentration of the slow (deep) pool of a tissue "
+                    f"to that of {of} at equilibrium, `Cslow = "
+                    f"{ids.kp_slow(s.sid)}*{source}`.",
+                ),
+                "partition",
+            )
+        ]
 
     def _interactions(self, s: Substance) -> None:
         """The constants of the inhibitions, inductions and stabilisations of a substance.
@@ -2582,14 +2791,17 @@ class _Top:
             ValueError: if a route of a substance is given twice.
         """
         by_id = {s.sid: s for s in self.definition.substances}
-        seen: set[tuple[str, str]] = set()
+        seen: set[tuple[str, str, str | None]] = set()
         sites: set[str] = set()
         for route in self.definition.routes:
-            key = (route.kind, route.substance)
+            # a lumen route is one per segment, every other route one per
+            # substance (`segment` is None for them)
+            key = (route.kind, route.substance, route.segment)
             if key in seen:
+                where = f" into the segment '{route.segment}'" if route.segment else ""
                 raise ValueError(
-                    f"Route '{route.kind}' of substance '{route.substance}' is "
-                    "given twice."
+                    f"Route '{route.kind}' of substance '{route.substance}'"
+                    f"{where} is given twice."
                 )
             seen.add(key)
             # the compartment of the depots of a route kind, once

@@ -517,9 +517,13 @@ class AnatomyFigure:
             ideal = (lo + hi) / 2
             inside = [i + 0.5 for i in range(lo, hi)]
             every = [i + 0.5 for i in range(-1, len(subs))]
-            free = [s for s in inside if s not in used] or [
-                s for s in every if s not in used
-            ]
+            # a model with more metabolisms than the drawing has gaps puts
+            # the last of them in its ideal gap, next to another tag
+            free = (
+                [s for s in inside if s not in used]
+                or [s for s in every if s not in used]
+                or every
+            )
             slot_of[p.sid] = min(free, key=lambda s: (abs(s - ideal), s))
             used.add(slot_of[p.sid])
         tx = xl + 8 + 12 * len(mets) + 4
