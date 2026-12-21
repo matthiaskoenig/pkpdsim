@@ -105,6 +105,7 @@ from pkpdsim.pbpk.variants.segments import (
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import (
+    Formula,
     FrozenMap,
     Q,
     Value,
@@ -427,6 +428,33 @@ def _ka_objects(definition: PBPKDefinition, ka: PerSubstance | None) -> list[Sba
     ]
 
 
+def _gastric_objects(ka_stomach: Mapping[str, Q]) -> list[Sbase]:
+    """The absorption from the stomach `ka_st_<s>` of every substance it absorbs.
+
+    Only a substance which the model gives a gastric absorption has the
+    parameter: the stomach of the library absorbs nothing without it.
+    """
+    return [
+        annotate(
+            value_parameter(
+                ids.gastric_absorption(sid),
+                q,
+                U.per_hr,
+                f"absorption stomach {sid} [1/hr]",
+                _SBO_PARAMETER,
+                "Absorption rate constant of the stomach, the rate of the segment "
+                "itself: the area factor of the stomach does not scale it. A "
+                "peptide of an oral formulation with a permeation enhancer is "
+                "absorbed there.",
+            ),
+            "absorption_rate",
+            organ=Organ.STOMACH,
+        )
+        for sid, q in sorted(ka_stomach.items())
+        if not isinstance(q, Formula)
+    ]
+
+
 class _Absorption(NamedTuple):
     """The factors of the absorption of the segmented intestine by substance.
 
@@ -441,6 +469,7 @@ class _Absorption(NamedTuple):
     """
 
     fabs: frozenset[str]
+    gastric: dict[str, Q]
     colon: dict[str, Q]
     profiles: dict[str, RegionalAbsorption]
     mucosa_ps: dict[str, Q]
@@ -504,6 +533,14 @@ class SegmentedIntestine:
             intestine sum to the given value and the colon has its own share
             at the same exchange per litre of mucosa. Both forms are the one
             quantity `PS_mu_ref_<s>/Vmu_si`.
+        ka_stomach: the absorption from the stomach of a substance which it
+            absorbs [1/hr], `ka_st_<s>`, a number, a `Value` or a `Formula`
+            for every substance with an oral route or by substance; the
+            stomach of the library absorbs nothing without it. The area
+            factor of the stomach does not scale it: it is the rate of the
+            segment itself. A peptide of an oral formulation with a
+            permeation enhancer is absorbed there, the oral semaglutide of
+            the SNAC formulation.
         ka_protein: the transporter which carries the absorption of a
             substance, by substance and the id of the protein. The segments
             absorb it with the activity factor `f_<protein>` of the
@@ -540,6 +577,7 @@ class SegmentedIntestine:
     mucosa_ps: Mapping[str, Q] | None = None
     mucosa_ps_per_volume: bool = True
     ka_protein: Mapping[str, str] | None = None
+    ka_stomach: PerSubstance | None = None
     t_stomach: Q | None = None
     t_stomach_fed: Q | None = None
 
@@ -587,6 +625,7 @@ class SegmentedIntestine:
         _check_keys("f_ka_colon", self.f_ka_colon, known, oral)
         _check_keys("regional", self.regional, known, oral)
         _check_keys("ka_protein", self.ka_protein, known, oral)
+        _check_keys("ka_stomach", self.ka_stomach, known, oral)
         unknown = sorted(
             protein
             for protein in (self.ka_protein or {}).values()
@@ -621,8 +660,15 @@ class SegmentedIntestine:
         for sid, p in profiles.items():
             if COLON in p.factors:
                 colon[sid] = p.factors[COLON]
+        gastric: dict[str, Q] = {}
+        if self.ka_stomach is not None:
+            gastric = {
+                sid: _per_substance(self.ka_stomach, sid, 0.0)
+                for sid in _only(self.ka_stomach, oral)
+            }
         return _Absorption(
             _only(self.fabs, oral),
+            gastric,
             colon,
             profiles,
             _check_mucosa_ps(self.mucosa_ps, substances, chemistry),
@@ -667,6 +713,11 @@ class SegmentedIntestine:
         )
         return [
             *_ka_objects(definition, self.ka),
+            *_gastric_objects(
+                self._resolve(
+                    definition.substances, definition.routes, definition.chemistry
+                ).gastric
+            ),
             *(
                 _fabs_objects(definition, self.fabs, a.fabs)
                 if self.fabs is not None
@@ -713,6 +764,7 @@ class SegmentedIntestine:
             mucosa_ps=a.mucosa_ps,
             mucosa_ps_per_volume=self.mucosa_ps_per_volume,
             ka_protein=self.ka_protein,
+            gastric=dict(a.gastric),
             t_stomach=_transit(self.t_stomach),
             t_stomach_fed=_transit(self.t_stomach_fed),
         ).build()
@@ -866,6 +918,7 @@ class SingleLumen:
             single_lumen(intestine_table(ctx.species)),
             single=True,
             fabs=frozenset(s.sid for s in ctx.substances),
+            gastric={},
             mucosa_ps=mucosa_ps,
             mucosa_ps_per_volume=self.mucosa_ps_per_volume,
         ).build()

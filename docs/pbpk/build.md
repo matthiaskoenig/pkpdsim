@@ -187,6 +187,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `IMDOSE_<s>` | the dose state of a depot route (mg): intramuscular, `SCDOSE_<s>` subcutaneous (`"sc"`), `RECDOSE_<s>` rectal (`"rectal"`), `SLDOSE_<s>` sublingual (`"sublingual"`), `INHDOSE_<s>` inhaled (`"inhaled"`) | `ids.depot_dose("im", s)` |
 | `Ka_dis_<s>` | the first order dissolution of a tablet (1/hr) | `ids.dissolution(s)` |
 | `ka_<s>` | the absorption rate constant of the small intestine (1/hr) | `ids.absorption(s)` |
+| `ka_st_<s>` | the absorption rate constant of the stomach (1/hr), of a substance which the model gives one (`SegmentedIntestine.ka_stomach`); the stomach absorbs nothing without it | `ids.gastric_absorption(s)` |
 | `Clumen_<seg>_<s>` | the dissolved substance in a lumen segment | `ids.lumen(s, seg)` |
 | `Cmu_<seg>_<s>` | the mucosa (enterocytes) of a segment | `ids.mucosa(s, seg)` |
 | `V<o>` | the volume of an organ (tissue and blood) | `ids.organ_volume(o)` |

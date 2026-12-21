@@ -167,6 +167,7 @@ __all__ = [
     "ftissue",
     "fu",
     "fu_ref",
+    "gastric_absorption",
     "hepatic_vein",
     "hepatic_vein_blood",
     "hepatic_vein_free",
@@ -1886,6 +1887,18 @@ def absorption(s: str) -> str:
     area factor of a segment scales.
     """
     return f"ka_{s}"
+
+
+def gastric_absorption(s: str) -> str:
+    """The id of the rate of the absorption from the stomach, `ka_st_<s>`.
+
+    The stomach of the segmented intestine does not absorb, unless a
+    substance is given one (`SegmentedIntestine.ka_stomach`): the gastric
+    absorption of a peptide given with a permeation enhancer, the oral
+    semaglutide of the SNAC formulation. The area factor of the stomach does
+    not scale it, the rate is that of the segment itself.
+    """
+    return f"ka_st_{s}"
 
 
 def dose_reaction(kind: str, s: str) -> str:

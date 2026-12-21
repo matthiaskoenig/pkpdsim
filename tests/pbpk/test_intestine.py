@@ -1423,3 +1423,73 @@ def test_the_transporter_of_the_absorption_is_a_known_protein(tmp_path: Path) ->
     )
     with pytest.raises(ValueError, match="unknown protein"):
         build(d, tmp_path)
+
+
+def test_the_stomach_absorbs_what_a_model_gives_it(tmp_path: Path) -> None:
+    """`SegmentedIntestine.ka_stomach` gives the stomach an absorption.
+
+    The stomach of the library absorbs nothing; a substance of
+    `ka_stomach` is absorbed from it at its own rate `ka_st_<s>`, which
+    the area factor of the stomach does not scale - the gastric absorption
+    of a peptide given with a permeation enhancer.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_stomach=Value(2.0, U.per_hr)
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.gastric_absorption("drg")).getValue() == 2.0
+    reactions = {r.getId() for r in model.getListOfReactions()}
+    absorbed = [r for r in reactions if "st" in r and "drg" in r]
+    assert absorbed, "the stomach absorbs nothing"
+
+
+def test_the_stomach_of_a_model_without_the_option_absorbs_nothing(
+    tmp_path: Path,
+) -> None:
+    """Without `ka_stomach` the model has neither the parameter nor the reaction."""
+    d = definition(routes=[Route.iv("drg"), Route.oral("drg")])
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.gastric_absorption("drg")) is None
+
+
+def test_a_gastric_absorption_which_follows_the_lumen(tmp_path: Path) -> None:
+    """A `Formula` for `ka_stomach` is an assignment rule of the intestine.
+
+    A number is a parameter of the top model; a formula may read the lumen
+    of the stomach, so it is a rule of the intestine itself - the
+    enhancement of the absorption of a peptide by a permeation enhancer
+    which is in the stomach with it.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg"), Route.oral("drg_m")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka_stomach={
+                        "drg": Formula(
+                            "2 per_hr * Clumen_st_drg_m / (Clumen_st_drg_m + 0.1 mM)",
+                            U.per_hr,
+                        )
+                    }
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    pid = f"GU__{ids.gastric_absorption('drg')}"
+    assert model.getParameter(pid) is not None, "the rate is no element of the gut"
+    assert not model.getParameter(pid).getConstant()
+    assert pid in {r.getVariable() for r in model.getListOfRules()}
+    # the rate is 0 while the stomach holds no enhancer
+    r = CoreRunner(result.flat_path)
+    assert float(r[pid]) == pytest.approx(0.0)
