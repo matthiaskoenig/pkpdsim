@@ -780,6 +780,14 @@ def _body(
             *(b for b in adipose_dynamic(definition) if b not in definition.dynamic),
             *circulation_dynamic(definition),
             *(b for b in lobes_dynamic(definition) if b not in definition.dynamic),
+            # the reference fu of a substance whose binding changes during a
+            # simulation (`Binding.dynamic`): an assignment rule, so the
+            # fraction unbound and everything downstream follow it
+            *(
+                ids.fu_ref(s.sid)
+                for s in definition.substances
+                if s.binding is not None and s.binding.dynamic is not None
+            ),
         ),
         top.objects,
         model_definitions,
@@ -1953,6 +1961,25 @@ class _Top:
                 ),
             ]
         )
+        if s.binding is not None and s.binding.dynamic is not None:
+            # the binding changes during a simulation (a protein which the
+            # drug induces): the reference value stays the number of the
+            # partition coefficients and of the scaling of the impairments,
+            # the expression drives the parameter itself
+            fu_ref = ids.fu_ref(sid)
+            for o in self.objects:
+                if isinstance(o, Parameter) and str(o.sid) == fu_ref:
+                    o.constant = False
+            self.add(
+                [
+                    AssignmentRule(
+                        fu_ref,
+                        s.binding.dynamic.expression,
+                        U.dimensionless,
+                        name=f"reference fraction unbound {sid}",
+                    )
+                ]
+            )
         self._initial(
             ids.fu(sid),
             unbound_fraction(s),

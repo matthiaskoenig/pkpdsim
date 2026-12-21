@@ -25,7 +25,10 @@ from sbmlutils.factory import (
 
 from pkpdsim.pbpk import (
     MODEL_UNITS,
+    Binding,
     CustomReaction,
+    Formula,
+    ModelParameter,
     Organ,
     Part,
     PDComponent,
@@ -34,6 +37,7 @@ from pkpdsim.pbpk import (
     ids,
 )
 from pkpdsim.pbpk.builder import build, compose
+from pkpdsim.sbml.domains import NONNEGATIVE
 
 from .conftest import cardiac_pd, definition, load
 
@@ -427,3 +431,38 @@ def test_a_unit_of_a_component_keeps_its_name_in_the_flat_model(tmp_path: Path) 
     assert "mmHg" in units
     assert "pressure__mmHg" not in units
     assert model.getParameter("pressure__SBP").getUnits() == "mmHg"
+
+
+def test_a_binding_which_changes_during_a_simulation(tmp_path: Path) -> None:
+    """`Binding.dynamic` drives `fu_ref_<s>` by an expression.
+
+    The reference value stays the number of the partition coefficients and
+    of the scaling of the impairments; the expression, over a parameter
+    which a PD component writes, drives the parameter itself, so the
+    fraction unbound changes while the simulation runs.
+    """
+    pd = dataclasses.replace(cardiac_pd(), outputs={"f_cardiac": "f_shbg"})
+    d = definition(
+        pd=[pd],
+        parameters=[
+            ModelParameter(
+                "f_shbg", 1.0, U.dimensionless, domain=NONNEGATIVE, name="SHBG"
+            )
+        ],
+    )
+    binding = Binding(
+        fu=0.2, dynamic=Formula("0.2 dimensionless / f_shbg", U.dimensionless)
+    )
+    # the binding of the metabolite, which the component does not read: a
+    # component which read the unbound concentration of the substance whose
+    # binding it changes would be a circular dependency
+    s = dataclasses.replace(d.substances[1], binding=binding)
+    d = dataclasses.replace(d, substances=[d.substances[0], s])
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    fu_ref = ids.fu_ref(s.sid)
+    assert not model.getParameter(fu_ref).getConstant()
+    rules = {r.getVariable() for r in model.getListOfRules()}
+    assert fu_ref in rules
+    # the fraction unbound itself follows, it is no initial assignment
+    assert ids.fu(s.sid) in rules
