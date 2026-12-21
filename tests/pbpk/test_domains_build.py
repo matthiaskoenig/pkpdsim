@@ -209,6 +209,11 @@ def _dose(route: Route) -> str:
         case "transdermal" | "vaginal" as kind:
             # a device has no dose: it releases at a rate while it is worn
             return ids.device_release(kind, route.substance)
+        case "lumen":
+            # an infusion into a segment of the lumen, no dose
+            segment = route.segment
+            assert segment is not None
+            return ids.lumen_rate(route.substance, segment)
         case kind:
             return ids.depot_dose(kind, route.substance)
 

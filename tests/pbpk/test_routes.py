@@ -661,7 +661,7 @@ def test_a_sublingual_route_has_no_swallowed_fraction() -> None:
 
 @pytest.mark.parametrize("kind", ["transdermal", "vaginal"])
 def test_a_device_route_releases_at_a_rate_and_has_no_dose(
-    kind: str, tmp_path: Path
+    kind: ids.DepotKind, tmp_path: Path
 ) -> None:
     """A patch and a ring release at a set rate while they are worn.
 
@@ -698,7 +698,7 @@ def test_a_device_route_releases_at_a_rate_and_has_no_dose(
 
 @pytest.mark.parametrize("kind", ["transdermal", "vaginal"])
 def test_a_device_releases_its_nominal_rate_and_the_fraction_is_absorbed(
-    kind: str, tmp_path: Path
+    kind: ids.DepotKind, tmp_path: Path
 ) -> None:
     """The fraction of the nominal release reaches the circulation.
 

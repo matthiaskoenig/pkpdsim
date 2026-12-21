@@ -93,7 +93,7 @@ from pkpdsim.pbpk.cardiovascular import (
     circulation_physiology,
     circulation_transport,
 )
-from pkpdsim.pbpk.chemistry import FirstOrder, Membrane, Transport
+from pkpdsim.pbpk.chemistry import FirstOrder, Membrane, RateOf, Transport
 from pkpdsim.pbpk.circadian import circadian_ids, circadian_objects
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.definition import PBPKDefinition
@@ -141,6 +141,7 @@ from pkpdsim.pbpk.pregnancy import pregnancy_objects, pregnancy_physiology_facto
 from pkpdsim.pbpk.remodelling import lobes_dynamic
 from pkpdsim.pbpk.routes import DEPOT, ORAL, depot_site, route_objects
 from pkpdsim.pbpk.sinks import sink_objects
+from pkpdsim.pbpk.slow_pool import SlowPool
 from pkpdsim.pbpk.stationary import (
     SteadyPlan,
     check_built,
@@ -2087,11 +2088,15 @@ class _Top:
         cu = f"{ids.fu(r.substrate)} * C{{pool}}_{r.substrate}"
         if isinstance(k, FirstOrder):
             pid = f"{r.sid}_k"
+            # a plasma reaction is in no organ, so `check_plasma_reactions`
+            # refuses a constant which follows another process
+            kk = k.k
+            assert not isinstance(kk, RateOf)
             return f"{pid} * {volume} * {cu}", [
                 annotate(
                     value_parameter(
                         pid,
-                        k.k,
+                        kk,
                         U.per_min,
                         f"clearance per volume of plasma {r.sid} [1/min]",
                         SBO.KINETIC_CONSTANT,
@@ -2104,11 +2109,13 @@ class _Top:
                 )
             ]
         vmax, km = f"{r.sid}_Vmax", f"{r.sid}_Km"
+        kvmax = k.vmax
+        assert not isinstance(kvmax, RateOf)
         return f"{vmax} * {volume} * ({cu}) / ({km} + {cu})", [
             annotate(
                 value_parameter(
                     vmax,
-                    k.vmax,
+                    kvmax,
                     U.mmole_per_min_l,
                     f"Vmax {r.sid} [mmole/min/l]",
                     SBO.MAXIMAL_VELOCITY,
@@ -2211,58 +2218,78 @@ class _Top:
                     ),
                     "slow_pool_exchange",
                 ),
-                *(
-                    [
-                        annotate(
-                            value_parameter(
-                                ids.bmax_slow(s.sid),
-                                pool.capacity,
-                                U.mM,
-                                f"capacity of the slow pool {s.sid} per litre of "
-                                "tissue [mM]",
-                                _SBO_PARAMETER,
-                                "Concentration of the binding sites of the slow "
-                                "(deep) pool of a tissue, per litre of tissue, so "
-                                "the capacity of an organ follows its tissue "
-                                f"volume; at equilibrium `Cslow = "
-                                f"{ids.bmax_slow(s.sid)}*{source}/"
-                                f"({ids.kd_slow(s.sid)} + {source})`.",
-                            ),
-                            "concentration_tissue",
-                        ),
-                        annotate(
-                            value_parameter(
-                                ids.kd_slow(s.sid),
-                                pool.kd,
-                                U.mM,
-                                f"dissociation constant of the slow pool {s.sid} [mM]",
-                                _SBO_PARAMETER,
-                                "Dissociation constant of the binding to the slow "
-                                f"(deep) pool of a tissue, the concentration of "
-                                f"{of} at which half of the sites are bound.",
-                            ),
-                            "km",
-                        ),
-                    ]
-                    if pool.saturable
-                    else [
-                        annotate(
-                            value_parameter(
-                                ids.kp_slow(s.sid),
-                                pool.kp,
-                                U.dimensionless,
-                                f"slow pool to {word} coefficient {s.sid}",
-                                _SBO_PARAMETER,
-                                "Concentration of the slow (deep) pool of a tissue "
-                                f"to that of {of} at equilibrium, `Cslow = "
-                                f"{ids.kp_slow(s.sid)}*{source}`.",
-                            ),
-                            "partition",
-                        )
-                    ]
-                ),
+                *self._slow_pool_binding(s, pool, source, word, of),
             ]
         )
+
+    def _slow_pool_binding(
+        self,
+        s: Substance,
+        pool: SlowPool,
+        source: str,
+        word: str,
+        of: str,
+    ) -> list[Sbase]:
+        """The constants of the equilibrium of a slow pool.
+
+        The capacity and the dissociation constant of a saturable pool,
+        `Bmaxslow_<s>` and `Kdslow_<s>`, or the partition coefficient
+        `Kpslow_<s>` of a linear one.
+        """
+        if pool.saturable:
+            # a saturable pool states both, checked by `check_slow_pools`
+            capacity, kd = pool.capacity, pool.kd
+            assert capacity is not None
+            assert kd is not None
+            return [
+                annotate(
+                    value_parameter(
+                        ids.bmax_slow(s.sid),
+                        capacity,
+                        U.mM,
+                        f"capacity of the slow pool {s.sid} per litre of tissue [mM]",
+                        _SBO_PARAMETER,
+                        "Concentration of the binding sites of the slow "
+                        "(deep) pool of a tissue, per litre of tissue, so "
+                        "the capacity of an organ follows its tissue "
+                        f"volume; at equilibrium `Cslow = "
+                        f"{ids.bmax_slow(s.sid)}*{source}/"
+                        f"({ids.kd_slow(s.sid)} + {source})`.",
+                    ),
+                    "concentration_tissue",
+                ),
+                annotate(
+                    value_parameter(
+                        ids.kd_slow(s.sid),
+                        kd,
+                        U.mM,
+                        f"dissociation constant of the slow pool {s.sid} [mM]",
+                        _SBO_PARAMETER,
+                        "Dissociation constant of the binding to the slow "
+                        f"(deep) pool of a tissue, the concentration of "
+                        f"{of} at which half of the sites are bound.",
+                    ),
+                    "km",
+                ),
+            ]
+        kp = pool.kp
+        # a linear pool states its partition coefficient
+        assert kp is not None
+        return [
+            annotate(
+                value_parameter(
+                    ids.kp_slow(s.sid),
+                    kp,
+                    U.dimensionless,
+                    f"slow pool to {word} coefficient {s.sid}",
+                    _SBO_PARAMETER,
+                    "Concentration of the slow (deep) pool of a tissue "
+                    f"to that of {of} at equilibrium, `Cslow = "
+                    f"{ids.kp_slow(s.sid)}*{source}`.",
+                ),
+                "partition",
+            )
+        ]
 
     def _interactions(self, s: Substance) -> None:
         """The constants of the inhibitions, inductions and stabilisations of a substance.

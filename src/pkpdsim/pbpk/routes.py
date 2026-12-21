@@ -1046,9 +1046,7 @@ _SITES: dict[str, _Site] = {
 """The depot routes by kind, the sections of their defaults in `routes.toml`."""
 
 
-def _depot_kind(
-    route: Route,
-) -> Literal["im", "sc", "rectal", "inhaled", "sublingual", "transdermal", "vaginal"]:
+def _depot_kind(route: Route) -> ids.DepotKind:
     """The kind of a depot route, narrowed."""
     kind = route.kind
     if kind in DEPOT:

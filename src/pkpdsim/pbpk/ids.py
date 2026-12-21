@@ -1685,7 +1685,7 @@ def sol_dose(s: str) -> str:
     return f"SOLDOSE_{s}"
 
 
-type _DepotKind = Literal[
+type DepotKind = Literal[
     "im", "sc", "rectal", "inhaled", "sublingual", "transdermal", "vaginal"
 ]
 """The kinds of the depot routes (`Route.kind`)."""
@@ -1702,12 +1702,12 @@ _DEPOT_TOKENS: dict[str, str] = {
 """The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled, sublingual."""
 
 
-def depot_dose(kind: _DepotKind, s: str) -> str:
+def depot_dose(kind: DepotKind, s: str) -> str:
     """The id of the dose state of a depot route (mg), `IMDOSE_<s>`, `SCDOSE_<s>`, `RECDOSE_<s>`, `INHDOSE_<s>`."""
     return f"{_DEPOT_TOKENS[kind].upper()}DOSE_{s}"
 
 
-def depot(kind: _DepotKind, s: str) -> str:
+def depot(kind: DepotKind, s: str) -> str:
     """The id of the depot of a depot route (mmole), `Aim_<s>`, `Asc_<s>`, `Arec_<s>`, `Ainh_<s>`.
 
     The amount at the site of the administration (muscle, subcutis, rectum,
@@ -1717,7 +1717,7 @@ def depot(kind: _DepotKind, s: str) -> str:
     return f"A{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_compartment(kind: _DepotKind) -> str:
+def depot_compartment(kind: DepotKind) -> str:
     """The id of the compartment of the depots of a route, `Vim`, `Vsc`, `Vrec`, `Vinh`.
 
     A compartment of amounts with the nominal volume 1 l, as the urine.
@@ -1725,17 +1725,17 @@ def depot_compartment(kind: _DepotKind) -> str:
     return f"V{_DEPOT_TOKENS[kind]}"
 
 
-def depot_application_time(kind: _DepotKind, s: str) -> str:
+def depot_application_time(kind: DepotKind, s: str) -> str:
     """The id of the half-life of the application of a depot dose (s), `ti_im_<s>`."""
     return f"ti_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_absorption_rate(kind: _DepotKind, s: str) -> str:
+def depot_absorption_rate(kind: DepotKind, s: str) -> str:
     """The id of the rate of the absorption from a depot (1/hr), `ka_im_<s>`, `ka_rec_<s>`."""
     return f"ka_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def depot_fraction(kind: _DepotKind, s: str) -> str:
+def depot_fraction(kind: DepotKind, s: str) -> str:
     """The id of the fraction of a depot which is absorbed, `f_im_<s>`, `f_rec_<s>`.
 
     The inhaled route has no such fraction: its dose splits into the
@@ -1788,7 +1788,7 @@ def sublingual_swallow_rate(s: str) -> str:
     return f"R_sl_swallow_{s}"
 
 
-def depot_loss(kind: _DepotKind, s: str) -> str:
+def depot_loss(kind: DepotKind, s: str) -> str:
     """The id of the amount of an injected depot which is not absorbed (mmole), `Aloss_im_<s>`.
 
     The sink of the intramuscular and the subcutaneous depot (degraded at
@@ -1802,7 +1802,7 @@ def depot_loss(kind: _DepotKind, s: str) -> str:
     return f"Aloss_{_DEPOT_TOKENS[kind]}_{s}"
 
 
-def device_release(kind: _DepotKind, s: str) -> str:
+def device_release(kind: DepotKind, s: str) -> str:
     """The id of the nominal release of a device route (mg/day), `TDRATE_<s>`.
 
     A device route - a transdermal patch, a vaginal ring - releases its drug
@@ -1813,7 +1813,7 @@ def device_release(kind: _DepotKind, s: str) -> str:
     return f"{_DEPOT_TOKENS[kind].upper()}RATE_{s}"
 
 
-def depot_application(kind: _DepotKind, s: str) -> str:
+def depot_application(kind: DepotKind, s: str) -> str:
     """The id of the application of a depot dose into the depot, `J_im_<s>`, `J_rec_<s>`.
 
     Of an inhaled dose (`J_inh_<s>`) the deposited part only, the rest is
@@ -1822,7 +1822,7 @@ def depot_application(kind: _DepotKind, s: str) -> str:
     return dose_reaction(_DEPOT_TOKENS[kind], s)
 
 
-def depot_absorption(kind: _DepotKind, s: str, portal: bool = False) -> str:
+def depot_absorption(kind: DepotKind, s: str, portal: bool = False) -> str:
     """The id of the absorption from a depot, `J_im_abs_<s>`; `J_rec_abs_po_<s>` into the portal vein.
 
     The absorption of the inhaled depot (`J_inh_abs_<s>`) is a reaction of
@@ -1832,7 +1832,7 @@ def depot_absorption(kind: _DepotKind, s: str, portal: bool = False) -> str:
     return f"J_{_DEPOT_TOKENS[kind]}_abs{suffix}_{s}"
 
 
-def depot_loss_reaction(kind: _DepotKind, s: str) -> str:
+def depot_loss_reaction(kind: DepotKind, s: str) -> str:
     """The id of the part of a depot which is not absorbed, into its sink, `J_im_loss_<s>`.
 
     Of an inhaled dose (`J_inh_loss_<s>`) the part which is neither
