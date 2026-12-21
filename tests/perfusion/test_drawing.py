@@ -4,7 +4,6 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 
-import libsbml
 import numpy as np
 import pytest
 from sbmlsim.panel import (
@@ -23,6 +22,7 @@ from sbmlsim.panel_drawing import check_drawing_knobs, drawing_bindings
 from sbmlsim.project import Project
 from sbmlsim.serve.runner import ModelRegistry, PanelRunner
 from sbmlsim.units import UnitsInformation
+from sbmlutils.native import build_document, decode_document, inspect_sbml
 
 from pkpdsim.perfusion import PerfusionDefinition, ids
 from pkpdsim.perfusion.builder import build
@@ -155,21 +155,22 @@ def test_every_setup_knob_sets_a_parameter_of_the_model(liver: Path) -> None:
     definition = liver_definition(3)
     knobs = setup_knobs(definition, liver)
     assert list(knobs) == ["pump", "heat_exchanger", "reservoir", "oxygenator", "liver"]
-    model = libsbml.readSBMLFromFile(str(liver)).getModel()
+    model = inspect_sbml(liver)
     units = UnitsInformation.from_sbml(liver)
     flat = [knob for region in knobs.values() for knob in region]
     assert len({knob.id for knob in flat}) == len(flat)
 
+    elements = {
+        e["id"]: e for group in ("parameters", "compartments") for e in model[group]
+    }
+
     def value(sid: str) -> float:
-        element = model.getElementBySId(sid)
+        element = elements[sid]
         # a constant the pre-initialization sets, which nothing computes
-        assert isinstance(element, libsbml.Parameter | libsbml.Compartment), sid
-        assert element.getConstant(), sid
-        assert model.getInitialAssignmentBySymbol(sid) is None, sid
-        assert model.getRuleByVariable(sid) is None, sid
-        if isinstance(element, libsbml.Parameter):
-            return element.getValue()
-        return element.getSize()
+        assert element["constant"], sid
+        assert all(a["symbol"] != sid for a in model["assignments"]), sid
+        assert all(r["variable"] != sid for r in model["rules"]), sid
+        return float(element["value"] if "value" in element else element["size"])
 
     for knob in flat:
         # a knob is named in lower case, a symbol as it is written
@@ -326,14 +327,14 @@ def test_the_reservoir_knob_of_a_kidney_sets_the_volume_at_the_start(
     it does from the volume of the model; the perfusate keeps its concentrations.
     """
     path = build(kidney_definition(), tmp_path)
-    model = libsbml.readSBMLFromFile(str(path)).getModel()
-    rule = model.getRuleByVariable(ids.volume(ids.RESERVOIR))
-    assert rule is not None and rule.isRate()
+    model = inspect_sbml(path)
+    reservoir = ids.volume(ids.RESERVOIR)
+    rule = next(r for r in model["rules"] if r["variable"] == reservoir)
+    assert rule["kind"] == "rate"
+    size = next(c["size"] for c in model["compartments"] if c["id"] == reservoir)
     (knob,) = setup_knobs(kidney_definition(), path)["reservoir"]
     assert (knob.target, knob.unit) == (ids.volume(ids.RESERVOIR), "ml")
-    assert knob.default == pytest.approx(
-        model.getCompartment(ids.volume(ids.RESERVOIR)).getSize() * 1000.0, rel=1e-12
-    )
+    assert knob.default == pytest.approx(size * 1000.0, rel=1e-12)
     glc = f"[{ids.species('glc', ids.RESERVOIR)}]"
     panel = Panel(
         id="reservoir",
@@ -374,11 +375,11 @@ def test_a_setup_knob_refuses_a_target_an_initial_assignment_computes(
 ) -> None:
     """A volume of an initial assignment has no initial value a knob could set."""
     path = build(kidney_definition(), tmp_path)
-    doc = libsbml.readSBMLFromFile(str(path))
-    assignment = doc.getModel().createInitialAssignment()
-    assignment.setSymbol(ids.volume(ids.RESERVOIR))
-    assignment.setMath(libsbml.parseL3Formula("1 litre"))
-    libsbml.writeSBMLToFile(doc, str(path))
+    model = decode_document(path)
+    model.setdefault("assignments", []).append(
+        {"symbol": ids.volume(ids.RESERVOIR), "math": "1"}
+    )
+    path.write_text(build_document(model, validate=False), encoding="utf-8")
     with pytest.raises(ValueError, match=r"V_res.* is computed"):
         setup_knobs(kidney_definition(), path)
 

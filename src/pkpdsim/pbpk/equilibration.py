@@ -25,7 +25,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import overload
 
-import libsbml
 from sbmlsim.result.scan import start_values
 from sbmlsim.simulation import Change, Scan, Simulation, SteadyState
 from sbmlsim.simulation.definition import Value
@@ -33,6 +32,7 @@ from sbmlsim.simulation.scan import DimensionKind
 from sbmlsim.simulator import Simulator
 from sbmlsim.uncertainty import Uncertain
 from sbmlsim.units import Quantity
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.flat_model import accumulating, flat_model, loaded_model
@@ -70,10 +70,7 @@ def accumulating_states(sbml: str) -> tuple[str, ...]:
     Returns:
         The ids, sorted.
     """
-    # the document owns its model: it stays bound while the model is read, a
-    # model of a document which is freed right away is a dangling pointer
-    document = libsbml.readSBMLFromString(sbml)
-    return accumulating(document.getModel())
+    return accumulating(inspect_sbml(sbml))
 
 
 #: the growing states of a model file by its path, modification time and the

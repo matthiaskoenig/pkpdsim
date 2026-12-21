@@ -1,6 +1,6 @@
 """The deformation of a human drawing into the body of an individual.
 
-The outline of the drawing is rasterized and segmented into head, trunk, arms
+The outline of the drawing is sampled and segmented into head, trunk, arms
 and legs (`Drawing`). The body of an individual is the drawing mapped by a
 smooth field (`Field`): a monotone vertical map through the landmarks gives
 the proportions of the age (the head, the trunk, the legs), and every part is
@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from functools import cache
 
 import numpy as np
-from PIL import Image, ImageDraw
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import gaussian_filter, map_coordinates
 
@@ -37,25 +36,36 @@ def raster(
     origin: tuple[float, float] = (0.0, 0.0),
     res: float = RES,
 ) -> np.ndarray:
-    """The pixels inside polygons.
+    """Sample the union of the polygons at the points of the geometry grid.
 
-    Args:
-        polygons: closed polylines, arrays of shape (n, 2).
-        shape: the shape of the raster (rows, columns).
-        origin: the point of the pixel (0, 0).
-        res: the units per pixel.
-
-    Returns:
-        A boolean array of the shape.
+    Each polygon uses the even-odd rule. Edges include their lower endpoint
+    and exclude their upper endpoint so a shared vertex counts only once.
+    The grid starts at `origin` and adjacent points are `res` units apart.
     """
-    im = Image.new("L", (shape[1], shape[0]), 0)
-    draw = ImageDraw.Draw(im)
-    for p in polygons:
-        if len(p) > 2:
-            draw.polygon(
-                [((x - origin[0]) / res, (y - origin[1]) / res) for x, y in p], fill=1
-            )
-    return np.asarray(im) > 0
+    height, width = shape
+    changes = np.zeros((height, width + 1), dtype=np.int32)
+    for polygon in polygons:
+        if len(polygon) < 3:
+            continue
+        x, y = ((np.asarray(polygon) - origin) / res).T
+        x1, y1 = np.roll(x, -1), np.roll(y, -1)
+        # Intersect each edge only with the rows it spans. Horizontal edges
+        # span no rows, including the closing edge of a repeated endpoint.
+        start = np.ceil(np.minimum(y, y1)).clip(0, height).astype(int)
+        stop = np.ceil(np.maximum(y, y1)).clip(0, height).astype(int)
+        counts = stop - start
+        edge = np.repeat(np.arange(len(x)), counts)
+        rows = np.arange(edge.size) + (start - np.cumsum(counts) + counts)[edge]
+        fraction = (rows - y[edge]) / (y1[edge] - y[edge])
+        crossings = x[edge] + fraction * (x1[edge] - x[edge])
+        order = np.lexsort((crossings, rows))
+        cols = np.ceil(crossings[order]).clip(0, width).astype(int)
+        # Pairs of crossings enclose one interval. Sum coverage across
+        # polygons so overlapping organs count once in the covered area.
+        lines = rows[order[::2]]
+        np.add.at(changes, (lines, cols[::2]), 1)
+        np.add.at(changes, (lines, cols[1::2]), -1)
+    return np.cumsum(changes[:, :-1], axis=1, dtype=np.int32) > 0
 
 
 def _runs(row: np.ndarray) -> list[tuple[float, float]]:

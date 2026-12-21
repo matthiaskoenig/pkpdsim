@@ -82,7 +82,6 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import libsbml
 from sbmlutils.factory import InitialAssignment, Parameter, Reaction, UnitDefinition
 from sbmlutils.metadata import SBO
 
@@ -105,6 +104,7 @@ from pkpdsim.pbpk.organs import Organ, Part
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.proteins import Inhibition
 from pkpdsim.pbpk.substance import KpMethod, Substance
+from pkpdsim.sbml.formula import math_names
 from pkpdsim.sbml.parameters import (
     value_parameter,
     with_domain,
@@ -694,22 +694,7 @@ def formula_ids(expression: str) -> set[str]:
     Raises:
         ValueError: if the formula cannot be parsed.
     """
-    ast = libsbml.parseL3Formula(expression)
-    if ast is None:
-        raise ValueError(
-            f"The formula '{expression}' cannot be parsed: "
-            f"{libsbml.getLastParseL3Error()}"
-        )
-    found: set[str] = set()
-    stack = [ast]
-    while stack:
-        node = stack.pop()
-        if node.getType() == libsbml.AST_NAME_TIME:
-            found.add("time")
-        elif node.getType() == libsbml.AST_NAME:
-            found.add(node.getName())
-        stack.extend(node.getChild(k) for k in range(node.getNumChildren()))
-    return found
+    return math_names(expression, include_time=True)
 
 
 def formula_problems(

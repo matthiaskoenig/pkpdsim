@@ -62,12 +62,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-import libsbml
 import numpy as np
 from sbmlsim.panel import AppFigure, Knob
 from sbmlsim.plot.chart import Chart, ChartAxis, ChartPlot
 from sbmlsim.units import Quantity, UnitsInformation
 from sbmlsim_core.chart import CURRENT_COLOR
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.perfusion import ids
 from pkpdsim.perfusion.definition import KidneyOrgan, LiverOrgan, PerfusionDefinition
@@ -1056,30 +1056,33 @@ def _constants(
             model, which an assignment rule or an initial assignment computes,
             or which declares no unit.
     """
-    model = libsbml.readSBMLFromFile(str(model_sbml)).getModel()
-    if model is None:
-        raise ValueError(f"'{model_sbml}' is no SBML model.")
+    try:
+        model = inspect_sbml(model_sbml)
+    except ValueError as exc:
+        raise ValueError(f"'{model_sbml}' is no SBML model.") from exc
+    parameters = {p["id"]: p for p in model["parameters"]}
+    compartments = {c["id"]: c for c in model["compartments"]}
+    computed = {a["symbol"] for a in model["assignments"]}
+    computed.update(r["variable"] for r in model["rules"] if r["kind"] == "assignment")
     values: dict[str, float] = {}
     for target in targets:
-        element = model.getElementBySId(target)
-        if isinstance(element, libsbml.Parameter):
-            value = element.getValue()
-        elif isinstance(element, libsbml.Compartment):
-            value = element.getSize()
+        if target in parameters:
+            element = parameters[target]
+            value = element["value"]
+        elif target in compartments:
+            element = compartments[target]
+            value = element["size"]
         else:
             raise ValueError(
                 f"The model '{model_sbml.name}' has no parameter or compartment "
                 f"'{target}', a target of a knob of the drawing of its circuit."
             )
-        rule = model.getRuleByVariable(target)
-        if model.getInitialAssignmentBySymbol(target) is not None or (
-            rule is not None and not rule.isRate()
-        ):
+        if target in computed:
             raise ValueError(
                 f"'{target}' of the model '{model_sbml.name}' is computed, so a "
                 f"knob cannot set it."
             )
-        if not element.getUnits():
+        if not element.get("units"):
             raise ValueError(
                 f"'{target}' of the model '{model_sbml.name}' declares no unit, "
                 f"so a knob in the unit of an experimenter cannot set it."

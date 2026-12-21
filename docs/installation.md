@@ -21,6 +21,43 @@ uv venv --python 3.14
 uv pip install pkpdsim
 ```
 
+## Saving results
+
+Install the I/O extra to save simulation results as netCDF files with
+`save_results=True`.
+
+```bash
+uv add "pkpdsim[io]"
+```
+
+## PDF reports
+
+The base installation supports SVG figures and HTML reports. To export PDF
+figures and fit reports, install the PDF extra.
+
+```bash
+uv add "pkpdsim[pdf]"
+```
+
+## Building composed models
+
+Install the build extra to generate PBPK models or flatten composed SBML files.
+The sbmlutils reference writer preserves unbounded domain ranges and RDF links
+when flattening submodels. Running an existing flat model uses sbmlsim-core.
+
+```bash
+uv add "pkpdsim[build]"
+```
+
+## PK-DB study collection
+
+Install the PK-DB extra to convert format 2 studies or compare a checkout with the server.
+The default installation can run models with collected data and copy existing format 1 TSV files.
+
+```bash
+uv add "pkpdsim[pkdb]"
+```
+
 ## Development version
 
 The current state of the `develop` branch is installed directly from GitHub:

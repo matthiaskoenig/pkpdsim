@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from core_runner import CoreRunner
 from sbmlutils.factory import (
     AssignmentRule,
     Model,
@@ -61,6 +60,8 @@ from pkpdsim.sbml.domains import NONNEGATIVE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from core_runner import CoreRunner
 
 
 def simple_drug() -> Substance:
@@ -174,6 +175,8 @@ def cardiac_pd(
 
 def compiled(path: Path) -> CoreRunner:
     """Load a model as it is, on the engine core."""
+    from core_runner import CoreRunner
+
     return CoreRunner(path)
 
 
@@ -217,7 +220,7 @@ def individuals(path: Path) -> Callable[..., CoreRunner]:
         The function of the changes, the values of parameters by id, which
         returns the instance of the initialized model.
     """
-    r = CoreRunner(path)
+    r = compiled(path)
 
     def initialized(**changes: float) -> CoreRunner:
         return r.initialize(**changes)

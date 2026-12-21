@@ -108,7 +108,8 @@ def _problem(udef: UnitDefinition) -> str | None:
     if sbml is None:
         return f"the unit definition '{udef.sid}' writes no SBML"
     # the expression sbmlsim reads of the unit definition of a model
-    expression = UnitsInformation.from_sbml_doc(doc, ureg=UREG).unit_ids[sbml.getId()]
+    xml = libsbml.writeSBMLToString(doc)
+    expression = UnitsInformation.from_sbml(xml, ureg=UREG).unit_ids[sbml.getId()]
     defined = UREG.parse_expression(expression).to_base_units()
     expected = known.to_base_units()
     if defined.dimensionality != expected.dimensionality:

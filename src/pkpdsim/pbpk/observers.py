@@ -47,7 +47,6 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import libsbml
 from sbmlutils.factory import (
     PORT_SUFFIX,
     AssignmentRule,
@@ -68,6 +67,7 @@ from pkpdsim.pbpk.data import load, value
 from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.annotation import initial_assignment
+from pkpdsim.sbml.formula import math_functions, math_names
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import Value
@@ -147,7 +147,7 @@ TIME = "time"
 
 
 def formula_symbols(formula: str) -> set[str]:
-    """Get the ids a formula reads, with libsbml's parser of SBML L3 infix.
+    """Get the ids a formula reads, in SBML L3 infix.
 
     Args:
         formula: the formula; the units of its numbers (`1 dimensionless`)
@@ -157,16 +157,9 @@ def formula_symbols(formula: str) -> set[str]:
         The ids of the formula, `time` for the simulation time.
 
     Raises:
-        ValueError: if the formula cannot be parsed, with the message of
-            libsbml.
+        ValueError: if the formula cannot be parsed.
     """
-    found: set[str] = set()
-    for node in _nodes(formula):
-        if node.getType() == libsbml.AST_NAME_TIME:
-            found.add(TIME)
-        elif node.getType() == libsbml.AST_NAME:
-            found.add(node.getName())
-    return found
+    return math_names(formula, include_time=True)
 
 
 def formula_functions(formula: str) -> set[str]:
@@ -183,36 +176,9 @@ def formula_functions(formula: str) -> set[str]:
         (`exp`, `piecewise`, ...).
 
     Raises:
-        ValueError: if the formula cannot be parsed, with the message of
-            libsbml.
+        ValueError: if the formula cannot be parsed.
     """
-    return {
-        node.getName()
-        for node in _nodes(formula)
-        if node.getType() == libsbml.AST_FUNCTION
-    }
-
-
-def _nodes(formula: str) -> list[libsbml.ASTNode]:
-    """Get the nodes of a formula, parsed with libsbml's parser of SBML L3 infix.
-
-    Raises:
-        ValueError: if the formula cannot be parsed, with the message of
-            libsbml.
-    """
-    ast = libsbml.parseL3Formula(formula)
-    if ast is None:
-        raise ValueError(
-            f"formula '{formula}' cannot be parsed: "
-            f"{libsbml.getLastParseL3Error().strip()}"
-        )
-    nodes: list[libsbml.ASTNode] = []
-    pending = [ast]
-    while pending:
-        node = pending.pop()
-        nodes.append(node)
-        pending.extend(node.getChild(i) for i in range(node.getNumChildren()))
-    return nodes
+    return math_functions(formula)
 
 
 def definition_observer_objects(

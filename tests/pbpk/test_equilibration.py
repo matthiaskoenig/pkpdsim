@@ -13,7 +13,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import assert_type, cast
 
-import libsbml
 import numpy as np
 import pandas as pd
 import pytest
@@ -33,6 +32,7 @@ from sbmlsim.simulator import Simulator
 from sbmlsim.simulator.simulator import ScanError
 from sbmlutils.factory import Model, Parameter, Port, PortType, RateRule, Sbase
 from sbmlutils.metadata import SBO
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.model import PKPDModel
 from pkpdsim.pbpk import (
@@ -211,12 +211,8 @@ def _at_start(experiment: PBPKSimulationExperiment, key: str, sid: str) -> float
 
 def _concentrations(path: Path) -> set[str]:
     """The species of a model whose ids are their concentrations."""
-    model = libsbml.readSBMLFromFile(str(path)).getModel()
-    return {
-        sp.getId()
-        for sp in model.getListOfSpecies()
-        if not sp.getHasOnlySubstanceUnits()
-    }
+    model = inspect_sbml(path)
+    return {sp["id"] for sp in model["species"] if not sp["has_only_substance_units"]}
 
 
 def _zero_targets(path: Path) -> list[str]:
@@ -527,8 +523,8 @@ def test_a_delta_starts_after_the_equilibration(builds: dict[str, BuildResult]) 
 
 
 def _species(path: Path, *substances: str) -> set[str]:
-    model = libsbml.readSBMLFromFile(str(path)).getModel()
-    every = [s.getId() for s in model.getListOfSpecies()]
+    model = inspect_sbml(path)
+    every = [s["id"] for s in model["species"]]
     return {sid for s in substances for sid in ids.species_of(s, every)}
 
 
@@ -1023,28 +1019,28 @@ def test_a_build_is_parsed_and_compiled_once_for_both_checks(
     path = tmp_path / "copy_flat.xml"
     shutil.copyfile(builds["sink"].flat_path, path)
     loaded: list[Path] = []
-    parsed: list[str] = []
+    parsed: list[Path] = []
     load = flat_module._load
-    read = flat_module.libsbml.readSBMLFromFile
+    read = flat_module.inspect_sbml
 
     def counted_load(source: object) -> object:
         given = getattr(source, "source", None)
         loaded.append(Path(str(getattr(given, "path", source))))
         return load(source)  # ty: ignore[invalid-argument-type]
 
-    def counted_read(name: str) -> object:
+    def counted_read(name: Path) -> object:
         parsed.append(name)
         return read(name)
 
     monkeypatch.setattr(flat_module, "_load", counted_load)
-    monkeypatch.setattr(flat_module.libsbml, "readSBMLFromFile", counted_read)
+    monkeypatch.setattr(flat_module, "inspect_sbml", counted_read)
     growing = growing_states(path, CONDITION, SteadyState())
     outflows = kidney_outflow(path, {ids.F_RENAL_FUNCTION: 0.5})
     drug_free_zeros(path)
     assert growing == ("HOMEO__V",)
     assert len(outflows) == 2
     assert loaded == [path, path]
-    assert parsed == [str(path)]
+    assert parsed == [path]
     selections = flat_module.flat_model(path).selections
     assert {"HOMEO__V", ids.GFR, ids.HCT} <= set(selections)
 

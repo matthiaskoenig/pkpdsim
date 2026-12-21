@@ -28,7 +28,7 @@ ids) and the number (with values) alike.
 import warnings
 from functools import cache
 
-import libsbml
+from sbmlsim_core.sbml import formula_mathml
 from sbmlutils.factory import Parameter, UnitDefinition
 from sbmlutils.metadata import SBO
 
@@ -139,12 +139,12 @@ def number(q: Q) -> float:
     return q.value if isinstance(q, Value) else q
 
 
-def _evaluate(formula: str) -> float:
-    """The value of a formula of numbers."""
-    ast = libsbml.parseL3Formula(formula)
-    if ast is None:
-        raise ValueError(f"Cannot parse '{formula}': {libsbml.getLastParseL3Error()}")
-    return float(libsbml.SBMLTransforms.evaluateASTNode(ast))
+def _evaluate(formula: str, **values: float) -> float:
+    """Evaluate the same SBML formula with numeric inputs."""
+    from sbmlsim.sbml_math import compile_math
+
+    compiled = compile_math(formula_mathml(formula))
+    return compiled.evaluate([values[name] for name in compiled.symbols])
 
 
 def k_int_pls(fu: str) -> str:
@@ -161,8 +161,8 @@ def k_int_pls(fu: str) -> str:
 
 def k_int_pls_value(fu: float) -> float:
     """The interstitial to plasma coefficient of an unbound fraction."""
-    values = {k: repr(constants()[k].value) for k in INTERSTITIAL}
-    return _evaluate(_K_INT.format(fu=repr(fu), one="1", **values))
+    values = {k: constants()[k].value for k in INTERSTITIAL}
+    return _evaluate(k_int_pls("fu"), fu=fu, **values)
 
 
 def interstitial_share(
@@ -252,14 +252,13 @@ def k_cell_pls(kp: str, k_int: str, f_vas: str, f_int: str) -> str:
 
 def k_cell_pls_value(kp: float, fu: float, f_vas: float, f_int: float) -> float:
     """The intracellular to plasma coefficient of the numbers, without the floor."""
-    f_cell = _F_CELL.format(one="1", f_vas=repr(f_vas), f_int=repr(f_int))
+    f_cell = _F_CELL.format(one="1", f_vas="f_vas", f_int="f_int")
     return _evaluate(
-        _K_CELL.format(
-            kp=repr(kp),
-            k_int=repr(k_int_pls_value(fu)),
-            f_int=repr(f_int),
-            f_cell=f_cell,
-        )
+        _K_CELL.format(kp="kp", k_int="k_int", f_int="f_int", f_cell=f_cell),
+        kp=kp,
+        k_int=k_int_pls_value(fu),
+        f_vas=f_vas,
+        f_int=f_int,
     )
 
 

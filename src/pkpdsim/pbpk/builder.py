@@ -56,7 +56,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-import libsbml
+from sbmlutils import native
 from sbmlutils.factory import (
     PORT_SUFFIX,
     AlgebraicRule,
@@ -79,9 +79,8 @@ from sbmlutils.factory import (
     UnitType,
     create_model,
 )
-from sbmlutils.io import read_sbml, write_sbml
 from sbmlutils.metadata import SBO
-from sbmlutils.validation import ValidationOptions, validate_doc
+from sbmlutils.validation import ValidationOptions
 
 from pkpdsim.pbpk import distribution, ids, variants
 from pkpdsim.pbpk.adipose import StartValue, adipose_dynamic, adipose_objects
@@ -159,7 +158,8 @@ from pkpdsim.sbml.cache import (
     read_cache,
     write_cache,
 )
-from pkpdsim.sbml.flatten import merge_unit_definitions
+from pkpdsim.sbml.flatten import flatten_model as _flatten
+from pkpdsim.sbml.flatten import validate_model as _validate
 from pkpdsim.sbml.parameters import (
     FormulaParameter,
     formula_assignment,
@@ -1485,89 +1485,14 @@ def _flatten_external(comp: bytes, output_dir: Path, flat_path: Path) -> None:
 def flat_model(comp_path: Path, flat_path: Path) -> None:
     """Validate a comp model and write its flat model.
 
-    The comp model is read once, validated without the units and flattened in
-    memory; the flat model is validated with strict units. libsbml checks the
-    units of a comp document only in its top model, not in the model
-    definitions of the organs, so the flat model, which holds the math of every
-    organ, is where the units are checked. The written file is checked, as
-    `create_model` checks it: libsbml checks a constructed comp document
-    differently from one it read.
-
-    The flattening copies the unit definitions of every organ, one set per
-    organ with the prefix of its submodel, so the math of an organ read `1
-    M01__mM` where the top model reads `1 mM`; the copies are merged before
-    the flat model is written (`pkpdsim.sbml.flatten.merge_unit_definitions`),
-    so every unit of the flat model is the one the library defined. Nothing
-    computes differently, and the ODEs of an organ name the units of the
-    model.
-
-    This function always validates and flattens. The library's `build` caches
-    validated builds of self-contained composed models.
-
-    Args:
-        comp_path: the file of the comp model.
-        flat_path: the file of the flat model.
-
-    Raises:
-        ValueError: if a model has SBML errors, or libsbml cannot flatten the
-            comp model.
+    Check the comp model without units, then check units across all organs
+    after flattening and merging their repeated definitions.
     """
-    doc = read_sbml(comp_path)
+    doc = native.open_document(comp_path)
     _validate(doc, comp_path, ValidationOptions.fast())
-    _flatten(doc, comp_path)
-    merge_unit_definitions(doc.getModel())
-    write_sbml(doc, filepath=flat_path)
-    _validate(doc, flat_path, ValidationOptions())
-
-
-def _validate(
-    doc: libsbml.SBMLDocument, path: Path, options: ValidationOptions
-) -> None:
-    """Validate a document of a build.
-
-    Args:
-        doc: the document.
-        path: the file of the document, which the report and the error name.
-        options: the checks.
-
-    Raises:
-        ValueError: if the document has SBML errors.
-    """
-    validation = validate_doc(doc, options=options, title=str(path))
-    if validation.error_count:
-        raise ValueError(
-            f"The model '{path}' has {validation.error_count} SBML errors."
-        )
-
-
-def _flatten(doc: libsbml.SBMLDocument, comp_path: Path) -> None:
-    """Flatten the validated comp model in place.
-
-    libsbml's flattening converter validates the comp document by default, with
-    strict units, which was half the time of a build; the comp model was
-    validated before (`flat_model`), so the converter does not validate it
-    again. The flat model is the same (matthiaskoenig/sbmlutils#521 proposes
-    the option for `flatten_sbml`).
-
-    Args:
-        doc: the comp document, the flat document afterwards.
-        comp_path: the file of the comp model, which an error names.
-
-    Raises:
-        ValueError: if libsbml cannot flatten the comp model.
-    """
-    props = libsbml.ConversionProperties()
-    props.addOption("flatten comp", True)
-    props.addOption("leave_ports", True)
-    props.addOption("abortIfUnflattenable", "none")
-    props.addOption("performValidation", False)
-    if doc.convert(props) != libsbml.LIBSBML_OPERATION_SUCCESS:
-        errors = [
-            doc.getError(i).getMessage().strip() for i in range(doc.getNumErrors())
-        ]
-        raise ValueError(
-            f"The comp model '{comp_path}' cannot be flattened: " + " ".join(errors)
-        )
+    flat = _flatten(comp_path)
+    _validate(native.open_document(flat), flat_path, ValidationOptions())
+    flat_path.write_text(flat, encoding="utf-8")
 
 
 class _Top:

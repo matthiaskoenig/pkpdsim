@@ -71,8 +71,8 @@ def test_importing_pkpdsim_alone_imports_no_matplotlib_or_seaborn() -> None:
     assert result.stdout.strip().splitlines()[-1] == "[]"
 
 
-def test_no_module_of_the_package_imports_roadrunner() -> None:
-    """pkpdsim simulates with the engine core of sbmlsim alone, no module imports roadrunner."""
+def test_no_direct_imports_of_roadrunner_libsbml_or_pillow() -> None:
+    """Use the SBML core libraries and keep Pillow out of the package."""
     import ast
     from pathlib import Path
 
@@ -89,6 +89,9 @@ def test_no_module_of_the_package_imports_roadrunner() -> None:
             else:
                 continue
             for name in names:
-                if name.split(".")[0] == "roadrunner" or "model_roadrunner" in name:
+                if (
+                    name.split(".")[0] in {"roadrunner", "libsbml", "PIL"}
+                    or "model_roadrunner" in name
+                ):
                     found.append(f"{path.name}:{node.lineno} {name}")
     assert not found, found

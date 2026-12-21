@@ -22,9 +22,12 @@ from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import Literal
 
-import libsbml
 from sbmlsim import distrib
-from sbmlutils.factory import Parameter, Species
+from sbmlutils.factory import (
+    DISTRIB_UNCERTTYPE_DISTRIBUTION,
+    Parameter,
+    Species,
+)
 
 from pkpdsim.pbpk.organs import Organ, Part, as_member
 from pkpdsim.sbml.domains import FRACTION
@@ -534,7 +537,7 @@ def draw_supports(f: Value) -> list[tuple[float, float]]:
     supports: list[tuple[float, float]] = []
     for u in f.uncertainties or []:
         for child in u.uncertParameters or []:
-            if child.type != libsbml.DISTRIB_UNCERTTYPE_DISTRIBUTION or not child.math:
+            if child.type != DISTRIB_UNCERTTYPE_DISTRIBUTION or not child.math:
                 continue
             supports.append(distrib.support(child.math))
     return supports

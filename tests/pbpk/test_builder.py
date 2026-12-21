@@ -6,6 +6,7 @@ import math
 import os
 import time
 from pathlib import Path
+from xml.etree import ElementTree
 
 import libsbml
 import pytest
@@ -17,7 +18,6 @@ from sbmlutils.factory import (
     UncertSpan,
     create_model,
 )
-from sbmlutils.io import read_sbml
 
 from pkpdsim.pbpk import (
     NONNEGATIVE,
@@ -162,6 +162,25 @@ def test_the_flat_model_defines_every_unit_once(simple: BuildResult) -> None:
     assert named - base <= set(sids), sorted(named - base - set(sids))
 
 
+def test_merging_units_preserves_foreign_annotations() -> None:
+    from pkpdsim.sbml.flatten import merge_unit_definitions
+
+    xml = """<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+                   xmlns:custom="urn:custom" level="3" version="2">
+      <model id="m">
+        <annotation><custom:item units="sub__volume"/></annotation>
+        <listOfUnitDefinitions>
+          <unitDefinition id="volume"><listOfUnits><unit kind="litre"/></listOfUnits></unitDefinition>
+          <unitDefinition id="sub__volume"><listOfUnits><unit kind="litre"/></listOfUnits></unitDefinition>
+        </listOfUnitDefinitions>
+        <listOfParameters><parameter id="V" units="sub__volume"/></listOfParameters>
+      </model>
+    </sbml>"""
+    root = ElementTree.fromstring(merge_unit_definitions(xml))
+    assert root.findall(".//{*}parameter")[0].get("units") == "volume"
+    assert root.findall(".//{urn:custom}item")[0].get("units") == "sub__volume"
+
+
 def test_an_unflattenable_comp_model_is_refused(tmp_path: Path) -> None:
     """The flattening, which does not validate again, refuses what it cannot flatten."""
     comp_path = tmp_path / "comp.xml"
@@ -179,7 +198,7 @@ def test_an_unflattenable_comp_model_is_refused(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="cannot be flattened"):
-        _flatten(read_sbml(comp_path), comp_path)
+        _flatten(comp_path)
 
 
 def test_comp_model_without_warnings(tmp_path: Path) -> None:

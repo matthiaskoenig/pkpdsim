@@ -5,9 +5,17 @@ of `pkpdsim.database`. This module reads them for the library, `value` as a
 `Value` with the unit of the model, its source and its uncertainty.
 """
 
-import libsbml
+from sbmlutils.factory import (
+    DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION,
+    DISTRIB_UNCERTTYPE_CONFIDENCEINTERVAL,
+    DISTRIB_UNCERTTYPE_SAMPLESIZE,
+    DISTRIB_UNCERTTYPE_STANDARDDEVIATION,
+    DISTRIB_UNCERTTYPE_STANDARDERROR,
+    UncertParameter,
+    UncertSpan,
+    UnitDefinition,
+)
 from sbmlutils.factory import Uncertainty as SbmlUncertainty
-from sbmlutils.factory import UncertParameter, UncertSpan, UnitDefinition
 
 from pkpdsim.database.tables import Source, Uncertainty, cite, entry, load, sources
 from pkpdsim.sbml.units import U
@@ -45,7 +53,7 @@ def sbml_uncertainty(
     if uncertainty.sd is not None:
         children.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_STANDARDDEVIATION,
+                type=DISTRIB_UNCERTTYPE_STANDARDDEVIATION,
                 value=uncertainty.sd,
                 unit=unit,
             )
@@ -53,7 +61,7 @@ def sbml_uncertainty(
     if uncertainty.se is not None:
         children.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_STANDARDERROR,
+                type=DISTRIB_UNCERTTYPE_STANDARDERROR,
                 value=uncertainty.se,
                 unit=unit,
             )
@@ -61,7 +69,7 @@ def sbml_uncertainty(
     if uncertainty.cv is not None:
         children.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION,
+                type=DISTRIB_UNCERTTYPE_COEFFICIENTOFVARIATION,
                 value=uncertainty.cv,
                 unit=U.dimensionless,
             )
@@ -69,7 +77,7 @@ def sbml_uncertainty(
     if uncertainty.n is not None:
         children.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_SAMPLESIZE,
+                type=DISTRIB_UNCERTTYPE_SAMPLESIZE,
                 value=float(uncertainty.n),
                 unit=U.dimensionless,
             )
@@ -77,7 +85,7 @@ def sbml_uncertainty(
     if uncertainty.ci is not None:
         children.append(
             UncertSpan(
-                type=libsbml.DISTRIB_UNCERTTYPE_CONFIDENCEINTERVAL,
+                type=DISTRIB_UNCERTTYPE_CONFIDENCEINTERVAL,
                 valueLower=uncertainty.ci[0],
                 valueUpper=uncertainty.ci[1],
                 unit=unit,
