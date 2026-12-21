@@ -35,10 +35,10 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    "sbmlutils[antimony]>=0.30.1",
+    "sbmlutils[antimony]>=0.31.0",
     "pymetadata>=0.10.0",
     "sbmlsim[reports]>=0.87.0",
-    "sbmlsim-core>=0.100.0",
+    "sbmlsim-core>=0.103.0",
     "pkpdutils>=2.1.1",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
@@ -49,7 +49,7 @@ dependencies = [
 
 [project.optional-dependencies]
 build = [
-    "sbmlutils[libsbml]>=0.30.1",
+    "sbmlutils[libsbml]>=0.31.0",
 ]
 pkdb = [
     "pkdb>=0.12.23",
