@@ -114,6 +114,10 @@ def test_every_route_kind_is_a_dose_of_the_equilibration() -> None:
         "rectal": ids.depot_dose("rectal", ""),
         "inhaled": ids.depot_dose("inhaled", ""),
         "sublingual": ids.depot_dose("sublingual", ""),
+        # a device releases at a set rate while it is worn and has no dose
+        # state of its own
+        "transdermal": ids.device_release("transdermal", ""),
+        "vaginal": ids.device_release("vaginal", ""),
         # the infusion into a segment of the lumen is a rate, as the
         # intravenous infusion is, and has no dose state of its own
         "lumen": ids.lumen_rate("", ""),
@@ -653,3 +657,63 @@ def test_a_sublingual_route_has_no_swallowed_fraction() -> None:
     """The swallowed part of a sublingual dose is the rest of its `fraction`."""
     with pytest.raises(ValueError, match="only the inhaled route has a swallowed"):
         Route("sublingual", S, depot=Depot(swallowed=0.5))
+
+
+@pytest.mark.parametrize("kind", ["transdermal", "vaginal"])
+def test_a_device_route_releases_at_a_rate_and_has_no_dose(
+    kind: str, tmp_path: Path
+) -> None:
+    """A patch and a ring release at a set rate while they are worn.
+
+    There is no dose state and no application time: the experiment sets the
+    nominal release `<KIND>RATE_<s>` (mg/day) when the device is applied and
+    0 when it is removed.
+    """
+    route = Route.transdermal if kind == "transdermal" else Route.vaginal
+    result = build(_depot([route(S, fraction=0.4)], kind), tmp_path)
+    found = _ids(result.flat_path)
+    release = ids.device_release(kind, S)
+    assert {
+        release,
+        ids.depot(kind, S),
+        ids.depot_loss(kind, S),
+        ids.depot_compartment(kind),
+        ids.depot_absorption_rate(kind, S),
+        ids.depot_fraction(kind, S),
+        ids.depot_application(kind, S),
+        ids.depot_loss_reaction(kind, S),
+        ids.depot_absorption(kind, S),
+    } <= found
+    assert ids.depot_dose(kind, S) not in found
+    assert ids.depot_application_time(kind, S) not in found
+    runner = load(result)
+    assert runner[release] == 0.0
+    assert runner[ids.depot_fraction(kind, S)] == 0.4
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    # the device drains into the venous blood, not into an organ
+    products = model.getReaction(ids.depot_absorption(kind, S)).getListOfProducts()
+    assert [p.getSpecies() for p in products] == [ids.pool_species(Pool.VENOUS, S)]
+    assert not model.getParameter(release).getConstant()
+
+
+@pytest.mark.parametrize("kind", ["transdermal", "vaginal"])
+def test_a_device_releases_its_nominal_rate_and_the_fraction_is_absorbed(
+    kind: str, tmp_path: Path
+) -> None:
+    """The fraction of the nominal release reaches the circulation.
+
+    After a day of release the amount in the body and the amount lost are
+    the fraction and its complement of the released amount, minus what is
+    still in the depot.
+    """
+    route = Route.transdermal if kind == "transdermal" else Route.vaginal
+    result = build(_depot([route(S, fraction=0.4, ka=1.0)], kind), tmp_path)
+    r = load(result)
+    r[ids.device_release(kind, S)] = 12.0  # mg/day
+    r.timeCourseSelections = ["time", ids.depot(kind, S), ids.depot_loss(kind, S)]
+    day = r.simulate(0, 24 * 60, 241)
+    depot, lost = float(day[-1, 1]), float(day[-1, 2])
+    released = 12.0 / float(r[ids.mr(S)])  # mmole in a day
+    assert depot > 0
+    # what left the depot was absorbed (the fraction) or lost (the rest)
+    assert lost == pytest.approx(0.6 * (released - depot), rel=1e-3)

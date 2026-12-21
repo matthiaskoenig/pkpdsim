@@ -44,3 +44,11 @@ f_swallowed = { value = 0.8, unit = "dimensionless", source = "ModelChoice", not
 [sublingual]
 ka = { value = 6.0, unit = "1/hr", source = "ModelChoice", notes = "absorption rate of a sublingual dose through the oral mucosa, a dose which is not swallowed is absorbed within an hour" }
 f = { value = 0.5, unit = "dimensionless", source = "ModelChoice", notes = "fraction of the sublingual depot which the oral mucosa absorbs; the rest is swallowed and follows the oral route" }
+
+[transdermal]
+ka = { value = 0.6, unit = "1/hr", source = "ModelChoice", notes = "absorption rate from the depot of the skin under a patch of a route which states none; not verified: no generic value exists, the passage of the stratum corneum depends on the substance, the vehicle and the patch; a model fits or sets it" }
+f = { value = 0.5, unit = "dimensionless", source = "ModelChoice", notes = "fraction of the nominal release of a patch which reaches the circulation; not verified: it depends on the patch and the substance, and about half of the nominal release of a combined contraceptive patch reaches the circulation; a model fits or sets it" }
+
+[vaginal]
+ka = { value = 0.6, unit = "1/hr", source = "ModelChoice", notes = "absorption rate from the depot of the vaginal mucosa of a route which states none; not verified: no generic value exists; a model fits or sets it" }
+f = { value = 0.5, unit = "dimensionless", source = "ModelChoice", notes = "fraction of the nominal release of a vaginal ring which reaches the circulation; not verified: it depends on the ring and the substance; a model fits or sets it" }

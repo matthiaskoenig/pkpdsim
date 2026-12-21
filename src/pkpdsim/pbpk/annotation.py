@@ -386,6 +386,18 @@ _DEPOT_ROUTES: dict[str, _DepotRoute] = {
         "uberon/UBERON:0002048",  # lung
         "inhaled",
     ),
+    "transdermal": _DepotRoute(
+        None,
+        "ncit/C38305",  # transdermal route of administration
+        "uberon/UBERON:0002097",  # skin of body
+        "transdermal",
+    ),
+    "vaginal": _DepotRoute(
+        None,
+        "ncit/C38313",  # vaginal route of administration
+        "uberon/UBERON:0000996",  # vagina
+        "vaginal",
+    ),
     "sublingual": _DepotRoute(
         None,
         "ncit/C38300",  # sublingual route of administration
@@ -394,6 +406,11 @@ _DEPOT_ROUTES: dict[str, _DepotRoute] = {
     ),
 }
 """The depot routes by the kind of `Route`."""
+
+_DEVICE_ROUTES = frozenset({"transdermal", "vaginal"})
+"""The depot routes of a device, which releases at a rate while it is worn
+(`pkpdsim.pbpk.routes.DEVICE`): they have no dose state, so no application
+time, and they carry the nominal release of the device instead."""
 
 
 def _depot_kinds() -> dict[str, Kind]:
@@ -432,12 +449,18 @@ def _depot_kinds() -> dict[str, Kind]:
                 terms=prop,
                 domain=NONNEGATIVE,
             ),
-            f"depot_time_{key}": Kind(
-                _P,
-                "PARAMETER",
-                terms=prop,
-                requested="application time of a depot dose",
-                domain=NONNEGATIVE,
+            **(
+                {}
+                if key in _DEVICE_ROUTES
+                else {
+                    f"depot_time_{key}": Kind(
+                        _P,
+                        "PARAMETER",
+                        terms=prop,
+                        requested="application time of a depot dose",
+                        domain=NONNEGATIVE,
+                    )
+                }
             ),
             f"depot_rate_{key}": Kind(
                 SBO.FORWARD_RATE_CONSTANT,
@@ -449,6 +472,19 @@ def _depot_kinds() -> dict[str, Kind]:
                 _P, "UPTAKE_FRACTION_TO_BLOOD", terms=prop, domain=FRACTION
             ),
             f"depot_application_{key}": Kind(_T, None, terms=part, requested=requested),
+            **(
+                {
+                    f"device_release_{key}": Kind(
+                        _P,
+                        None,
+                        terms=prop,
+                        requested=("nominal release rate of a drug delivery device"),
+                        domain=NONNEGATIVE,
+                    )
+                }
+                if key in _DEVICE_ROUTES
+                else {}
+            ),
             f"depot_absorption_{key}": Kind(_T, "ABSORPTION", terms=part),
             f"depot_loss_{key}": (
                 Kind(_T, "FECAL_EXCRETION", terms=part)

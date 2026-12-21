@@ -206,6 +206,9 @@ def _dose(route: Route) -> str:
             return ids.po_dose(route.substance)
         case "oral_solution":
             return ids.sol_dose(route.substance)
+        case "transdermal" | "vaginal" as kind:
+            # a device has no dose: it releases at a rate while it is worn
+            return ids.device_release(kind, route.substance)
         case kind:
             return ids.depot_dose(kind, route.substance)
 
@@ -320,6 +323,8 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
                 Route.rectal("drg"),
                 Route.inhaled("drg"),
                 Route.sublingual("drg"),
+                Route.transdermal("drg"),
+                Route.vaginal("drg"),
             ],
         )
         return d, [({_dose(r): DOSE for r in d.routes}, DAY)]

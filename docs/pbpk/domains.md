@@ -66,13 +66,13 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | --- | ---: |
 | `(-inf, inf)` | 6 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 28 |
+| `[0, 1]` | 30 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 183 |
-| none | 40 |
-| all kinds | 262 |
+| `[0, inf)` | 193 |
+| none | 46 |
+| all kinds | 280 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -330,6 +330,24 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `depot_absorption_inhaled` | none | `ABSORPTION` |
 | `depot_loss_inhaled` | none |  |
 | `depot_loss_amount_inhaled` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_transdermal` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_transdermal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_rate_transdermal` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_transdermal` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_transdermal` | none |  |
+| `device_release_transdermal` | `[0, inf)` |  |
+| `depot_absorption_transdermal` | none | `ABSORPTION` |
+| `depot_loss_transdermal` | none |  |
+| `depot_loss_amount_transdermal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_site_vaginal` | `[0, inf)` | `COMPARTMENT` |
+| `depot_amount_vaginal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| `depot_rate_vaginal` | `[0, inf)` | `ABSORPTION_RATE_CONSTANT` |
+| `depot_fraction_vaginal` | `[0, 1]` | `UPTAKE_FRACTION_TO_BLOOD` |
+| `depot_application_vaginal` | none |  |
+| `device_release_vaginal` | `[0, inf)` |  |
+| `depot_absorption_vaginal` | none | `ABSORPTION` |
+| `depot_loss_vaginal` | none |  |
+| `depot_loss_amount_vaginal` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `depot_site_sublingual` | `[0, inf)` | `COMPARTMENT` |
 | `depot_amount_sublingual` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `depot_time_sublingual` | `[0, inf)` | `PARAMETER` |

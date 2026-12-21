@@ -327,6 +327,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `f_inh_deposited_<s>` | the fraction of an inhaled dose which is deposited in the lung | `ids.inhaled_deposited_fraction(s)` |
 | `f_inh_swallowed_<s>` | the fraction of an inhaled dose which is swallowed, added to `PODOSE_<s>` | `ids.inhaled_swallowed_fraction(s)` |
 | `R_inh_swallow_<s>` | the swallowed part of an inhaled dose (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.inhaled_swallow_rate(s)` |
+| `TDRATE_<s>` | the nominal release of a device route (mg/day) while the device is worn, `VAGRATE_<s>` of a vaginal ring (`"vaginal"`); a device has no dose state, the experiment sets the rate on application and 0 on removal | `ids.device_release("transdermal", s)` |
 | `R_sl_swallow_<s>` | the part of a sublingual dose which the oral mucosa does not absorb (mg/min), which the intestine adds to `PODOSE_<s>` | `ids.sublingual_swallow_rate(s)` |
 | `fabs_<s>` | the fraction of the absorbed flux which enters the body | `ids.fraction_absorbed(s)` |
 | `f_ka_colon_<s>` | the factor of the absorption in the large intestine (segmented intestine) | `ids.colon_absorption_factor(s)` |

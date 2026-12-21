@@ -42,6 +42,11 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | sublingual exposure | `ROUTE_OF_EXPOSURE` |
 | sublingual depot compartment | `COMPARTMENT` |
 | swallowed part of a sublingual dose (mass per time) | `OUTPUT_PARAMETER` |
+| transdermal exposure | `ROUTE_OF_EXPOSURE` |
+| transdermal depot compartment | `COMPARTMENT` |
+| vaginal exposure | `ROUTE_OF_EXPOSURE` |
+| vaginal depot compartment | `COMPARTMENT` |
+| nominal release rate of a drug delivery device | `PARAMETER` |
 | plasma-equivalent capacity of the blood (volume times BP) | `COMPARTMENT` |
 | tissue compartment (interstitial and intracellular space) | `COMPARTMENT` |
 | interstitial compartment | `COMPARTMENT` |

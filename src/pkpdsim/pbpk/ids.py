@@ -132,6 +132,7 @@ __all__ = [
     "depot_fraction",
     "depot_loss",
     "depot_loss_reaction",
+    "device_release",
     "dissolution",
     "dissolution_age",
     "dissolution_clock",
@@ -1681,7 +1682,9 @@ def sol_dose(s: str) -> str:
     return f"SOLDOSE_{s}"
 
 
-type _DepotKind = Literal["im", "sc", "rectal", "inhaled", "sublingual"]
+type _DepotKind = Literal[
+    "im", "sc", "rectal", "inhaled", "sublingual", "transdermal", "vaginal"
+]
 """The kinds of the depot routes (`Route.kind`)."""
 
 _DEPOT_TOKENS: dict[str, str] = {
@@ -1690,6 +1693,8 @@ _DEPOT_TOKENS: dict[str, str] = {
     "rectal": "rec",
     "inhaled": "inh",
     "sublingual": "sl",
+    "transdermal": "td",
+    "vaginal": "vag",
 }
 """The token of a depot route in its ids: intramuscular, subcutaneous, rectal, inhaled, sublingual."""
 
@@ -1792,6 +1797,17 @@ def depot_loss(kind: _DepotKind, s: str) -> str:
     if kind == "rectal":
         return feces(s)
     return f"Aloss_{_DEPOT_TOKENS[kind]}_{s}"
+
+
+def device_release(kind: _DepotKind, s: str) -> str:
+    """The id of the nominal release of a device route (mg/day), `TDRATE_<s>`.
+
+    A device route - a transdermal patch, a vaginal ring - releases its drug
+    at a set rate while it is worn, instead of emptying a dose state: the
+    experiment sets this rate when the device is applied and 0 when it is
+    removed.
+    """
+    return f"{_DEPOT_TOKENS[kind].upper()}RATE_{s}"
 
 
 def depot_application(kind: _DepotKind, s: str) -> str:
