@@ -696,9 +696,16 @@ class SegmentedIntestine:
         """
         sids = [s.sid for s in substances]
         known, oral = frozenset(sids), _oral(routes)
+        # the fraction absorbed and its factor of the fed state belong with
+        # the absorption, so they take what `ka` takes: a substance without
+        # an oral route which `ka` names is reabsorbed after its biliary
+        # excretion, and the rest of its flux goes into the feces
+        absorbed = oral | (
+            frozenset(self.ka) if isinstance(self.ka, Mapping) else frozenset()
+        )
         _check_keys("ka", self.ka, known, None)
-        _check_keys("fabs", self.fabs, known, oral)
-        _check_keys("fabs_fed", self.fabs_fed, known, oral)
+        _check_keys("fabs", self.fabs, known, absorbed)
+        _check_keys("fabs_fed", self.fabs_fed, known, absorbed)
         _check_keys("f_ka_colon", self.f_ka_colon, known, oral)
         _check_keys("regional", self.regional, known, oral)
         _check_keys("ka_protein", self.ka_protein, known, oral)
@@ -744,7 +751,7 @@ class SegmentedIntestine:
                 for sid in _only(self.ka_stomach, oral)
             }
         return _Absorption(
-            _only(self.fabs, oral),
+            _only(self.fabs, absorbed),
             gastric,
             colon,
             profiles,

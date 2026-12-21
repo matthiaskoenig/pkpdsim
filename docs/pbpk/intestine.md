@@ -195,6 +195,11 @@ the gastric emptying lowers how much of it reaches the enterocyte, and
 the fraction absorbed becomes `fabs_fasted_<s> * (1 + FED*(f_fabs_fed_<s>
 - 1))` (pravastatin, 0.75). Only with `fabs`.
 
+A substance which `ka` names without an oral route is reabsorbed after
+its biliary excretion, and `fabs` and `fabs_fed` take the same substances:
+the rest of its absorbed flux goes into the feces (simvastatin, whose
+metabolites circulate enterohepatically).
+
 `SegmentedIntestine` also takes the transit times of the stomach, both `None`
 by default (the data of the species, human 22.79 min fasted and 63.48 min
 fed):

@@ -1540,3 +1540,47 @@ def test_the_fraction_absorbed_without_a_fed_factor_is_a_constant(
     model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
     assert model.getParameter(ids.fraction_absorbed("drg")).getConstant()
     assert model.getParameter(ids.fraction_absorbed_fasted("drg")) is None
+
+
+def test_the_fraction_absorbed_of_a_substance_which_only_the_bile_brings(
+    tmp_path: Path,
+) -> None:
+    """`fabs` takes what `ka` takes: a substance reabsorbed after biliary excretion.
+
+    A metabolite which reaches the lumen only through the bile has no
+    oral route; `ka` already names such a substance, and the fraction
+    absorbed belongs with it - the rest of its flux goes into the feces
+    (simvastatin, whose metabolites circulate enterohepatically).
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg"), Route.iv("drg_m")],
+        chemistry=[
+            Transport(
+                sid="BILE_M",
+                organ=Organ.LIVER,
+                substance="drg_m",
+                direction=Direction.EFFLUX,
+                membrane=Membrane.APICAL,
+                kinetics=FirstOrder(k=0.1),
+            )
+        ],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    ka={"drg": Value(1.0, U.per_hr), "drg_m": Value(0.5, U.per_hr)},
+                    fabs={"drg_m": Value(0.4, U.dimensionless)},
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.absorption("drg_m")).getValue() == 0.5
+    assert model.getParameter(ids.fraction_absorbed("drg_m")).getValue() == 0.4
+    reactions = {r.getId() for r in model.getListOfReactions()}
+    assert any("drg_m" in r and "fece" in r.lower() for r in reactions), sorted(
+        r for r in reactions if "drg_m" in r and r.startswith("GU__")
+    )
+    assert any("drg_m" in r and "abs" in r.lower() for r in reactions), (
+        "the bile brings it back but the lumen does not absorb it"
+    )
