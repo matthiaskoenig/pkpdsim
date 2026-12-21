@@ -346,7 +346,8 @@ def test_the_sidecar_keeps_the_readouts_every_build_selects(tmp_path: Path) -> N
                         for sid in sids
                     ],
                 }
-            )
+            ),
+            encoding="utf-8",
         )
         return path
 

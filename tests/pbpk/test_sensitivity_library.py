@@ -216,7 +216,7 @@ def _without_domains(path: Path, tmp_path: Path, sid: str | None = None) -> Path
                 c for c in children if c["tag"] != "distrib:listOfUncertainties"
             ]
     stripped = tmp_path / f"stripped_{sid or 'all'}.xml"
-    stripped.write_text(build_document(model, validate=False))
+    stripped.write_text(build_document(model, validate=False), encoding="utf-8")
     return stripped
 
 
@@ -273,7 +273,7 @@ def _with_fraction(tmp_path: Path, value: float | str) -> Path:
     parameter = next(p for p in model["parameters"] if p["id"] == "fabs_drg")
     parameter["value"] = value
     broken = tmp_path / "broken.xml"
-    broken.write_text(build_document(model, validate=False))
+    broken.write_text(build_document(model, validate=False), encoding="utf-8")
     return broken
 
 

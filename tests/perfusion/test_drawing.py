@@ -379,7 +379,7 @@ def test_a_setup_knob_refuses_a_target_an_initial_assignment_computes(
     model.setdefault("assignments", []).append(
         {"symbol": ids.volume(ids.RESERVOIR), "math": "1"}
     )
-    path.write_text(build_document(model, validate=False))
+    path.write_text(build_document(model, validate=False), encoding="utf-8")
     with pytest.raises(ValueError, match=r"V_res.* is computed"):
         setup_knobs(kidney_definition(), path)
 
