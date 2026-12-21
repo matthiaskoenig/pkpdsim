@@ -47,7 +47,6 @@ from types import MappingProxyType
 from typing import override
 from xml.etree import ElementTree
 
-import libsbml
 import numpy as np
 from pkpdutils import NCAOptions
 from sbmlsim.domains import Domain, domains
@@ -60,6 +59,7 @@ from sbmlsim.sensitivity.parameters import (
 )
 from sbmlsim.sensitivity.runner import LocalAnalysis
 from sbmlsim.simulation import PK, Formula, Observable
+from sbmlutils.native import inspect_sbml
 
 logger = logging.getLogger(__name__)
 
@@ -208,21 +208,21 @@ class NonzeroLocalAnalysis(LocalAnalysis):
         return [p for p in super().varied(parameters) if p.value != 0]
 
 
-def notes_sources(sbase: libsbml.SBase) -> list[str]:
+def notes_sources(notes: str | None) -> list[str]:
     """Get the sources in the notes of an element of a library model.
 
     The library writes the sources of a value as a list after a paragraph
     `Sources:` of its notes.
 
     Args:
-        sbase: the element.
+        notes: the XHTML notes of the element.
 
     Returns:
         The sources, one text per list item; empty without notes or sources.
     """
-    if not sbase.isSetNotes():
+    if not notes:
         return []
-    root = ElementTree.fromstring(sbase.getNotesString())
+    root = ElementTree.fromstring(notes)
     elements = list(root.iter())
     for k, element in enumerate(elements):
         if element.tag.endswith("}p") and "".join(element.itertext()).strip() == (
@@ -366,11 +366,9 @@ def library_parameters(
     )
 
     # the references of the values, as the sources of their notes
-    model: libsbml.Model = libsbml.readSBMLFromFile(str(model_path)).getModel()
+    notes = {p["id"]: p.get("notes") for p in inspect_sbml(model_path)["parameters"]}
     texts = {
-        uid: "; ".join(sources)
-        for uid in ids
-        if (sources := notes_sources(model.getParameter(uid)))
+        uid: "; ".join(sources) for uid in ids if (sources := notes_sources(notes[uid]))
     }
     texts.update(references)
     for uid, reference in texts.items():

@@ -12,9 +12,9 @@ The experiments of the models read the tables of study format 1, one hidden
 `pkpdsim.experiment.PKPDSimulationExperiment.load_dataframe`). pkdb_data is
 curated in study format 2 (`"format": 2` of the `study.json`, the tables
 `subjects.tsv`, `interventions.tsv`, `timecourses_<source>.tsv`,
-`outputs_<source>.tsv`, ...). A study of format 2 is read with the library of
-PK-DB (`pkdb.prepare`, the same reading and validation as `pkdb check` and the
-upload to the database), and its data are written as the tables of format 1
+`outputs_<source>.tsv`, ...). Install `pkpdsim[pkdb]` to read format 2.
+`pkdb.prepare` validates the study as `pkdb check` and the database upload do.
+Its data are written as the tables of format 1
 (`study_tables`), so that the experiments read them unchanged: a geometric
 mean in `gmean` (calculation `geometric mean`), a value below the limit of
 quantification as a row without a central value, an output with a label
@@ -113,7 +113,7 @@ class StudyRecord:
             that checkout, `None` if not known.
         tables: the sha256 of every table of the latest collection, by its
             file name; empty if not known.
-        versions: the versions of pkpdsim and pkdb which wrote the tables.
+        versions: the version of pkpdsim and, for format 2, the version of pkdb.
     """
 
     study: str
@@ -337,13 +337,16 @@ def _checkout(study_folder: Path) -> tuple[str | None, bool | None]:
     return commit, None if status is None else bool(status)
 
 
-def _versions() -> dict[str, str]:
-    """Get the versions of pkpdsim and pkdb, which write the tables."""
+def _versions(*, format_two: bool) -> dict[str, str]:
+    """Record only packages used to collect the tables."""
     from importlib.metadata import version
 
     from pkpdsim import __version__
 
-    return {"pkpdsim": __version__, "pkdb": version("pkdb")}
+    versions = {"pkpdsim": __version__}
+    if format_two:
+        versions["pkdb"] = version("pkdb")
+    return versions
 
 
 def _first_collection(folder: Path) -> StudyRecord | None:
@@ -393,7 +396,7 @@ def _write_record(
         pkdb_data_commit=commit,
         pkdb_data_dirty=dirty,
         tables=table_digests(folder),
-        versions=_versions(),
+        versions=_versions(format_two=source_digest is not None),
     )
     path = study_record_path(folder)
     path.write_text(
@@ -1181,6 +1184,17 @@ def _intervention_table(study: CanonicalStudy, name: str) -> pd.DataFrame:
     return _integers(pd.DataFrame(rows, columns=list(INTERVENTION_COLUMNS)))
 
 
+def _require_pkdb() -> None:
+    """Check the optional dependency before collecting or comparing studies."""
+    from importlib.util import find_spec
+
+    if find_spec("pkdb") is None:
+        raise ImportError(
+            "Reading format 2 studies or comparing studies with PK-DB requires "
+            "the pkdb extra. Install it with pip install 'pkpdsim[pkdb]'."
+        )
+
+
 def prepare_study(study_folder: Path) -> CanonicalStudy:
     """Read a study folder of format 2 with the library of PK-DB.
 
@@ -1194,6 +1208,7 @@ def prepare_study(study_folder: Path) -> CanonicalStudy:
     Returns:
         The study as PK-DB reads it.
     """
+    _require_pkdb()
     from pkdb import prepare
     from pkdb.cache import load_vocabulary, lock_file
 
@@ -1349,6 +1364,8 @@ def collect_tsv_files(
             f"they are."
         )
 
+    if 2 in formats.values():
+        _require_pkdb()
     target_dir.mkdir(exist_ok=True)
     for study_folder in study_folders:
         dest_study_folder = target_dir / study_folder.name
@@ -1519,6 +1536,7 @@ def database_differences(
             the credentials of a private study; a study the server does not
             have (404) is a difference.
     """
+    _require_pkdb()
     from pkdb import Client
     from pkdb.errors import ClientError
 

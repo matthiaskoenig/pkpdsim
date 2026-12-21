@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from xml.etree import ElementTree
 
-import libsbml
+from sbmlutils.native import build_document
 
 from pkpdsim.pbpk import Species, build, ids
 from pkpdsim.pbpk.definition import Variants
@@ -337,13 +337,17 @@ def test_the_sidecar_keeps_the_readouts_every_build_selects(tmp_path: Path) -> N
     one, other = sorted(i for i in everything if not i.startswith("["))[:2]
 
     def build_with(path: Path, sids: list[str]) -> Path:
-        doc = libsbml.SBMLDocument(3, 2)
-        model = doc.createModel()
-        model.setId("m")
-        for sid in sids:
-            p = model.createParameter()
-            p.setId(sid)
-        libsbml.writeSBMLToFile(doc, str(path))
+        path.write_text(
+            build_document(
+                {
+                    "id": "m",
+                    "parameters": [
+                        {"id": sid, "value": 1.0, "units": "dimensionless"}
+                        for sid in sids
+                    ],
+                }
+            )
+        )
         return path
 
     a = build_with(tmp_path / "a.xml", [one, other])

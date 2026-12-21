@@ -35,218 +35,45 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    # Model construction and comp flattening use the public sbmlutils.factory API.
-    "sbmlutils[antimony]>=0.30.0",
-    # the PBPKO terms of the annotations of a library model (`pkpdsim.pbpk.annotation`);
-    # its `pymetadata.omex` also writes the COMBINE archive of a model, which
-    # pkpdsim reaches through `sbmlsim.release.archive`. 0.9.0 reads and writes
-    # an archive through the Rust `pymetadata-core` and is therefore no longer
-    # pure python: a platform without an abi3 wheel of the core needs a Rust
-    # toolchain, see the installation page and the release notes of 0.36.0;
-    # 0.9.1 writes an ontology term as the url which resolves it
-    # (`OntologyTerm.url`, a bioregistry.io url for PBPKO); 0.9.2 writes over
-    # an existing archive without a warning; 0.10.0 queries its web services
-    # with httpx2 instead of requests
+    "sbmlutils[antimony]>=0.30.1",
     "pymetadata>=0.10.0",
-    # the simulation experiments, their figures and reports, and the fits
-    # (0.17 and 0.18 took over the generic modules of pkpdsim, the consolidation;
-    # 0.24.0 has the interactive panels a factory annotates its models with;
-    # 0.32.0 has the figure of an app, the panels of a readouts sidecar
-    # (`sbmlsim.panel_figure`) and `.json` among the formats of a COMBINE
-    # archive, so the sidecar of a body figure is an entry of the archive;
-    # 0.35.0 has `sbmlsim.domains`, the reader of the domain contract which
-    # `pkpdsim.sbml.domains` writes and re-exports instead of reading it a
-    # second time (#245), with the value set of an interval clip; 0.36.0
-    # estimates the Sobol, FAST and Morris indices of every element of an
-    # output at once, so a sampling analysis of a library model of many
-    # readouts costs a fraction of one call of SALib per element, and adds the
-    # polynomial chaos and the local sensitivities the engine core integrates;
-    # 0.37.0 makes the engine core the default engine of every simulator and
-    # 0.38.0 moves the objective of a parameter fit into it, so the residuals
-    # of a fit are integrated by the CVODE of the engine and the fitted numbers
-    # of a model package can move in their last digits; 0.38.1 raises its own
-    # floors of sbmlode and sbmlutils onto the releases which read and write
-    # the wide math of a model, so the COMBINE archive of a model package
-    # whose assignment rule sums a thousand parameters is written through
-    # `sbmlsim.release.archive` instead of failing with a `RecursionError`,
-    # and 0.38.2 raises the floor of `sbmlsim-core` onto 0.24.1, where a
-    # profile of the engine which steps onto a bound of its parameter ends at
-    # that bound instead of failing the whole identifiability analysis with a
-    # value an ulp outside the bounds; 0.39.0 adds the `ChaosAnalysis` of the
-    # sensitivity runner, which the runners of pkpdsim take as a fifth
-    # analysis, and makes the factor `integrator` of the credibility
-    # verification a check of its own again on the engine, on the floor
-    # `sbmlsim-core>=0.25.0`, whose integrator takes the order of its method
-    # and the bounds of its error test from the request); 0.40.0 simulates the
-    # groups of fit mappings of one evaluation of the objective as one batch of
-    # the engine, so a single evaluation - a profile point, a polishing step,
-    # the evaluation of a report - uses the CPUs of the machine instead of the
-    # thread of its caller, and reads a change whose value is a formula over a
-    # concentration as a form of the request instead of folding it into the
-    # number of the point it was built at; 0.41.0 walks a profile at the scale
-    # of its parameter and corrects its step by the curvature, on the floor
-    # `sbmlsim-core>=0.26.0`, which takes the first steps of a request; 0.42.0 draws
-    # every figure with the renderer of `sbmlsim-core>=0.29.0` (svg, png, json) and
-    # imports no matplotlib; 0.42.1 takes every colour name of matplotlib (`tab:grey`);
-    # 0.43.0 places a legend inside where matplotlib would (`legend_loc`) and draws
-    # the axis lines, caps, aspects, edges and colour maps of `sbmlsim-core>=0.30.0`;
-    # 0.44.0 the colour bars, ticks, markers, legends and texts of sbmlsim-core 0.31.1
-    # 0.45.0 `display.relocated`, which names the folders of a staged run, 0.46.0 the
-    # reductions and PK parameters of a fit in the engine and 0.47.0 the chart builder of
-    # the renderer of sbmlsim-core 0.33.0; 0.48.0 fits a scan group in the engine,
-    # starts the pool of a run before its experiments and reads an SBML once; 0.49.0
-    # takes the chart builder from sbmlsim-core 0.34.0, 0.50.0 the curves of a scan
-    # between its points, the forkserver hook `preload_in_forkserver` and pkpdutils 2.0.0;
-    # 0.52.0 the sensitivity analysis in sbmlsim-core (no SALib) and the PEtab export;
-    # 0.53.0 reads and evaluates a PEtab problem in sbmlsim-core, 0.54.0 every problem
-    # of the PEtab benchmark collection in sbmlsim-core 0.40.0; 0.55.0 computes the
-    # statistics of a fit and of an uncertainty analysis in sbmlsim-core 0.44.0 and
-    # 0.56.0 plans the scans of the engine core and compiles the plans of every
-    # engine in sbmlsim-core 0.45.0, so every engine refuses a model the compiler
-    # of sbmlsim-core refuses; 0.56.1 reads the units of the host of a quantity;
-    # 0.57.0 samples, analyses the sensitivity and propagates the uncertainty in
-    # sbmlsim-core 0.46.0 (other draws of a seed for random, lhs, population and the
-    # designs of a fit); 0.58.0 ships the workflow of simrun of the analyses of a
-    # release, `specs/analysis.yaml`, and its dependency group `simrun`; 0.59.0 fits
-    # in sbmlsim-core 0.49.0 with the optimizers of scipy in rust (`SamplingType` in
-    # `sbmlsim.fit.options`); 0.59.3 gives a band of the draws the style of its
-    # curve (`BandStyle`), draws the areas of a plot beneath its lines and ships
-    # sbmlsim-web 0.7.7 in the web app; 0.59.4 ships sbmlsim-web 0.7.8, whose
-    # figure of a model is a preview on a phone which enlarges on a tap; 0.59.5
-    # takes the unit a readout of a figure is drawn in (`panels_from_figure(unit=)`)
-    # and ships sbmlsim-web 0.7.9; 0.59.7 ships sbmlsim-web 0.7.11, whose plots
-    # keep a minimum height and whose cards of a row share the tallest figure;
-    # 0.59.8 runs every engine problem of a fit in the runtime of sbmlsim; 0.60.0
-    # weights a data point with the count of its own row and ships sbmlsim-web 0.8.0;
-    # 0.60.1 takes a knob in °C (value*factor + offset), the reading of a perfusion
-    # temperature held as a kelvin step; 0.61.0 simulates with the engine core
-    # alone and installs from PyPI, without libroadrunner and its index; 0.63.0
-    # is the clean cut (the hook `charts()` instead of `figures_mpl()`, no
-    # `variable_step_size`, no readers of older records) and folds the formula
-    # changes of a model of events with the state of the simulation; 0.64.0
-    # writes the panel annotation `panel/2`, `panelbundle/3` and `livefigure/2`
-    # and reads the declarations of a project through `Project.load_*`; 0.66.0
-    # requires the data license of a release (`ReleaseSettings.data_license`), names
-    # it in the licenses of an app and writes `panel/2` and `panelbundle/4`;
-    # 0.66.2 releases the first version of a model repository without a DOI;
-    # 0.67.0 writes `panelbundle/5` with the population panels and ships sbmlsim-web
-    # 0.12.0 in the web app; 0.67.1 ships sbmlsim-web 0.12.4; 0.68.0 draws the icon
-    # of a knob (`Knob.icon`) and ships sbmlsim-web 0.13.0; 0.69.0 reads the bindings
-    # of a drawing to the knobs (`sbmlsim.panel_drawing`), ships sbmlsim-web 0.14.0,
-    # which applies them, and loads a model without a document of libsbml
-    # (`UnitsInformation.from_sbml` derives the unit of a kinetic law when it is read);
-    # 0.72.0 runs the analyses on Slurm (`sbmlsim.run.slurm`, `--slurm`); 0.72.1
-    # gives the numerical checks of `run_credibility` the steps they need; 0.73.0
-    # serves the analyses of the run layer on the unit ABI of simrun
-    # (`python -m sbmlsim.run serve`) and interpolates a large result in blocks;
-    # 0.75.0 reports a fit whose profile finds a better optimum as `not_converged`
-    # without intervals, pages the profile figures and draws the additive Bland-Altman;
-    # 0.75.1 rebuilds the app of a model with the adopted fits of its class
-    # (`PKPDModel.adopted_ids`), so the panels of the app have their fitted noise;
-    # 0.75.2 gives the default app to the rebuild of a release without
-    # validating the model again, so its archive outside of the root of the
-    # rebuild is kept (sbmlsim#964); 0.76.0 shows the figures of a release on the
-    # pages of its site and takes pages of the figures of an action
-    # (`ReleaseSettings.figure_pages`, sbmlsim#966); 0.77.0 gives every figure a
-    # legend and lists the changed experiments in the release notes (sbmlsim#968);
-    # 0.78.0 runs on sbmlsim-core 0.87.0, only permissive code, and writes the apps
-    # with sbmlsim-web 0.15.0 and the footer of the lab; 0.79.0 publishes no path
-    # of the machine in the provenance of a release (sbmlsim#974), 0.79.1 records the
-    # name of the start of a fit (sbmlsim#976) and 0.79.2 names the paths of the fit
-    # report relative to it (sbmlsim#978); 0.80.0 opens the web app of a model on
-    # the page of its query (sbmlsim#985) and 0.81.0 simulates with the JIT of
-    # sbmlsim-core 0.93.0 by default (`native-jit`, sbmlsim#987)
-    # 0.81.1 reads sensitivity units without the retired sbmlutils.report package.
-    "sbmlsim>=0.86.0",
-    # imported directly: the scripts and tests of the browser examples and, at runtime,
-    # `pkpdsim.zonation.figures` (`color_scale`, `figure_geometry`); 0.29.1 no longer
-    # reports a stall at a step which leaves the time unchanged; 0.30.0 keeps a legend
-    # inside where matplotlib would and draws the axes darker; 0.31.1 draws colour bars
-    # of stops, fixed ticks, the markers of matplotlib and legend columns; 0.32.0 reads
-    # the reductions of a curve of a fit; 0.33.0 is the renderer of sbmlsim 0.47.0;
-    # 0.34.0 carries the chart builder (`sbmlsim_core.chart`), 0.35.0 thins in rust,
-    # 0.37.0 the sensitivity analysis, compact markers and caps of matplotlib's capsize;
-    # 0.38.0 reads and evaluates a PEtab v2 problem in rust (`sbmlsim_core.petab`),
-    # 0.39.0 in JavaScript as well; 0.40.0 flattens `comp` and fits a PEtab problem in a
-    # page, 0.41.0 compiles the batched kernel and 0.42.0 holds the statistics of the
-    # analyses of sbmlsim (`sbmlsim_core.stats`); 0.43.0 runs them in JavaScript as well,
-    # 0.44.0 drives a species and holds the distributions of sbmlsim, 0.45.0 the units
-    # (`sbmlsim_core.units`), the planner of a scan (`sbmlsim_core.scan`) and the units
-    # of the entities of `model/2`; 0.45.1 converts the units of a non-compartmental
-    # analysis and the pound, 0.45.2 a unit with an offset as pint does (37 degC
-    # is 310.15 kelvin); 0.46.0 holds the sampling, the sensitivity analysis, the
-    # chaos fit and the propagation of uncertainty of sbmlsim; 0.49.0 the planner of a
-    # fit, the optimizers of scipy and the analyses of a fit of sbmlsim 0.59.0;
-    # 0.51.1 fires an event at the time of a change after the change; 0.52.0
-    # draws the polygons element; 0.54.0 resumes a chained fold from its end state,
-    # 0.54.1 converts a knob in °C; 0.55.0 draws a technical drawing (`drawing=True`,
-    # `CURRENT_COLOR`, the groups of `plot.group`); 0.58.0 is the floor of sbmlsim
-    # 0.63.0 (`panelbundle/2`, the planner which resumes a fold only in a chain);
-    # 0.62.0 is the floor of sbmlsim 0.64.0 (`panelbundle/3`, `livefigure/2`) and
-    # finds the roots of a grid with a change, e.g. a pump flow of 0; 0.64.0 is the
-    # floor of sbmlsim 0.66.0 (`panelbundle/4`, `panel/2`, bands of up to 256 draws);
-    # 0.66.1 is the floor of sbmlsim 0.67.0 (`panelbundle/5`, the population panels,
-    # the room of the tick labels of an axis); 0.67.0 is the floor of sbmlsim 0.69.0;
-    # 0.75.0 is the floor of sbmlsim 0.72.0; 0.77.0 is the floor of sbmlsim 0.73.0;
-    # 0.87.0 solves the sparse systems with its own solver in place of KLU, so the
-    # vendored runtime of the browser examples carries only permissive code; 0.88.0
-    # calls mathlib in the C of a native model (native results equal the ones of
-    # engine.wasm) and carries AMD as a port to Rust; 0.91.0 tests every cost of a
-    # fit relative to the misfit of the data and solves the trust region of a fit of
-    # every parameter in the two-dimensional subspace; 0.91.1 sets a number wider
-    # than its disc of a heatmap on a halo; 0.92.0 compiles a native model with a
-    # Cranelift JIT (`native-jit`, the default, with the bits of the C target),
-    # 0.92.1 loads a model of `compile_sbml` with the backend of the runtime and
-    # retries a step at a Jacobian which is not finite, 0.93.0 reports the
-    # diagnostics of a fit
-    "sbmlsim-core>=0.99.0",
-    # the non-compartmental analysis of the scans of a model (`pkpdsim.pk`); 2.0.0
-    # draws its figures with sbmlsim-core and no longer pulls in matplotlib; 2.0.1 the
-    # error caps of matplotlib's capsize; 2.0.2 the Rust kernel pkpdutils-core 0.8.0
-    "pkpdutils>=2.1.0",
-    # the study folders of format 2 of PK-DB, read as `pkdb check` reads them (`pkpdsim.data`)
-    # 0.12.20 draws `pkdb plot` with sbmlsim-core and no longer pulls in matplotlib
-    "pkdb>=0.12.20",
-    # imported directly, also the dependencies of the packages above
+    "sbmlsim[reports]>=0.87.0",
+    "sbmlsim-core>=0.100.0",
+    "pkpdutils>=2.1.1",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
-    # the root search of a regional absorption profile (`pkpdsim.pbpk.regional`)
     "scipy>=1.18.1",
-    # the blocks of the credibility report (`pkpdsim.credibility.blocks`)
-    "jinja2>=3.1.6",
-    # the raster of the bodies of the figures (`pkpdsim.pbpk.visual`); 13.0.0 fixes
-    # the advisories of 12.3.0, among them the critical GHSA-5x8w-8jj5-q52h
-    "pillow>=13.0.0",
-    # the outlines of the layers of a body traced on its raster (`pkpdsim.pbpk.visual.body`)
     "contourpy>=1.4.0",
-    # read and written directly by the builders of the models; 5.22.0 is the release
-    # of the develop line of libsbml with its bug fixes
-    "python-libsbml>=5.22.0",
-    # the live table of the steps of a pipeline (`pkpdsim.pipeline`) and the
-    # console of `pkpdsim-verify`
     "rich>=15.0.0",
 ]
 
 [project.optional-dependencies]
-# the PDF of the publication figure of a model (`pkpdsim.pbpk.visual.publication`),
-# cairosvg needs the cairo library of the system
+build = [
+    "sbmlutils[libsbml]>=0.30.1",
+]
+pkdb = [
+    "pkdb>=0.12.23",
+]
+io = [
+    "sbmlsim[io]>=0.87.0",
+]
 pdf = [
     "cairosvg>=2.8.2",
+    "sbmlsim[pdf]>=0.87.0",
 ]
 dev = [
+    "pkpdsim[io,pdf,pkdb]",
+    "pillow>=13.0.0",
+    "python-libsbml>=5.22.0",
     "bump-my-version>=1.5.1",
     "ruff>=0.17.3",
     "pre-commit>=4.6.2",
     "ty>=1.4.0",
-    # 4.67.5 refuses its package staging directory when it was created under
-    # umask 002, tox-dev/tox#4357
     "tox>=4.65.0,!=4.67.5",
     "tox-uv>=1.35.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.9.0",
-    # the shares of the test suite in continuous integration, balanced by the
-    # durations of `.test_durations` (`--splits`, `--group`)
     "pytest-split>=0.11.0",
     "zensical>=0.0.69",
     "mkdocstrings-python>=2.0.9",
@@ -255,7 +82,6 @@ dev = [
 
 [project.scripts]
 pkpdsim-verify = "pkpdsim.verify:main"
-# the commands of the models, which take the model package first
 run_simulation = "pkpdsim.cli:run_simulation_main"
 run_fit = "pkpdsim.cli:run_fit_main"
 run_report = "pkpdsim.cli:run_report_main"
@@ -264,7 +90,6 @@ run_credibility = "pkpdsim.cli:run_credibility_main"
 run_sensitivity = "pkpdsim.cli:run_sensitivity_main"
 run_petab = "pkpdsim.cli:run_petab_main"
 run_pipeline = "pkpdsim.cli:run_pipeline_main"
-# the release of a model repository
 pkpd_release = "pkpdsim.release.cli:main"
 
 [project.urls]
@@ -283,7 +108,6 @@ packages = ["src/pkpdsim"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one process
 addopts = "-n auto --dist loadgroup"
 markers = [
     "slow: slow tests, deselect with -m \"not slow\"",
@@ -291,20 +115,13 @@ markers = [
 ]
 
 [tool.ty.environment]
-# the package lives in the src layout, the scripts are a package at the root of
-# the repository, the toy model of the tests is a package in `tests`; the
-# checked python version is inferred from `project.requires-python` (i.e. the
-# oldest supported version)
 root = ["./src", ".", "./tests"]
 
 [tool.ty.src]
 include = ["src", "tests", "scripts"]
 
 [tool.ty.analysis]
-# cairosvg, the PDF of the publication figure, is the optional extra `pdf` and not
-# in the environment of the check
 allowed-unresolved-imports = ["cairosvg"]
 
 [tool.ty.terminal]
-# warnings are failures: keep the codebase free of any diagnostic
 error-on-warning = true

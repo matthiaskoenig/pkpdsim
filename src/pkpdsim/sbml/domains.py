@@ -28,16 +28,19 @@ span type and ignores every other uncertainty.
 
 A reader of a model which states no domain learns nothing: `domain_of` gives
 `None` and `domains` leaves the element out, there is no default. This module
-imports libsbml, sbmlutils and the reader of sbmlsim, which imports libsbml and
-the standard library only, no simulator and no library of pkpdsim: it belongs to
-the layer below them (see `pkpdsim.sbml`).
+uses the factory constants of sbmlutils and the domain reader of sbmlsim.
 """
 
 import math
 
-import libsbml
 from sbmlsim.domains import DOMAIN, VALUE_SET_URL, Domain, Values
-from sbmlutils.factory import Uncertainty, UncertParameter, UncertSpan
+from sbmlutils.factory import (
+    DISTRIB_UNCERTTYPE_EXTERNALPARAMETER,
+    DISTRIB_UNCERTTYPE_RANGE,
+    Uncertainty,
+    UncertParameter,
+    UncertSpan,
+)
 
 __all__ = [
     "BOOLEAN",
@@ -86,7 +89,7 @@ def domain_uncertainty(d: Domain) -> Uncertainty:
     """
     parameters: list[UncertParameter | UncertSpan] = [
         UncertSpan(
-            type=libsbml.DISTRIB_UNCERTTYPE_RANGE,
+            type=DISTRIB_UNCERTTYPE_RANGE,
             valueLower=float(d.lower),
             valueUpper=float(d.upper),
         )
@@ -94,7 +97,7 @@ def domain_uncertainty(d: Domain) -> Uncertainty:
     if d.values in VALUE_SET_URL:
         parameters.append(
             UncertParameter(
-                type=libsbml.DISTRIB_UNCERTTYPE_EXTERNALPARAMETER,
+                type=DISTRIB_UNCERTTYPE_EXTERNALPARAMETER,
                 definitionURL=VALUE_SET_URL[d.values],
                 value=1.0,
             )

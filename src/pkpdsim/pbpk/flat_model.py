@@ -19,7 +19,7 @@ parses the model of the equilibration in the forkserver of a pool, whose
 workers inherit it. `math_names` is the one walker of the names a formula of the
 model reads.
 
-The module imports sbmlsim and libsbml; it is internal to the library.
+The module imports sbmlsim and sbmlutils; it is internal to the library.
 """
 
 from __future__ import annotations
@@ -28,58 +28,39 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
-import libsbml
 from sbmlsim.model import AbstractModel, SBMLModel
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.organs import Organ, Part
+from pkpdsim.sbml.formula import math_names as math_names
 
 
-def math_names(ast: libsbml.ASTNode | None) -> set[str]:
-    """Get the names a formula of a model reads.
-
-    Args:
-        ast: the formula, `None` for none.
-
-    Returns:
-        The names of the formula (`AST_NAME`), not the time.
-    """
-    found: set[str] = set()
-    stack = [] if ast is None else [ast]
-    while stack:
-        node = stack.pop()
-        if node.getType() == libsbml.AST_NAME:
-            found.add(node.getName())
-        stack.extend(node.getChild(k) for k in range(node.getNumChildren()))
-    return found
-
-
-def accumulating(model: libsbml.Model) -> tuple[str, ...]:
+def accumulating(model: dict[str, Any]) -> tuple[str, ...]:
     """Get the states of a parsed model which nothing drains, sorted.
 
     See `pkpdsim.pbpk.equilibration.accumulating_states`.
     """
     assigned: dict[str, set[str]] = {}
     rated: dict[str, set[str]] = {}
-    for rule in model.getListOfRules():
-        if rule.isAssignment():
-            assigned[rule.getVariable()] = math_names(rule.getMath())
-        elif rule.isRate():
-            rated[rule.getVariable()] = math_names(rule.getMath())
+    for rule in model["rules"]:
+        if rule["kind"] == "assignment":
+            assigned[rule["variable"]] = math_names(rule["math"])
+        elif rule["kind"] == "rate":
+            rated[rule["variable"]] = math_names(rule["math"])
     read = set().union(*rated.values())
     consumed: set[str] = set()
     changed: set[str] = set()
-    for reaction in model.getListOfReactions():
-        law = reaction.getKineticLaw()
-        if law is not None:
-            local = {p.getId() for p in law.getListOfLocalParameters()}
-            read |= math_names(law.getMath()) - local
-        consumed |= {r.getSpecies() for r in reaction.getListOfReactants()}
-        changed |= {r.getSpecies() for r in reaction.getListOfProducts()}
+    for reaction in model["reactions"]:
+        local = {p["id"] for p in reaction.get("local_parameters", ())}
+        read |= math_names(reaction.get("math")) - local
+        consumed |= {r["species"] for r in reaction["reactants"]}
+        changed |= {r["species"] for r in reaction["products"]}
     # what the rates read through the assignment rules, and the compartments of
     # the species they read
-    compartments = {s.getId(): s.getCompartment() for s in model.getListOfSpecies()}
+    compartments = {s["id"]: s["compartment"] for s in model["species"]}
     stack = list(read)
     while stack:
         sid = stack.pop()
@@ -251,23 +232,22 @@ def _reference(model_path: Path, mtime_ns: int) -> SBMLModel:
 @lru_cache(maxsize=8)
 def _read(model_path: Path, mtime_ns: int) -> FlatModel:
     """Parse a flat model file, `mtime_ns` a key of the cache."""
-    model = libsbml.readSBMLFromFile(str(model_path)).getModel()
-    parameters = {p.getId() for p in model.getListOfParameters()}
-    species = list(model.getListOfSpecies())
-    all_ids = [sp.getId() for sp in species]
+    model = inspect_sbml(model_path)
+    parameters = {p["id"] for p in model["parameters"]}
+    species = model["species"]
+    all_ids = [sp["id"] for sp in species]
     candidates, started = _starts(model, parameters, species, all_ids)
     reactions = []
-    for reaction in model.getListOfReactions():
-        law = reaction.getKineticLaw()
+    for reaction in model["reactions"]:
         reactions.append(
             (
-                frozenset(r.getSpecies() for r in reaction.getListOfReactants()),
-                frozenset(r.getSpecies() for r in reaction.getListOfProducts()),
-                reaction.getReversible(),
-                frozenset(() if law is None else math_names(law.getMath())),
+                frozenset(r["species"] for r in reaction["reactants"]),
+                frozenset(r["species"] for r in reaction["products"]),
+                reaction["reversible"],
+                frozenset(math_names(reaction.get("math"))),
             )
         )
-    filtered, water, quantities = _kidney(model, set(all_ids))
+    filtered, water, quantities = _kidney(model, set(all_ids), parameters)
     return FlatModel(
         species=frozenset(all_ids),
         parameters=frozenset(parameters),
@@ -275,21 +255,21 @@ def _read(model_path: Path, mtime_ns: int) -> FlatModel:
         candidates=frozenset(candidates),
         started=frozenset(started),
         concentrations=frozenset(
-            sp.getId() for sp in species if not sp.getHasOnlySubstanceUnits()
+            sp["id"] for sp in species if not sp["has_only_substance_units"]
         ),
         reactions=tuple(reactions),
         filtered=filtered,
         water=water,
         quantities=quantities,
         inputs=_dependencies(model, quantities),
-        algebraic=any(rule.isAlgebraic() for rule in model.getListOfRules()),
+        algebraic=any(rule["kind"] == "algebraic" for rule in model["rules"]),
     )
 
 
 def _starts(
-    model: libsbml.Model,
+    model: dict[str, Any],
     parameters: set[str],
-    species: list[libsbml.Species],
+    species: list[dict[str, Any]],
     all_ids: list[str],
 ) -> tuple[set[str], set[str]]:
     """The species of the drugs which start at 0, and the species with a start."""
@@ -297,30 +277,26 @@ def _starts(
         pid.removeprefix(ids.mr("")) for pid in parameters if pid.startswith(ids.mr(""))
     }
     exogenous = {s for s in substances if ids.baseline(s) not in parameters}
-    assigned = {a.getSymbol() for a in model.getListOfInitialAssignments()}
-    ruled = {r.getVariable() for r in model.getListOfRules()}
+    assigned = {a["symbol"] for a in model["assignments"]}
+    ruled = {r["variable"] for r in model["rules"]}
     of_exogenous = {sid for s in exogenous for sid in ids.species_of(s, all_ids)}
     candidates, started = set(), set()
     for sp in species:
-        sid = sp.getId()
-        value = (
-            sp.getInitialConcentration()
-            if sp.isSetInitialConcentration()
-            else sp.getInitialAmount()
-        )
+        sid = sp["id"]
+        value = sp["initial_concentration"]
+        if value is None:
+            value = sp["initial_amount"]
         if sid in assigned or sid in ruled or value != 0.0:
             started.add(sid)
         elif (
-            sid in of_exogenous
-            and not sp.getConstant()
-            and not (sp.getBoundaryCondition())
+            sid in of_exogenous and not sp["constant"] and not sp["boundary_condition"]
         ):
             candidates.add(sid)
     return candidates, started
 
 
 def _kidney(
-    model: libsbml.Model, species: set[str]
+    model: dict[str, Any], species: set[str], parameters: set[str]
 ) -> tuple[tuple[FilteredSubstance, ...], bool, tuple[str, ...]]:
     """The filtered substances, the water and the flows of the kidney of a model."""
     prefix = ids.flat(Organ.KIDNEY, ids.filtration_reaction(""))
@@ -328,36 +304,34 @@ def _kidney(
         FilteredSubstance(
             s,
             ids.flat(Organ.KIDNEY, ids.species(Part.BLOOD_CELLS, s)) in species,
-            model.getParameter(ids.reabsorption_threshold(s)) is not None,
+            ids.reabsorption_threshold(s) in parameters,
         )
         for s in (
-            reaction.getId().removeprefix(prefix)
-            for reaction in model.getListOfReactions()
-            if reaction.getId().startswith(prefix)
+            reaction["id"].removeprefix(prefix)
+            for reaction in model["reactions"]
+            if reaction["id"].startswith(prefix)
         )
     )
     quantities = [ids.GFR, ids.GFR_BASE, ids.organ_flow(Organ.KIDNEY), ids.HCT]
     for f in filtered:
         quantities += [ids.fu(f.sid), ids.bp(f.sid), ids.fraction_reabsorbed(f.sid)]
-    present = tuple(q for q in quantities if model.getParameter(q) is not None)
+    present = tuple(q for q in quantities if q in parameters)
     water = {ids.GFR, ids.organ_flow(Organ.KIDNEY), ids.HCT} <= set(present)
     return filtered, water, present
 
 
-def _dependencies(model: libsbml.Model, roots: Iterable[str]) -> frozenset[str]:
+def _dependencies(model: dict[str, Any], roots: Iterable[str]) -> frozenset[str]:
     """The ids the roots depend on through explicit and implicit equations."""
     reads: dict[str, set[str]] = {}
-    for assignment in model.getListOfInitialAssignments():
-        reads.setdefault(assignment.getSymbol(), set()).update(
-            math_names(assignment.getMath())
+    for assignment in model["assignments"]:
+        reads.setdefault(assignment["symbol"], set()).update(
+            math_names(assignment["math"])
         )
-    for rule in model.getListOfRules():
-        if rule.isAssignment():
-            reads.setdefault(rule.getVariable(), set()).update(
-                math_names(rule.getMath())
-            )
-        elif rule.isAlgebraic():
-            names = math_names(rule.getMath())
+    for rule in model["rules"]:
+        if rule["kind"] == "assignment":
+            reads.setdefault(rule["variable"], set()).update(math_names(rule["math"]))
+        elif rule["kind"] == "algebraic":
+            names = math_names(rule["math"])
             for sid in names:
                 reads.setdefault(sid, set()).update(names - {sid})
     seen: set[str] = set()

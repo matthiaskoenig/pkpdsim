@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from pkpdsim.pbpk.visual.body import Body, Individual, body_strip, reference_body
+from pkpdsim.pbpk.visual.field import raster
 from pkpdsim.sex import Sex
 
 from .polygon import contains_points
@@ -22,8 +23,27 @@ def _area(subs: list[np.ndarray]) -> float:
     )
 
 
+def test_polygon_coverage_matches_the_union_of_the_outlines() -> None:
+    """Check concave, clipped and overlapping polygons on an offset grid."""
+    polygons = [
+        np.array([[-2, 0], [1, 0], [1, 1], [0, 1], [0, 2], [-2, 2], [-2, 0]]),
+        np.array([[-1, 0], [2, 1], [0, 3]]),
+    ]
+    origin, res = (-1.0, -0.5), 0.5
+    rows, cols = np.indices((7, 6))
+    points = np.column_stack((cols.ravel(), rows.ravel())) * res + origin
+    expected = contains_points(polygons[0], points) | contains_points(
+        polygons[1], points
+    )
+    mask = raster(polygons, rows.shape, origin, res)
+    np.testing.assert_array_equal(mask.ravel(), expected)
+    assert not raster([], rows.shape).any()
+
+
 def test_the_reference_body_is_deterministic() -> None:
-    assert Body(Individual(Sex.MALE)).svg() == reference_body("male").svg()
+    svg = Body(Individual(Sex.MALE)).svg()
+    assert svg == reference_body("male").svg()
+    assert "<path" in svg and "<image" not in svg and "data:image" not in svg
 
 
 @pytest.mark.parametrize(

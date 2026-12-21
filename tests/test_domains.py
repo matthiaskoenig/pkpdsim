@@ -13,7 +13,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-from sbmlsim.domains import DOMAIN, Domain, Values, domain_of, domains
+from sbmlsim.domains import DOMAIN, Domain, Values, domains
 from sbmlutils.factory import (
     Compartment,
     Model,
@@ -115,7 +115,7 @@ def test_a_span_without_an_upper_value_reads_as_infinite(tmp_path: Path) -> None
     assert not span.isSetValueUpper()
     path = tmp_path / "span.xml"
     libsbml.writeSBMLToFile(doc, str(path))
-    assert domain_of(_read(path).getParameter("v")) == NONNEGATIVE
+    assert domains(path)["v"] == NONNEGATIVE
 
 
 def test_the_domain_is_read_next_to_the_uncertainty_of_a_source(tmp_path: Path) -> None:
@@ -143,7 +143,7 @@ def test_the_domain_is_read_next_to_the_uncertainty_of_a_source(tmp_path: Path) 
             )
         ],
     )
-    assert domain_of(_read(path).getParameter("f")) == FRACTION
+    assert domains(path)["f"] == FRACTION
 
 
 def test_an_element_without_a_domain_reads_as_none(tmp_path: Path) -> None:
@@ -164,9 +164,6 @@ def test_an_element_without_a_domain_reads_as_none(tmp_path: Path) -> None:
             Parameter(sid="q", value=0.5, unit="dimensionless"),
         ],
     )
-    model = _read(path)
-    assert domain_of(model.getParameter("p")) is None
-    assert domain_of(model.getParameter("q")) is None
     assert domains(path) == {}
 
 
@@ -177,9 +174,6 @@ def test_a_document_without_the_distrib_plugin_reads_as_empty(tmp_path: Path) ->
     parameter.setId("p")
     path = tmp_path / "plain.xml"
     libsbml.writeSBMLToFile(doc, str(path))
-    # the document stays bound: a model of a freed document is a dangling pointer
-    read = libsbml.readSBMLFromFile(str(path))
-    assert domain_of(read.getModel().getParameter("p")) is None
     assert domains(path) == {}
 
 
@@ -235,9 +229,6 @@ def test_an_uncertainty_named_domain_without_a_range_span_reads_as_none(
             Parameter(sid="b", value=0.5, unit="dimensionless", uncertainties=[spread]),
         ],
     )
-    model = _read(path)
-    assert domain_of(model.getParameter("a")) is None
-    assert domain_of(model.getParameter("b")) is None
     assert domains(path) == {}
 
 

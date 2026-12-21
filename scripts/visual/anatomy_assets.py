@@ -29,9 +29,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import lxml.etree as etree  # ty: ignore[import-not-found]
 import numpy as np
 import svgelements as se  # ty: ignore[import-not-found]
-from lxml import etree  # ty: ignore[missing-module-member]
 from PIL import Image, ImageDraw
 from shapely.geometry import LineString, Point, Polygon, box  # ty: ignore[import-not-found]
 from shapely.ops import unary_union  # ty: ignore[import-not-found]

@@ -3,6 +3,7 @@ import json
 import math
 import re
 import shutil
+import sys
 import warnings
 from collections.abc import Callable
 from datetime import date
@@ -154,6 +155,7 @@ def test_collect_tsv_files(source_dir: Path, tmp_path: Path) -> None:
     assert record is not None
     assert (record.collected, record.dating) == (date.today(), "collection")
     assert record.source_digest is None
+    assert set(record.versions) == {"pkpdsim"}
     assert list(record.tables) == [".Hindle1992_Fig2.tsv"]
     assert record.changed_tables(target_dir / "Hindle1992") == []
     # a study without data gets no folder
@@ -216,6 +218,21 @@ HYDROCHLOROTHIAZIDE = (
 PATEL1984 = HYDROCHLOROTHIAZIDE / "Patel1984"
 #: a study of format 2 with scatters
 NILSEN1989 = HYDROCHLOROTHIAZIDE / "Nilsen1989"
+
+
+def test_study_collection_without_pkdb(
+    source_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A missing extra must not leave a mixed collection partially written."""
+    monkeypatch.setitem(sys.modules, "pkdb", None)
+    target = tmp_path / "data"
+    with pytest.raises(ImportError, match=r"pkpdsim\[pkdb\]"):
+        collect_tsv_files(source_dir, target, studies=[PATEL1984])
+    assert not target.exists()
+    with pytest.raises(ImportError, match=r"pkpdsim\[pkdb\]"):
+        database_differences([PATEL1984])
+    collect_tsv_files(source_dir, target)
+    assert read_study_record(target / "Hindle1992") is not None
 
 
 @pytest.fixture(scope="module")

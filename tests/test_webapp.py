@@ -21,6 +21,7 @@ from sbmlutils.factory import (
     Units,
     create_model,
 )
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim import webapp
 from pkpdsim.metadata import Health
@@ -817,7 +818,7 @@ def test_the_page_of_a_population_ends_with_its_longest_simulation(
         ),
     )
     model = _model(sbml, {"model": sbml})
-    studied = webapp._studied(model, webapp._entities(sbml))
+    studied = webapp._studied(model, webapp._entities(inspect_sbml(sbml)))
     assert [(p.health, p.readouts) for p in studied.populations] == [
         (Health.DTC.value, ("PD__Tg_ratio", "[Cve_x]"))
     ]

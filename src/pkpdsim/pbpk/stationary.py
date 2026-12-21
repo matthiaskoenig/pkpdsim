@@ -67,9 +67,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.etree import ElementTree as ET
 
-import libsbml
+from sbmlsim_core.sbml import formula_mathml, mathml_formula
 from sbmlutils.factory import UnitDefinition
+from sbmlutils.native import inspect_sbml
 from sbmlutils.reaction_equation import ReactionEquation
 
 from pkpdsim.pbpk import ids
@@ -86,6 +88,7 @@ from pkpdsim.pbpk.organs import PORTAL_ORGANS, SYSTEMIC_ORGANS, Organ, Part, Poo
 from pkpdsim.pbpk.parts import parts_for
 from pkpdsim.pbpk.placement import ONE, formula_ids, turnover_proteins
 from pkpdsim.pbpk.substance import Substance
+from pkpdsim.sbml.formula import MATH
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import Formula
 
@@ -321,36 +324,6 @@ def tissue_start(
 # --- the linear rate law -------------------------------------------------------
 
 
-def _path(node: libsbml.ASTNode, name: str) -> list[list[int]]:
-    """The paths of child indices from a node to every occurrence of a name."""
-    if node.getType() == libsbml.AST_NAME and node.getName() == name:
-        return [[]]
-    found: list[list[int]] = []
-    for k in range(node.getNumChildren()):
-        found += [[k, *p] for p in _path(node.getChild(k), name)]
-    return found
-
-
-def _linear_path(node: libsbml.ASTNode, path: Sequence[int]) -> bool:
-    """Whether the ancestors of an occurrence keep the formula linear in it.
-
-    A product and the numerator of a quotient keep it linear; a negation
-    is refused (a negative clearance is a production, `linear` is a
-    clearance of its substrate).
-    """
-    for k in path:
-        kind = node.getType()
-        if kind == libsbml.AST_TIMES:
-            pass
-        elif kind == libsbml.AST_DIVIDE:
-            if k != 0:
-                return False
-        else:
-            return False
-        node = node.getChild(k)
-    return True
-
-
 def linear_clearance(formula: str, species: str) -> str | None:
     """Get the clearance of a rate law which is linear in a species.
 
@@ -368,34 +341,41 @@ def linear_clearance(formula: str, species: str) -> str | None:
         (it reads it more than once, in a sum, a denominator, a function or
         a negation, or not at all).
     """
-    ast = libsbml.parseL3Formula(formula)
-    if ast is None:
+    try:
+        root = ET.fromstring(formula_mathml(formula))
+    except ValueError:
         return None
-    paths = _path(ast, species)
-    if len(paths) != 1 or not paths[0] or not _linear_path(ast, paths[0]):
+    parents = {child: node for node in root.iter() for child in node}
+    matches = [
+        node
+        for node in root.iter(MATH + "ci")
+        if (node.text or "").strip() == species
+        and not (parents[node].tag == MATH + "apply" and parents[node][0] is node)
+    ]
+    if len(matches) != 1 or matches[0] is root[0]:
         return None
-    path = paths[0]
-    parent = ast
-    for k in path[:-1]:
-        parent = parent.getChild(k)
-    last = path[-1]
-    if parent.getType() == libsbml.AST_TIMES and parent.getNumChildren() > 2:
-        parent.removeChild(last)
-    elif parent.getType() == libsbml.AST_TIMES:
-        other = parent.getChild(1 - last).deepCopy()
-        if len(path) == 1:
-            ast = other
-        else:
-            grand = ast
-            for k in path[:-2]:
-                grand = grand.getChild(k)
-            grand.replaceChild(path[-2], other, True)
+
+    # Only products and numerators preserve linearity in the substrate.
+    factor = matches[0]
+    node = factor
+    while (parent := parents[node]) is not root:
+        if parent.tag != MATH + "apply":
+            return None
+        if parent[0].tag != MATH + "times" and not (
+            parent[0].tag == MATH + "divide" and parent[1] is node
+        ):
+            return None
+        node = parent
+
+    product = parents[factor]
+    if product[0].tag == MATH + "divide":
+        product[1] = ET.fromstring(formula_mathml("1 dimensionless"))[0]
     else:
-        one = libsbml.ASTNode(libsbml.AST_REAL)
-        one.setValue(1.0)
-        one.setUnits("dimensionless")
-        parent.replaceChild(last, one, True)
-    return libsbml.formulaToL3String(ast)
+        product.remove(factor)
+        if len(product) == 2:
+            outer = parents[product]
+            outer[list(outer).index(product)] = product[1]
+    return mathml_formula(ET.tostring(root, encoding="unicode"))
 
 
 # --- the plan --------------------------------------------------------------------
@@ -1185,23 +1165,22 @@ def _core_venous_balances(
 
     from pkpdsim.timecourse import START_END
 
-    doc = libsbml.readSBMLFromFile(str(flat_path))
-    model = doc.getModel()
+    model = inspect_sbml(flat_path)
     venous = {sid: ids.pool_species(Pool.VENOUS, sid) for sid in substances}
     coefficients: dict[str, dict[str, float]] = {sid: {} for sid in venous}
-    for reaction in model.getListOfReactions():
+    for reaction in model["reactions"]:
         for sid, species in venous.items():
             coefficient = sum(
-                reference.getStoichiometry()
-                for reference in reaction.getListOfProducts()
-                if reference.getSpecies() == species
+                reference["stoichiometry"]
+                for reference in reaction["products"]
+                if reference["species"] == species
             ) - sum(
-                reference.getStoichiometry()
-                for reference in reaction.getListOfReactants()
-                if reference.getSpecies() == species
+                reference["stoichiometry"]
+                for reference in reaction["reactants"]
+                if reference["species"] == species
             )
             if coefficient:
-                coefficients[sid][reaction.getId()] = coefficient
+                coefficients[sid][reaction["id"]] = coefficient
     reactions = {rid for terms in coefficients.values() for rid in terms}
     result = Simulator(n_workers=1).simulate(
         AbstractModel(

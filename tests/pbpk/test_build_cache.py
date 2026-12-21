@@ -5,10 +5,10 @@ from dataclasses import replace
 from pathlib import Path
 from zipfile import ZipFile
 
-import libsbml
 import pytest
 from sbmlutils.factory import Creator, ExternalModelDefinition, Model, Submodel
 from sbmlutils.factory import model as factory_model
+from sbmlutils.native import RustDocument
 
 from pkpdsim.pbpk import builder
 from pkpdsim.pbpk.builder import BuildResult
@@ -98,7 +98,7 @@ def validations(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
     validate = builder._validate
 
     def record(
-        doc: libsbml.SBMLDocument, path: Path, options: builder.ValidationOptions
+        doc: RustDocument, path: Path, options: builder.ValidationOptions
     ) -> None:
         recorded.append(options.units_consistency)
         validate(doc, path, options)
@@ -164,7 +164,7 @@ def test_failed_validation_is_never_published(
     validate = builder._validate
 
     def fail_strict(
-        doc: libsbml.SBMLDocument, path: Path, options: builder.ValidationOptions
+        doc: RustDocument, path: Path, options: builder.ValidationOptions
     ) -> None:
         if options.units_consistency:
             raise ValueError("flat validation failed")
@@ -182,9 +182,11 @@ def test_external_sources_are_resolved_relative_to_the_output_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, validations: list[bool]
 ) -> None:
     source = tmp_path / "component.xml"
-    doc = libsbml.SBMLDocument(3, 2)
-    doc.createModel().setId("component")
-    libsbml.writeSBMLToFile(doc, str(source))
+    source.write_text(
+        '<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" '
+        'level="3" version="2"><model id="component"/></sbml>',
+        encoding="utf-8",
+    )
     compose = builder.compose
 
     def external_model(d: PBPKDefinition) -> Model:

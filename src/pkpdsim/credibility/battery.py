@@ -63,7 +63,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Self, override
+from typing import Any, Final, Self, override
 
 import numpy as np
 import pandas as pd
@@ -85,9 +85,6 @@ from sbmlsim.credibility.verification import (
 )
 
 from pkpdsim.credibility.blocks import render_macro
-
-if TYPE_CHECKING:
-    import libsbml
 
 __all__ = [
     "ABSOLUTE_TOLERANCE",
@@ -324,11 +321,11 @@ def _substance_of(sid: str, substances: Sequence[str]) -> str | None:
     return None
 
 
-def _reads(ast: libsbml.ASTNode | None, assigned: Mapping[str, set[str]]) -> set[str]:
+def _reads(formula: str | None, assigned: Mapping[str, set[str]]) -> set[str]:
     """Get the names a formula reads, also through the assignment rules."""
     from pkpdsim.pbpk.flat_model import math_names
 
-    found = math_names(ast)
+    found = math_names(formula)
     stack = list(found)
     while stack:
         for name in assigned.get(stack.pop(), set()) - found:
@@ -412,13 +409,13 @@ class FlatBuild:
         Returns:
             The build with the SBML which integrates its flows.
         """
-        import libsbml
+        from sbmlutils.native import build_document, decode_document, inspect_sbml
 
         from pkpdsim.pbpk.flat_model import accumulating, math_names
 
-        doc = libsbml.readSBMLFromFile(str(path))
-        model = doc.getModel()
-        parameters = {p.getId(): p for p in model.getListOfParameters()}
+        source = path.read_text(encoding="utf-8")
+        model = inspect_sbml(source)
+        parameters = {p["id"]: p for p in model["parameters"]}
         substances = tuple(
             sorted(
                 (pid[3:] for pid in parameters if pid.startswith("Mr_")),
@@ -428,27 +425,27 @@ class FlatBuild:
         # what an assignment rule and the rate of a reaction read: a formula
         # which reads a reaction id reads its rate
         assigned = {
-            rule.getVariable(): math_names(rule.getMath())
-            for rule in model.getListOfRules()
-            if rule.isAssignment()
+            rule["variable"]: math_names(rule["math"])
+            for rule in model["rules"]
+            if rule["kind"] == "assignment"
         }
-        for reaction in model.getListOfReactions():
-            law = reaction.getKineticLaw()
+        for reaction in model["reactions"]:
+            law = reaction.get("math")
             if law is not None:
-                local = {p.getId() for p in law.getListOfLocalParameters()}
-                assigned[reaction.getId()] = math_names(law.getMath()) - local
+                local = {p["id"] for p in reaction.get("local_parameters", ())}
+                assigned[reaction["id"]] = math_names(law) - local
         rates = {
-            rule.getVariable(): _reads(rule.getMath(), assigned)
-            for rule in model.getListOfRules()
-            if rule.isRate()
+            rule["variable"]: _reads(rule["math"], assigned)
+            for rule in model["rules"]
+            if rule["kind"] == "rate"
         }
         rated = list(rates)
         species = tuple(
-            sp.getId()
-            for sp in model.getListOfSpecies()
-            if not sp.getConstant()
-            and not sp.getBoundaryCondition()
-            and sp.getId() not in assigned
+            sp["id"]
+            for sp in model["species"]
+            if not sp["constant"]
+            and not sp["boundary_condition"]
+            and sp["id"] not in assigned
         )
         tracked = {
             sid: s
@@ -476,16 +473,16 @@ class FlatBuild:
                     pid in parameters
                     and pid not in doses
                     and pid not in chain
-                    and parameters[pid].getUnits().rsplit("__", 1)[-1] == "mg"
+                    and (parameters[pid]["units"] or "").rsplit("__", 1)[-1] == "mg"
                     and sources
                 ):
                     chain[pid] = {**doses, **chain}[sources[0]]
                     grown = True
         laws = set().union(
             *(
-                _reads(r.getKineticLaw().getMath(), assigned)
-                for r in model.getListOfReactions()
-                if r.getKineticLaw() is not None
+                _reads(r["math"], assigned)
+                for r in model["reactions"]
+                if r.get("math") is not None
             )
         )
         pruned = True
@@ -513,51 +510,53 @@ class FlatBuild:
                 if pid in parameters
                 and pid not in dosing
                 and pid in laws
-                and parameters[pid].getUnits().rsplit("__", 1)[-1] == "mg"
+                and (parameters[pid]["units"] or "").rsplit("__", 1)[-1] == "mg"
             )
         )
         flows: dict[str, float] = {}
         inputs: set[str] = set()
-        for reaction in model.getListOfReactions():
+        for reaction in model["reactions"]:
             net = sum(
-                p.getStoichiometry()
-                for p in reaction.getListOfProducts()
-                if p.getSpecies() in tracked
+                p["stoichiometry"]
+                for p in reaction["products"]
+                if p["species"] in tracked
             ) - sum(
-                r.getStoichiometry()
-                for r in reaction.getListOfReactants()
-                if r.getSpecies() in tracked
+                r["stoichiometry"]
+                for r in reaction["reactants"]
+                if r["species"] in tracked
             )
             if net == 0.0:
                 continue
-            rid = reaction.getId()
+            rid = reaction["id"]
             flows[rid] = net
-            law = reaction.getKineticLaw()
+            law = reaction.get("math")
             # an input reads a dose of a substance it forms, a secretion which a
             # dose of another substance stimulates is none
             formed = {
-                tracked[x.getSpecies()]
-                for x in reaction.getListOfProducts()
-                if x.getSpecies() in tracked
+                tracked[x["species"]]
+                for x in reaction["products"]
+                if x["species"] in tracked
             }
             if law is not None and formed & {
-                dosing[d] for d in _reads(law.getMath(), assigned) & set(dosing)
+                dosing[d] for d in _reads(law, assigned) & set(dosing)
             }:
                 inputs.add(rid)
-        outside = {r.getVariable() for r in model.getListOfRules() if r.isRate()}
-        outside |= {
-            a.getVariable()
-            for event in model.getListOfEvents()
-            for a in event.getListOfEventAssignments()
-        }
-        for rid, net in flows.items():
-            flow = model.createParameter()
-            flow.setId(f"{_FLOW}{rid}")
-            flow.setValue(0.0)
-            flow.setConstant(False)
-            rule = model.createRateRule()
-            rule.setVariable(f"{_FLOW}{rid}")
-            rule.setMath(libsbml.parseL3Formula(f"{net!r} * {rid}"))
+        outside = set(rates)
+        outside.update(
+            a["variable"] for event in model["events"] for a in event["assignments"]
+        )
+        if flows:
+            # Preserve the original MathML when adding integrals of the net flows.
+            definition = decode_document(source)
+            for rid, net in flows.items():
+                sid = f"{_FLOW}{rid}"
+                definition["parameters"].append(
+                    {"id": sid, "value": 0.0, "constant": False}
+                )
+                definition["rules"].append(
+                    {"kind": "rate", "variable": sid, "math": f"{net!r} * {rid}"}
+                )
+            source = build_document(definition, validate=False)
         return cls(
             name=name,
             path=path,
@@ -565,9 +564,7 @@ class FlatBuild:
             species=species,
             tracked=tracked,
             amounts=frozenset(
-                sp.getId()
-                for sp in model.getListOfSpecies()
-                if sp.getHasOnlySubstanceUnits()
+                sp["id"] for sp in model["species"] if sp["has_only_substance_units"]
             ),
             doses=doses,
             dose_states=dose_states,
@@ -577,7 +574,7 @@ class FlatBuild:
             outside=tuple(sorted(outside & set(tracked))),
             states=tuple(v for v in rated if v not in species and v in parameters),
             accumulating=frozenset(accumulating(model)),
-            sbml=libsbml.writeSBMLToString(doc),
+            sbml=source,
         )
 
     @property

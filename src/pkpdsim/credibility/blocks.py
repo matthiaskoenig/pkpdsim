@@ -12,12 +12,9 @@ from __future__ import annotations
 import math
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from sbmlsim.report.templates import template_environment
-
-if TYPE_CHECKING:
-    import jinja2
 
 __all__ = ["TEMPLATE", "TEMPLATE_DIR", "render_macro"]
 
@@ -36,11 +33,11 @@ def _number(value: float | None) -> str:
 
 
 @cache
-def _environment() -> jinja2.Environment:
-    """Get the environment of the macros, the one of the reports of sbmlsim."""
+def _macros() -> object:
+    """Load the report macros with the template environment of sbmlsim."""
     env = template_environment(TEMPLATE_DIR)
     env.filters["number"] = _number
-    return env
+    return env.get_template(TEMPLATE).module
 
 
 def render_macro(name: str, *args: object) -> str:
@@ -53,5 +50,4 @@ def render_macro(name: str, *args: object) -> str:
     Returns:
         The HTML.
     """
-    module = _environment().get_template(TEMPLATE).module
-    return str(getattr(module, name)(*args))
+    return str(getattr(_macros(), name)(*args))

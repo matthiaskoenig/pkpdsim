@@ -13,13 +13,12 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
-import libsbml
 from sbmlutils.validation import ValidationOptions
 
 from pkpdsim import __version__
 
 # Increment when the flattening or cache protocol changes.
-_SCHEMA = 1
+_SCHEMA = 2
 _HISTORY_DATE = re.compile(
     rb"(<dcterms:(?:created|modified)\b[^>]*>\s*<dcterms:W3CDTF>)"
     rb"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?"
@@ -49,7 +48,8 @@ def cache_key(
             "schema": _SCHEMA,
             "pkpdsim": __version__,
             "sbmlutils": version("sbmlutils"),
-            "libsbml": libsbml.getLibSBMLDottedVersion(),
+            "sbmlsim-core": version("sbmlsim-core"),
+            "python-libsbml": version("python-libsbml"),
             "comp": asdict(comp_options),
             "flat": asdict(flat_options),
         },

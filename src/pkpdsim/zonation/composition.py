@@ -49,7 +49,7 @@ The wiring is anatomical:
   initial value of the element of the cell model when the model is built (so it cannot
   drift from it), has no rule or kinetic law, and the flattening merges it with the
   element of the submodel: **the id which survives in the flat model is the proxy's**
-  (libsbml keeps the id of the parent element of a `ReplacedBy`), so the flat id of an
+  (flattening keeps the id of the parent element of a `ReplacedBy`), so the flat id of an
   exposed element is the name the caller gives, and every element which is not
   exposed stays `M<kk>__<id>`. The engine does not know how the caller names a
   state.
@@ -65,7 +65,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import libsbml
+from sbmlutils import native
 from sbmlutils.factory import (
     PORT_SUFFIX,
     Deletion,
@@ -78,12 +78,10 @@ from sbmlutils.factory import (
     Species,
     Submodel,
     create_model,
-    flatten_sbml_doc,
 )
-from sbmlutils.io import read_sbml, write_sbml
 from sbmlutils.metadata import SBO
 
-from pkpdsim.sbml.flatten import merge_unit_definitions
+from pkpdsim.sbml.flatten import flatten_model
 from pkpdsim.sbml.units import OrganUnits, U
 from pkpdsim.zonation import ids
 from pkpdsim.zonation.builder import ZonationBuilder
@@ -139,9 +137,8 @@ def _replace(
     """Replace the port of a submodel by an element of the liver.
 
     The one place which forms the replaced element of a port and its metaId
-    (`<submodel>_<element>_<port>_RE`). A replaced element has no id: libsbml
-    writes no id on it at any level of SBML, so one given would be lost (and
-    reported as lost by sbmlutils).
+    (`<submodel>_<element>_<port>_RE`). A replaced element has no id, so
+    sbmlutils would report any supplied id as lost.
 
     Args:
         model: the composed model, which gets the replaced element.
@@ -484,9 +481,10 @@ def compose(
 
 def _model_id(path: Path) -> str:
     """The id of the model in a file (empty for a file without a model)."""
-    document = libsbml.readSBMLFromFile(str(path))
-    model = document.getModel()
-    return model.getId() if model is not None else ""
+    try:
+        return str(native.inspect_document(path, summary=True).get("id") or "")
+    except ValueError:
+        return ""
 
 
 def _write_cell_model(cell_model: Model, model: Model, output_dir: Path) -> None:
@@ -556,9 +554,5 @@ def write(model: Model, output_dir: Path, cell_model: Model | None = None) -> Pa
     path = output_dir / f"{model.sid}.xml"
     flat_path = output_dir / f"{model.sid}_flat.xml"
     create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
-    # the flat model is written once, with the units of the submodels merged
-    # (`merge_unit_definitions`): a flattening copies them, one set per zone
-    flat = flatten_sbml_doc(read_sbml(path), leave_ports=False, validate=False)
-    merge_unit_definitions(flat.getModel())
-    write_sbml(flat, filepath=flat_path)
+    flat_path.write_text(flatten_model(path), encoding="utf-8")
     return flat_path

@@ -24,10 +24,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from xml.sax.saxutils import escape
 
-import libsbml
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim import __version__
 from pkpdsim.pbpk import ids
@@ -463,15 +463,15 @@ def selections(sbml: Path) -> frozenset[str]:
     Raises:
         ValueError: for a file which holds no model.
     """
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
-    model: libsbml.Model | None = doc.getModel()
-    if model is None:
+    try:
+        model = inspect_sbml(sbml)
+    except ValueError as exc:
         msg = f"no model in the build '{sbml}'"
-        raise ValueError(msg)
-    return entity_ids(model) | {r.getId() for r in model.getListOfReactions()}
+        raise ValueError(msg) from exc
+    return entity_ids(model) | {r["id"] for r in model["reactions"]}
 
 
-def entity_ids(model: libsbml.Model) -> frozenset[str]:
+def entity_ids(model: Mapping[str, Any]) -> frozenset[str]:
     """The ids of the entities of a model and the `[S]` of its species.
 
     What a knob of an app sets and, with the reactions, what a readout
@@ -484,10 +484,11 @@ def entity_ids(model: libsbml.Model) -> frozenset[str]:
         The ids of its parameters, compartments and species, with the
         concentration of every species beside its amount.
     """
-    out = {p.getId() for p in model.getListOfParameters()}
-    out |= {c.getId() for c in model.getListOfCompartments()}
-    for species in model.getListOfSpecies():
-        out |= {species.getId(), f"[{species.getId()}]"}
+    out = {p["id"] for p in model["parameters"]}
+    out.update(c["id"] for c in model["compartments"])
+    for species in model["species"]:
+        sid = species["id"]
+        out.update((sid, f"[{sid}]"))
     return frozenset(out)
 
 

@@ -77,7 +77,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-import libsbml
 from pint.errors import PintError
 from sbmlsim.panel import (
     MAX_CURVES,
@@ -96,6 +95,7 @@ from sbmlsim.panel import (
 )
 from sbmlsim.panel_figure import AppFigure, panels_from_figure, restrict_to_model
 from sbmlsim.units import Quantity, ureg
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.metadata import Health
 from pkpdsim.sex import Sex
@@ -301,7 +301,8 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
         The panels by their id and the app; the panels of `Project.default_panels`
         and no app for a model whose experiments state no readout.
     """
-    ids = _entities(sbml)
+    snapshot = inspect_sbml(sbml)
+    ids = _entities(snapshot)
     studied = _studied(model, ids)
     readouts = [r for r in studied.readouts if r in ids][:READOUTS]
     if not readouts:
@@ -313,13 +314,16 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
     populations = _populations(studied.populations, readouts, ids)
     shown = list(dict.fromkeys([*readouts, *(r for _, rs in populations for r in rs)]))
     units = _units(sbml, shown)
-    substances = _substance_names(sbml)
-    labels = {r: _named(_label(sbml, r), substances) for r in shown}
+    substances = _substance_names(snapshot)
+    names = _labels(snapshot)
+    labels = {
+        r: _named(names.get(r.strip("[]")) or r.strip("[]"), substances) for r in shown
+    }
     time_unit = _time_unit(sbml)
     dose_knobs = _dose_knobs(
         studied.doses,
         ids,
-        {t: _label(sbml, t) for t in studied.doses},
+        names,
         substances,
     )
     zero = {
@@ -351,7 +355,7 @@ def default_app(model: PKPDModel, sbml: Path) -> tuple[dict[str, Panel], App | N
         page = _population_page(population, dose_knobs, zero, time_unit)
         page_readouts[page[0]] = of_population
         pages.append(page)
-    lobe_knobs = _lobe_knobs(sbml, ids)
+    lobe_knobs = _lobe_knobs(names, ids)
     if lobe_knobs:
         covered |= {str(knob.target) for knob in lobe_knobs}
         pages.append(("lobes", "Liver lobes", (*lobe_knobs, *first), single))
@@ -622,23 +626,8 @@ def _labelled(panel: Panel, substances: Mapping[str, str]) -> Panel:
     return panel.model_copy(update={"curves": curves})
 
 
-def _entities(sbml: Path) -> set[str]:
+def _entities(model: Mapping[str, Any]) -> set[str]:
     """Get the ids a panel sets or selects in a model: its entities and `[S]`."""
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
-    model: libsbml.Model = doc.getModel()
-    return _entity_ids(model)
-
-
-def _entity_ids(model: libsbml.Model) -> set[str]:
-    """Get the ids of the entities of a model and the `[S]` of its species.
-
-    Args:
-        model: the model of the build.
-
-    Returns:
-        The ids of its parameters, compartments and species, with the
-        concentration of every species beside its amount.
-    """
     from pkpdsim.pbpk.visual.interactive import entity_ids
 
     return set(entity_ids(model))
@@ -883,14 +872,14 @@ def readout_unit(readout: Mapping[str, str]) -> str | None:
     return house_unit(readout.get("unit"))
 
 
-def _label(sbml: Path, selection: str) -> str:
-    """The name of the entity of a selection, its id without one."""
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
-    sid = selection.strip("[]")
-    element = doc.getModel().getElementBySId(sid)
-    name = element.getName() if element is not None else ""
-    # the unit a name of the library carries, `... [mM]`, is the one of the axis
-    return re.sub(r"\s*\[[^\]]*\]$", "", name) or sid
+def _labels(model: Mapping[str, Any]) -> dict[str, str]:
+    """Get entity labels without the trailing unit already shown on the axis."""
+    return {
+        item["id"]: re.sub(r"\s*\[[^\]]*\]$", "", item["name"])
+        for group in ("parameters", "compartments", "species", "reactions")
+        for item in model[group]
+        if item.get("name")
+    }
 
 
 def _named(label: str, substances: Mapping[str, str]) -> str:
@@ -905,17 +894,16 @@ def _named(label: str, substances: Mapping[str, str]) -> str:
     return label
 
 
-def _substance_names(sbml: Path) -> dict[str, str]:
+def _substance_names(model: Mapping[str, Any]) -> dict[str, str]:
     """The names of the substances of a model by their id, from its species.
 
     A species `<site>_<substance>` of the PBPK library is named `<substance
     name> (<site>)`, e.g. `Aurine_edo` `edoxaban (urine)`, so the name of a
     substance is the name of such a species before its site.
     """
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromFile(str(sbml))
     names: dict[str, str] = {}
-    for species in doc.getModel().getListOfSpecies():
-        sid, name = species.getId(), species.getName()
+    for species in model["species"]:
+        sid, name = species["id"], species.get("name") or ""
         if "_" not in sid or " (" not in name:
             continue
         substance = sid.split("_", 1)[1]
@@ -1173,7 +1161,7 @@ def _disease_knob(
     )
 
 
-def _lobe_knobs(sbml: Path, ids: set[str]) -> tuple[Knob, ...]:
+def _lobe_knobs(names: Mapping[str, str], ids: set[str]) -> tuple[Knob, ...]:
     """The choice knobs of the lobes of the liver of a model, none without lobes.
 
     One knob per intervention per lobe (`LOBE_TARGETS`): the portal vein and
@@ -1183,7 +1171,7 @@ def _lobe_knobs(sbml: Path, ids: set[str]) -> tuple[Knob, ...]:
     ligates or resects from there.
 
     Args:
-        sbml: the SBML, read for the names of the parameters.
+        names: the labels by parameter id.
         ids: the ids of the entities of the model.
 
     Returns:
@@ -1199,7 +1187,7 @@ def _lobe_knobs(sbml: Path, ids: set[str]) -> tuple[Knob, ...]:
             knobs.append(
                 Knob(
                     id=re.sub(r"\W", "_", target),
-                    label=_label(sbml, target),
+                    label=names.get(target) or target,
                     target=target,
                     unit="dimensionless",
                     kind="choice",

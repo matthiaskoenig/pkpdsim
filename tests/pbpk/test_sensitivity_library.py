@@ -10,12 +10,12 @@ import math
 from collections.abc import Collection
 from pathlib import Path
 
-import libsbml
 import pytest
 from sbmlsim.domains import Domain, domains
 from sbmlsim.sensitivity.parameters import ParameterType, SensitivityParameter
 from sbmlsim.sensitivity.runner import SensitivityGroup
 from sbmlsim.simulation import Simulation
+from sbmlutils.native import build_document, decode_document, inspect_sbml
 
 from pkpdsim.pbpk import ModelParameter, Organ, U, Variants
 from pkpdsim.pbpk.builder import build
@@ -87,11 +87,10 @@ def test_library_parameters_refuse_ids_outside_the_list(tmp_path: Path) -> None:
 
 
 def test_the_sources_of_the_notes(tmp_path: Path) -> None:
-    import libsbml
-
-    model = libsbml.readSBMLFromFile(str(library_model(tmp_path))).getModel()
-    assert notes_sources(model.getParameter("BW"))
-    assert notes_sources(model.getParameter("CP_severity")) == []
+    model = inspect_sbml(library_model(tmp_path))
+    notes = {p["id"]: p.get("notes") for p in model["parameters"]}
+    assert notes_sources(notes["BW"])
+    assert notes_sources(notes["CP_severity"]) == []
 
 
 def test_the_nonzero_local_analysis_varies_nonzero_values_only(tmp_path: Path) -> None:
@@ -205,21 +204,19 @@ def test_a_parameter_inside_its_domain_is_untouched(tmp_path: Path) -> None:
     )
 
 
-def _without_domains(path: Path, tmp_path: Path) -> Path:
-    """Write a copy of the model whose elements state no domain."""
-    document = libsbml.readSBMLFromFile(str(path))
-    model = document.getModel()
-    for elements in (
-        model.getListOfParameters(),
-        model.getListOfCompartments(),
-        model.getListOfSpecies(),
-    ):
-        for element in elements:
-            plugin = element.getPlugin("distrib")
-            while plugin.getNumUncertainties():
-                plugin.removeUncertainty(0)
-    stripped = tmp_path / "stripped_all.xml"
-    libsbml.writeSBMLToFile(document, str(stripped))
+def _without_domains(path: Path, tmp_path: Path, sid: str | None = None) -> Path:
+    """Remove uncertainty records for one element or all of them."""
+    model = decode_document(path)
+    for group in ("parameters", "compartments", "species"):
+        for element in model[group]:
+            if sid is not None and element["id"] != sid:
+                continue
+            children = element.get("extensions", {}).get("children", [])
+            children[:] = [
+                c for c in children if c["tag"] != "distrib:listOfUncertainties"
+            ]
+    stripped = tmp_path / f"stripped_{sid or 'all'}.xml"
+    stripped.write_text(build_document(model, validate=False))
     return stripped
 
 
@@ -253,12 +250,7 @@ def test_a_model_without_domains_varies_a_severity_by_the_relative_rule(
 def test_a_severity_without_a_domain_in_a_model_with_domains_raises(
     tmp_path: Path,
 ) -> None:
-    document = libsbml.readSBMLFromFile(str(library_model(tmp_path)))
-    plugin = document.getModel().getParameter("CP_severity").getPlugin("distrib")
-    while plugin.getNumUncertainties():
-        plugin.removeUncertainty(0)
-    partial = tmp_path / "partial.xml"
-    libsbml.writeSBMLToFile(document, str(partial))
+    partial = _without_domains(library_model(tmp_path), tmp_path, "CP_severity")
     assert domains(partial)
     with pytest.raises(ValueError, match="CP_severity") as error:
         library_parameters(partial, ["CP_severity"], fit_ids=[], scaling_ids=[])
@@ -276,11 +268,17 @@ def test_an_unclipped_id_outside_the_parameters_raises(tmp_path: Path) -> None:
         )
 
 
-def test_a_value_outside_its_domain_raises(tmp_path: Path) -> None:
-    document = libsbml.readSBMLFromFile(str(fraction_model(tmp_path)))
-    document.getModel().getParameter("fabs_drg").setValue(1.2)
+def _with_fraction(tmp_path: Path, value: float | str) -> Path:
+    model = decode_document(fraction_model(tmp_path))
+    parameter = next(p for p in model["parameters"] if p["id"] == "fabs_drg")
+    parameter["value"] = value
     broken = tmp_path / "broken.xml"
-    libsbml.writeSBMLToFile(document, str(broken))
+    broken.write_text(build_document(model, validate=False))
+    return broken
+
+
+def test_a_value_outside_its_domain_raises(tmp_path: Path) -> None:
+    broken = _with_fraction(tmp_path, 1.2)
     with pytest.raises(ValueError, match="fabs_drg"):
         fraction(broken)
 
@@ -309,10 +307,7 @@ def test_an_inverted_pair_of_a_negative_value_is_left_alone(tmp_path: Path) -> N
 def test_values_which_are_not_a_number_are_counted(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    document = libsbml.readSBMLFromFile(str(fraction_model(tmp_path)))
-    document.getModel().getParameter("fabs_drg").setValue(math.nan)
-    broken = tmp_path / "nan.xml"
-    libsbml.writeSBMLToFile(document, str(broken))
+    broken = _with_fraction(tmp_path, "NaN")
     with caplog.at_level(logging.INFO, logger="pkpdsim.sensitivity"):
         p = fraction(broken)
     assert "1 of the 1 parameters" in caplog.text

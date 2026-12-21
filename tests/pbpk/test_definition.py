@@ -7,7 +7,7 @@ from pathlib import Path
 
 import libsbml
 import pytest
-from sbmlsim.domains import domain_of, domains
+from sbmlsim.domains import domains
 from sbmlutils.factory import Parameter, Uncertainty, UncertParameter
 
 from pkpdsim.pbpk import (
@@ -527,8 +527,14 @@ def test_observer_symbols_checked_without_compose() -> None:
 
 
 def test_observer_formula_symbols() -> None:
-    """The symbols of a formula by libsbml's parser: no units, no functions, `time`."""
-    from pkpdsim.pbpk.observers import formula_symbols
+    """The symbols of a formula by the native parser: no units, no functions, `time`."""
+    from pkpdsim.pbpk.observers import formula_functions, formula_symbols
+    from pkpdsim.sbml.formula import math_names
+
+    formula = "custom(exp(-k * time)) + k"
+    assert formula_functions(formula) == {"custom"}
+    assert formula_symbols(formula) == {"k", "time"}
+    assert math_names(formula) == {"k"}
 
     assert formula_symbols("exp(-k * time) * 2 mM + piecewise(a, b > 1 mM, c)") == {
         "k",
@@ -835,13 +841,14 @@ def test_a_definition_parameter_is_a_top_parameter(tmp_path: Path) -> None:
     distrib = p.getPlugin("distrib")
     # the uncertainty of the fit and the domain of the parameter
     assert distrib is not None and distrib.getNumUncertainties() == 2
-    assert domain_of(p) == NONNEGATIVE
+    bounds = domains(result.flat_path)
+    assert bounds["k_prod"] == NONNEGATIVE
     assert p.getSBOTermID() == "SBO:0000002"  # quantitative systems description
     assert p.isSetMetaId() and p.getCVTerms().getSize() > 0
     scaled = model.getParameter("k_scaled")
     assert scaled.getName() == "k_scaled"
     assert scaled.getConstant()
-    assert domain_of(scaled) == NONNEGATIVE
+    assert bounds["k_scaled"] == NONNEGATIVE
     ia = model.getInitialAssignmentBySymbol("k_scaled")
     assert "k_prod" in libsbml.formulaToL3String(ia.getMath())
     r = individual(result.flat_path, k_prod=0.004, BW=70.0)

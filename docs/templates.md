@@ -9,8 +9,9 @@ A model of the liver with its creators, the terms of use behind its description 
 ```python
 from pathlib import Path
 
-import libsbml
+from sbmlsim_core.sbml import annotation_terms, decode_annotation
 from sbmlutils.factory import Compartment, Model, ModelUnits, Units, create_model
+from sbmlutils.native import inspect_sbml
 
 from pkpdsim.annotations import compartments
 from pkpdsim.templates import creators, terms_of_use
@@ -38,14 +39,14 @@ model = Model(
 )
 result = create_model(model, filepath=Path("liver.xml"), sbml_level=3, sbml_version=2)
 
-liver = libsbml.readSBMLFromFile(str(result.sbml_path)).getModel()
-history = liver.getModelHistory()
-print(history.getCreator(0).getGivenName(), history.getCreator(0).getFamilyName())
-compartment = liver.getCompartment("Vli")
-for k in range(compartment.getNumCVTerms()):
-    term = compartment.getCVTerm(k)
-    for m in range(term.getNumResources()):
-        print(term.getResourceURI(m))
+liver = inspect_sbml(result.sbml_path)
+history = decode_annotation(liver["annotation"], liver["meta_id"])["history"]
+creator = history["creators"][0]
+print(creator["given_name"], creator["family_name"])
+compartment = liver["compartments"][0]
+for term in annotation_terms(compartment["annotation"], compartment["meta_id"]):
+    for resource in term["resources"]:
+        print(resource)
 ```
 
 ```text
@@ -53,6 +54,7 @@ Matthias König
 https://identifiers.org/FMA:7197
 https://identifiers.org/BTO:0000759
 https://identifiers.org/ncit:C12392
+https://identifiers.org/UBERON:0002107
 ```
 
 ## Creators

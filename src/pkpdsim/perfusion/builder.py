@@ -70,7 +70,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-import libsbml
+from sbmlutils import native
 from sbmlutils.factory import (
     AssignmentRule,
     Compartment,
@@ -82,7 +82,7 @@ from sbmlutils.factory import (
     create_model,
 )
 from sbmlutils.metadata import BQB, SBO
-from sbmlutils.validation import ValidationOptions, validate_doc
+from sbmlutils.validation import ValidationOptions
 
 from pkpdsim.perfusion import circuit, core, ids, observers
 from pkpdsim.perfusion.cell_model import ARRHENIUS, cell_model
@@ -94,6 +94,7 @@ from pkpdsim.perfusion.definition import (
     PerfusionDefinition,
 )
 from pkpdsim.sbml.annotation import TAXA, initial_assignment
+from pkpdsim.sbml.flatten import validate_model
 from pkpdsim.sbml.objects import SbmlObjects
 from pkpdsim.sbml.parameters import value_parameter
 from pkpdsim.sbml.units import MODEL_UNITS, OrganUnits, U
@@ -1099,10 +1100,5 @@ def build(
         create_model(model, filepath=path, sbml_level=3, sbml_version=2, validate=False)
     else:
         path = composition.write(model, output_dir, cell_model=cell)
-    doc = libsbml.readSBMLFromFile(str(path))
-    validation = validate_doc(doc, options=ValidationOptions(), title=str(path))
-    if validation.error_count:
-        raise ValueError(
-            f"The model '{path}' has {validation.error_count} SBML errors."
-        )
+    validate_model(native.open_document(path), path, ValidationOptions())
     return path
