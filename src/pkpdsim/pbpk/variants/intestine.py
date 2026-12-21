@@ -77,7 +77,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
-from sbmlutils.factory import ModelDefinition, Parameter, Sbase
+from sbmlutils.factory import AssignmentRule, ModelDefinition, Parameter, Sbase
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
@@ -285,27 +285,95 @@ def _fabs_objects(
     fabs: PerSubstance,
     substances: frozenset[str] | None = None,
     default: Q = 1.0,
+    fed: PerSubstance | None = None,
 ) -> list[Sbase]:
     """The fraction absorbed `fabs_<s>` of the substances (all if `None`).
 
-    A substance missing from a mapping has `default`.
+    A substance missing from a mapping has `default`. A substance with a
+    factor of the fed state carries `f_fabs_fed_<s>` and its base
+    `fabs_fasted_<s>`, and `fabs_<s>` is the rule
+    `fabs_fasted_<s> * (1 + FED*(f_fabs_fed_<s> - 1))`.
     """
-    return [
-        annotate(
-            value_parameter(
-                ids.fraction_absorbed(s.sid),
-                _per_substance(fabs, s.sid, default),
-                U.dimensionless,
-                f"fraction absorbed {s.sid}",
-                _SBO_PARAMETER,
-                "Fraction of the absorbed flux which enters the body, the "
-                "rest goes into the feces.",
-            ),
-            "fraction_absorbed",
+    objects: list[Sbase] = []
+    for s in definition.substances:
+        if substances is not None and s.sid not in substances:
+            continue
+        sid = s.sid
+        q = _per_substance(fabs, sid, default)
+        factor = (
+            None
+            if fed is None or sid not in _only(fed, frozenset({sid}))
+            else _per_substance(fed, sid, 1.0)
         )
-        for s in definition.substances
-        if substances is None or s.sid in substances
-    ]
+        if factor is None:
+            objects.append(
+                annotate(
+                    value_parameter(
+                        ids.fraction_absorbed(sid),
+                        q,
+                        U.dimensionless,
+                        f"fraction absorbed {sid}",
+                        _SBO_PARAMETER,
+                        "Fraction of the absorbed flux which enters the "
+                        "body, the rest goes into the feces.",
+                    ),
+                    "fraction_absorbed",
+                )
+            )
+            continue
+        base = ids.fraction_absorbed_fasted(sid)
+        fed_id = ids.fraction_absorbed_fed_factor(sid)
+        objects.extend(
+            [
+                annotate(
+                    value_parameter(
+                        base,
+                        q,
+                        U.dimensionless,
+                        f"fraction absorbed fasted {sid}",
+                        _SBO_PARAMETER,
+                        "Fraction of the absorbed flux which enters the "
+                        "body in the fasted state.",
+                    ),
+                    "fraction_absorbed",
+                ),
+                annotate(
+                    value_parameter(
+                        fed_id,
+                        factor,
+                        U.dimensionless,
+                        f"fraction absorbed factor fed {sid}",
+                        _SBO_PARAMETER,
+                        "Factor of the fraction absorbed in the fed state: "
+                        "the fraction is "
+                        "`fabs_fasted*(1 + FED*(f_fabs_fed - 1))`.",
+                    ),
+                    "fraction_absorbed",
+                ),
+                annotate(
+                    Parameter(
+                        ids.fraction_absorbed(sid),
+                        None,
+                        U.dimensionless,
+                        constant=False,
+                        name=f"fraction absorbed {sid}",
+                        sboTerm=_SBO_PARAMETER,
+                        notes="Fraction of the absorbed flux which enters "
+                        "the body, the rest goes into the feces; the "
+                        "prandial state changes it.",
+                    ),
+                    "fraction_absorbed",
+                ),
+                AssignmentRule(
+                    ids.fraction_absorbed(sid),
+                    f"{base} * (1 dimensionless + {ids.FED} "
+                    f"* ({fed_id} - 1 dimensionless))",
+                    U.dimensionless,
+                    name=f"fraction absorbed {sid}",
+                ),
+            ]
+        )
+    return objects
 
 
 def _colon_text(q: Q) -> str:
@@ -553,6 +621,13 @@ class SegmentedIntestine:
             the time of the peak of an orally dosed drug which dissolves
             fast, and the drug the studies measure it with is paracetamol,
             so a model whose data bound it fits it; `None` keeps the data.
+        fabs_fed: the factor of the fraction absorbed in the fed state
+            (`FED = 1`), by substance, which the body carries as
+            `f_fabs_fed_<s>`: the fraction absorbed is
+            `fabs_<s> * (1 + FED*(f_fabs_fed_<s> - 1))`. Food which lowers
+            the exposure of a drug beyond the delay of the gastric emptying
+            lowers how much of it reaches the enterocyte, which this is
+            (pravastatin, 0.75). Only with `fabs`.
         t_stomach_fed: the transit time of the stomach of the model [min]
             in the fed state (`T_st_fed`, `FED = 1`), which replaces the one
             of the data of the species (human 63.48 min); `None` keeps it.
@@ -580,6 +655,7 @@ class SegmentedIntestine:
     ka_stomach: PerSubstance | None = None
     t_stomach: Q | None = None
     t_stomach_fed: Q | None = None
+    fabs_fed: PerSubstance | None = None
 
     def __post_init__(self) -> None:
         """Store a mapping as a hashable read-only mapping, the conversions as a tuple."""
@@ -622,6 +698,7 @@ class SegmentedIntestine:
         known, oral = frozenset(sids), _oral(routes)
         _check_keys("ka", self.ka, known, None)
         _check_keys("fabs", self.fabs, known, oral)
+        _check_keys("fabs_fed", self.fabs_fed, known, oral)
         _check_keys("f_ka_colon", self.f_ka_colon, known, oral)
         _check_keys("regional", self.regional, known, oral)
         _check_keys("ka_protein", self.ka_protein, known, oral)
@@ -719,7 +796,7 @@ class SegmentedIntestine:
                 ).gastric
             ),
             *(
-                _fabs_objects(definition, self.fabs, a.fabs)
+                _fabs_objects(definition, self.fabs, a.fabs, fed=self.fabs_fed)
                 if self.fabs is not None
                 else []
             ),

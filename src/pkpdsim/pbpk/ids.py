@@ -162,6 +162,8 @@ __all__ = [
     "flat",
     "flow_fraction",
     "fraction_absorbed",
+    "fraction_absorbed_fasted",
+    "fraction_absorbed_fed_factor",
     "fraction_reabsorbed",
     "free",
     "ftissue",
@@ -1842,6 +1844,16 @@ def depot_loss_reaction(kind: _DepotKind, s: str) -> str:
 def dissolution(s: str) -> str:
     """The id of the rate of the dissolution of a tablet, `Ka_dis_<s>`."""
     return f"Ka_dis_{s}"
+
+
+def fraction_absorbed_fasted(s: str) -> str:
+    """The id of the fraction absorbed in the fasted state, `fabs_fasted_<s>`."""
+    return f"fabs_fasted_{s}"
+
+
+def fraction_absorbed_fed_factor(s: str) -> str:
+    """The id of the factor of the fraction absorbed in the fed state, `f_fabs_fed_<s>`."""
+    return f"f_fabs_fed_{s}"
 
 
 def dissolution_fed_factor(s: str) -> str:

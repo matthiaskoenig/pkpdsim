@@ -189,6 +189,12 @@ every substance with an oral route or a value per substance, a number, a
 enhancer is absorbed there, as the oral semaglutide of the SNAC formulation
 is, whose rate is a `Formula` over the SNAC of the gastric lumen.
 
+`fabs_fed` is the factor of the fraction absorbed in the fed state, by
+substance: food which lowers the exposure of a drug beyond the delay of
+the gastric emptying lowers how much of it reaches the enterocyte, and
+the fraction absorbed becomes `fabs_fasted_<s> * (1 + FED*(f_fabs_fed_<s>
+- 1))` (pravastatin, 0.75). Only with `fabs`.
+
 `SegmentedIntestine` also takes the transit times of the stomach, both `None`
 by default (the data of the species, human 22.79 min fasted and 63.48 min
 fed):

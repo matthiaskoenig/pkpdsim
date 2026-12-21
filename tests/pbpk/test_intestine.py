@@ -1493,3 +1493,50 @@ def test_a_gastric_absorption_which_follows_the_lumen(tmp_path: Path) -> None:
     # the rate is 0 while the stomach holds no enhancer
     r = CoreRunner(result.flat_path)
     assert float(r[pid]) == pytest.approx(0.0)
+
+
+def test_food_lowers_the_fraction_absorbed(tmp_path: Path) -> None:
+    """`SegmentedIntestine.fabs_fed` makes the fraction absorbed follow the meal.
+
+    Food which lowers the exposure of a drug beyond the delay of the
+    gastric emptying lowers how much of it reaches the enterocyte: the
+    fraction absorbed becomes `fabs_fasted*(1 + FED*(f_fabs_fed - 1))`.
+    """
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    fabs=Value(0.5, U.dimensionless),
+                    fabs_fed=Value(0.6, U.dimensionless),
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.fraction_absorbed_fasted("drg")).getValue() == 0.5
+    assert model.getParameter(ids.fraction_absorbed_fed_factor("drg")).getValue() == 0.6
+    fabs = model.getParameter(ids.fraction_absorbed("drg"))
+    assert not fabs.getConstant()
+    assert model.getAssignmentRuleByVariable(ids.fraction_absorbed("drg")) is not None
+
+
+def test_the_fraction_absorbed_without_a_fed_factor_is_a_constant(
+    tmp_path: Path,
+) -> None:
+    """Without `fabs_fed` the fraction absorbed stays one constant parameter."""
+    d = definition(
+        routes=[Route.iv("drg"), Route.oral("drg")],
+        variants=Variants(
+            organs={
+                Organ.SMALL_INTESTINE: SegmentedIntestine(
+                    fabs=Value(0.5, U.dimensionless)
+                )
+            }
+        ),
+    )
+    result = build(d, tmp_path)
+    model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+    assert model.getParameter(ids.fraction_absorbed("drg")).getConstant()
+    assert model.getParameter(ids.fraction_absorbed_fasted("drg")) is None
