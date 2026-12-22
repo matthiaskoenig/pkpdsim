@@ -23,9 +23,11 @@ __all__ = [
     "EXTRA_UNITS",
     "HOUR",
     "KG_PER_MIN",
+    "L_PER_MIN_M2",
     "MG_PER_DAY",
     "MIN_PER_DAY",
     "ML_PER_MIN_1P73M2",
+    "MMOLE_PER_HR_M2",
     "UNIT_LABELS",
     "WEEK",
     "axis",
@@ -69,6 +71,18 @@ MIN_PER_DAY = UnitDefinition("min_per_day", "min/day", name="min/day")
 """Minute per day, which turns the nominal release of a device into the rate
 of its application; a model defines it only when it has a device route."""
 
+L_PER_MIN_M2 = UnitDefinition("l_per_min_m2", "l/min/meter^2", name="l/min/m2")
+"""Litre per minute per m2 body surface area, the unit of the alveolar
+ventilation per body surface area (`QalvBSA`, `pkpdsim.pbpk.respiration`); a
+model defines it only when a substance is exhaled."""
+
+MMOLE_PER_HR_M2 = UnitDefinition(
+    "mmole_per_hr_m2", "mmole/hr/meter^2", name="mmole/hr/m2"
+)
+"""Millimole per hour per m2 body surface area, the unit of the CO2 production
+per body surface area (`P_CO2BSA`, `pkpdsim.pbpk.respiration`); a model
+defines it only when a substance is exhaled."""
+
 EXTRA_UNITS: tuple[UnitDefinition, ...] = (
     ML_PER_MIN_1P73M2,
     HOUR,
@@ -76,6 +90,8 @@ EXTRA_UNITS: tuple[UnitDefinition, ...] = (
     KG_PER_MIN,
     MG_PER_DAY,
     MIN_PER_DAY,
+    L_PER_MIN_M2,
+    MMOLE_PER_HR_M2,
 )
 """The units of the library outside `U`: a model defines one when it uses it, as
 the unit of an element or by its id in a formula."""
@@ -88,6 +104,8 @@ UNIT_LABELS: Mapping[str, str] = MappingProxyType(
         "kg_per_min": "kg/min",
         "mg_per_day": "mg/day",
         "min_per_day": "min/day",
+        "l_per_min_m2": "l/min/m²",
+        "mmole_per_hr_m2": "mmol/h/m²",
     }
 )
 """The text of a unit of `EXTRA_UNITS` on a figure, by the unit id.

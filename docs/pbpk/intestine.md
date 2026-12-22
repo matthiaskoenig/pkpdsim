@@ -379,7 +379,7 @@ The rate of the table is a choice of the library: the bile reaches the duodenum 
 
 ## Sinks
 
-Every substance has the amounts in urine `Aurine_<s>` and feces `Afeces_<s>` (compartments of amounts, `Vurine` and `Vfeces`) and the bile `Cbile_<s>`. With the standard organs as intestine, which have no lumen, the bile drains into the feces. The breath is a sink of a later project.
+Every substance has the amounts in urine `Aurine_<s>` and feces `Afeces_<s>` (compartments of amounts, `Vurine` and `Vfeces`) and the bile `Cbile_<s>`. With the standard organs as intestine, which have no lumen, the bile drains into the feces. A substance with an exhalation (`Excretion(exhalation=...)`) has the exhaled amount `Abreath_<s>` in `Vbreath` in addition, the sink of the [exhalation of the lung](organ.md#lung); a model without an exhaled substance has no breath.
 
 ## Limitations
 

@@ -70,6 +70,10 @@ __all__ = [
     "MUCOSA_VOLUME_SMALL",
     "MUCOSA_VOLUME_TOTAL",
     "PS_VAS",
+    "P_CO2",
+    "P_CO2_BSA",
+    "QALV",
+    "QALV_BSA",
     "QH",
     "QHA",
     "QPO",
@@ -84,6 +88,7 @@ __all__ = [
     "VAT",
     "VBILE",
     "VBLOOD",
+    "VBREATH",
     "VFECES",
     "VLI_LOBES",
     "VLI_REF",
@@ -113,8 +118,11 @@ __all__ = [
     "bile",
     "bile_reaction",
     "blood",
+    "blood_air",
     "bmax_slow",
     "bp",
+    "breath",
+    "breath_rate",
     "buffer_factor",
     "buffer_target",
     "colon_absorption_factor",
@@ -153,6 +161,8 @@ __all__ = [
     "emax",
     "enzyme",
     "exchange_reaction",
+    "exhalation_clearance",
+    "exhalation_reaction",
     "feces",
     "feces_rate",
     "feces_reaction",
@@ -440,6 +450,16 @@ VBILE = "Vbile"
 """The volume of the bile, the compartment of `Cbile_<s>`."""
 VURINE = "Vurine"
 """The compartment of the urine amounts `Aurine_<s>`."""
+VBREATH = "Vbreath"
+"""The compartment of the exhaled amounts `Abreath_<s>`, in a model with an exhaled substance."""
+QALV = "Qalv"
+"""The alveolar ventilation at rest (l/min), in a model with an exhaled substance."""
+QALV_BSA = "QalvBSA"
+"""The alveolar ventilation at rest per body surface area (l/min/m2)."""
+P_CO2 = "P_CO2"
+"""The CO2 production of the body (mmole/min), in a model with an exhaled substance."""
+P_CO2_BSA = "P_CO2BSA"
+"""The CO2 production per body surface area (mmole/hr/m2)."""
 VLUMEN = "Vlumen"
 """The local volume of the single intestinal lumen, the compartment of `Clumen_<s>`."""
 VFECES = "Vfeces"
@@ -1089,6 +1109,11 @@ def filtration_reaction(s: str) -> str:
     return f"J_gfr_{s}"
 
 
+def exhalation_reaction(s: str) -> str:
+    """The local id of the exhalation of `s` out of the plasma of the lung, `J_exh_<s>`."""
+    return f"J_exh_{s}"
+
+
 def exchange_reaction(part: Part, s: str, zone: str | None = None) -> str:
     """The local id of the passive exchange of `s` into a part of an organ, `J_ti_<s>`.
 
@@ -1224,6 +1249,30 @@ def reabsorption_threshold(s: str) -> str:
 def reabsorption_n(s: str) -> str:
     """The id of the sharpness of the threshold of a saturable reabsorption, `reab_n_<s>`."""
     return f"reab_n_{s}"
+
+
+def blood_air(s: str) -> str:
+    """The id of the blood to air partition coefficient of a volatile substance, `Kba_<s>`."""
+    return f"Kba_{s}"
+
+
+def exhalation_clearance(s: str) -> str:
+    """The id of the clearance of the plasma of the lung by the exhalation (l/min), `CLexh_<s>`."""
+    return f"CLexh_{s}"
+
+
+def breath(s: str) -> str:
+    """The id of the exhaled amount, `Abreath_<s>` (mmole)."""
+    return f"Abreath_{s}"
+
+
+def breath_rate(s: str) -> str:
+    """The id of the exhalation rate, `Rbreath_<s>` (mmole/min).
+
+    The flux of the lung into the breath `Abreath_<s>`, an output of the lung
+    which replaces the parameter of the top model.
+    """
+    return f"Rbreath_{s}"
 
 
 def urine(s: str) -> str:

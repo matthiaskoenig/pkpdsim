@@ -136,6 +136,8 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Aurine_<s>` | the amount in urine | `ids.urine(s)` |
 | `Rurine_<s>` | the urinary excretion rate (mmole/min), an output of the kidney | `ids.urine_rate(s)` |
 | `Afeces_<s>` | the amount in feces | `ids.feces(s)` |
+| `Abreath_<s>` | the exhaled amount of a substance with an exhalation (mmole) | `ids.breath(s)` |
+| `Rbreath_<s>` | the exhalation rate (mmole/min), an output of the lung | `ids.breath_rate(s)` |
 | `Aim_<s>` | the depot of a depot route (mmole), `Asc_<s>`, `Arec_<s>`, `Ainh_<s>` (the lung depot of an inhaled dose) | `ids.depot("im", s)` |
 | `Aloss_im_<s>` | the amount of an injected depot which is not absorbed (mmole), `Aloss_sc_<s>`, `Aloss_inh_<s>` (the lost part of an inhaled dose); the rectal depot leaves into `Afeces_<s>` | `ids.depot_loss("im", s)` |
 | `Alumen_<s>` | the dissolved amount in the intestinal lumen, the sum over the segments (mmole), a readout of the intestine | `ids.lumen_amount(s)` |
@@ -170,6 +172,8 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `f_reabsorbed_<s>` | the constant fraction of the filtrate which is reabsorbed | `ids.fraction_reabsorbed(s)` |
 | `reab_threshold_<s>` | the renal threshold of a saturable reabsorption, a concentration of the filtrate (mM) | `ids.reabsorption_threshold(s)` |
 | `reab_n_<s>` | the sharpness of the threshold of a saturable reabsorption | `ids.reabsorption_n(s)` |
+| `CLexh_<s>` | the clearance of the plasma of the lung by the exhalation (l/min) | `ids.exhalation_clearance(s)` |
+| `Kba_<s>` | the blood to air partition coefficient of a volatile substance | `ids.blood_air(s)` |
 | `baseline_<s>` | the plasma concentration of an endogenous substance at the start (mM) | `ids.baseline(s)` |
 | `CLss_<s>` | the clearance of the plasma of an organ at the generated steady state (l/min, local id); in the top model that of the arterial plasma by the body of a solved substance | `ids.steady_clearance(s)` |
 | `Rss_<s>` | the net source into the plasma of an organ at the generated steady state (mmole/min, local id); in the top model that of the body of a solved substance | `ids.steady_rate(s)` |
@@ -206,6 +210,10 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `CO` | the cardiac output | `ids.CO` |
 | `GFR` | the glomerular filtration rate | `ids.GFR` |
 | `GFR_base` | the glomerular filtration rate at renal function 1 | `ids.GFR_BASE` |
+| `Qalv` | the alveolar ventilation at rest (l/min), in a model with an exhaled substance | `ids.QALV` |
+| `QalvBSA` | the alveolar ventilation at rest per body surface area (l/min/m2) | `ids.QALV_BSA` |
+| `P_CO2` | the CO2 production at rest (mmole/min), in a model with an exhaled substance | `ids.P_CO2` |
+| `P_CO2BSA` | the CO2 production at rest per body surface area (mmole/hr/m2) | `ids.P_CO2_BSA` |
 | `f_renal_function` | the renal function, the GFR relative to healthy | `ids.F_RENAL_FUNCTION` |
 | `f_cardiac_function` | the cardiac function, a factor on the cardiac output | `ids.F_CARDIAC_FUNCTION` |
 | `CP_severity` | the severity of liver cirrhosis (0, Child-Pugh A 1, B 2, C 3) | `ids.CP_SEVERITY` |
@@ -287,6 +295,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `T_st_fed` | the transit time of the stomach in the fed state (local id) | `ids.T_STOMACH_FED` |
 | `T_st_eff` | the transit time of the stomach of the condition, `(T_st + FED*(T_st_fed - T_st))*fimp_t_stomach` (min), an output of the segmented intestine, an id of the top model | `ids.T_STOMACH` |
 | `Vbile` | the volume of the bile, the compartment of `Cbile_<s>` | `ids.VBILE` |
+| `Vbreath` | the compartment of the exhaled amounts `Abreath_<s>`, in a model with an exhaled substance | `ids.VBREATH` |
 | `Vfeces` | the compartment of the feces amounts `Afeces_<s>` | `ids.VFECES` |
 | `Vim` | the compartment of the depots of a depot route, `Vsc`, `Vrec`, `Vinh` (amounts, nominal volume 1 l) | `ids.depot_compartment("im")` |
 | `Vlumen` | the volume of the single intestinal lumen, the compartment of `Clumen_<s>` (local id) | `ids.VLUMEN` |
@@ -393,6 +402,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `D_<zone>_<part>_<s>` | the axial diffusion from a zone into the next one, the sinusoid geometry (local id) | `ids.axial_reaction(part, s, zone)` |
 | `J_bc_<pool>_<s>` | the exchange between plasma and blood cells of a pool | `ids.pool_exchange_reaction(pool, s)` |
 | `J_gfr_<s>` | the glomerular filtration into the urine (local id) | `ids.filtration_reaction(s)` |
+| `J_exh_<s>` | the exhalation out of the plasma of the lung into the breath (local id) | `ids.exhalation_reaction(s)` |
 | `J_bile_<s>` | the transit of the bile into the intestinal lumen | `ids.bile_reaction(s)` |
 | `J_abs_<seg>_<s>` | the absorption from a lumen segment (local id) | `ids.absorption_reaction(s, seg)` |
 | `J_feces_<seg>_<s>` | the unabsorbed fraction of the absorption into the feces (local id) | `ids.feces_reaction(s, seg)` |

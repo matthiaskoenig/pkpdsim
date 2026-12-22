@@ -337,6 +337,7 @@ def test_the_sinks_of_the_library_are_sinks_of_a_fate() -> None:
     sinks = {
         ids.urine(""),
         ids.feces(""),
+        ids.breath(""),
         ids.depot_loss("im", ""),
         ids.depot_loss("sc", ""),
     }

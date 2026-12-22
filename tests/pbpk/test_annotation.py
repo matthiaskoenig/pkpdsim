@@ -678,6 +678,7 @@ _WITHOUT_DOMAIN = [
     "depot_loss_vaginal",
     "dissolution_reaction",
     "exchange",
+    "exhalation",
     "fecal_excretion",
     "filtration",
     "gut_metabolism",

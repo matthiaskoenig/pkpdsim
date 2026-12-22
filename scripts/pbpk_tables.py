@@ -285,6 +285,32 @@ def physiology_general() -> str:
     return _generated("`database/tables/physiology_human.toml`", lines, cited)
 
 
+def respiration() -> str:
+    """The respiration at rest of the reference individuals, per body surface area."""
+    data = load("respiration_human")
+    ventilation = [data[sex.value] for sex in (Sex.MALE, Sex.FEMALE)]
+    production = data["co2"]["production"]
+    rows = [
+        [
+            "alveolar ventilation at rest `QalvBSA`",
+            _unit(ventilation, "alveolar_ventilation"),
+            *(_value(table["alveolar_ventilation"]) for table in ventilation),
+        ],
+        [
+            "CO2 production at rest `P_CO2BSA`",
+            _unit([data["co2"]], "production"),
+            _value(production),
+            _value(production),
+        ],
+    ]
+    cited = [
+        *(table["alveolar_ventilation"]["source"] for table in ventilation),
+        production["source"],
+    ]
+    lines = _table(["quantity", "unit", "male", "female"], rows)
+    return _generated("`database/tables/respiration_human.toml`", lines, cited)
+
+
 def _organs(sex: Sex, table: str = "physiology_human") -> str:
     """The organs of the reference individual of a sex of a physiology table."""
     organs = load(table)[sex.value]["organs"]
@@ -2332,6 +2358,7 @@ def domains_kinds() -> str:
 TABLES: dict[str, Callable[[], str]] = {
     "physiology-general": physiology_general,
     "physiology-organs-male": physiology_organs_male,
+    "respiration": respiration,
     "species-overview": species_overview,
     "circadian-rhythms": circadian_rhythms,
     "adipose-factors": adipose_factors,

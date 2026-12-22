@@ -15,6 +15,7 @@ The observers are assignment rules, no states: they read the pool species and th
 | element of an organ read by a PD component or an observer | `C<o>_<part>_<s>`, `Cu_<o>_<part>_<s>`, `A<o>_<x>` | a species or an unbound concentration of an organ as a parameter of the top model, see below |
 | urine, feces | `Aurine_<s>`, `Afeces_<s>` | the amounts in the sinks |
 | urinary excretion rate | `Rurine_<s>` | the net flux of the kidney into the urine (mmole/min), an output of the kidney, see [Standard organ](organ.md#kidney) |
+| breath | `Abreath_<s>`, `Rbreath_<s>` | the exhaled amount and the exhalation rate (mmole/min, an output of the lung) of a substance with an exhalation, see [Standard organ](organ.md#lung) |
 | lumen of the intestine | `Alumen_<s>` | the dissolved amount in the lumen, the sum over the segments (mmole), a readout, see below |
 | absorption, efflux, feces | `Rabs_<s>`, `Reff_<s>`, `Rfeces_<s>` | the summed fluxes of the intestine (mmole/min), readouts, see below |
 | bile | `Cbile_<s>` | the concentration in the bile |
@@ -70,7 +71,7 @@ The site of a blood sample is part of the metadata of a fit mapping: `PKPDMappin
 | `ARTERIALISED` | `arterialised` | `Car_<s>`; the arm vein of the preset `arterialised` is the same |
 | `HEPATIC_VEIN` | `hepatic vein` | `Chv_<s>` |
 | `CAPILLARY` | `capillary` | no observer of its own |
-| `NOT_APPLICABLE` | `not applicable` | urine and feces, `Aurine_<s>`, `Afeces_<s>` |
+| `NOT_APPLICABLE` | `not applicable` | urine, feces and breath, `Aurine_<s>`, `Afeces_<s>`, `Abreath_<s>`, `Rbreath_<s>` |
 | `RESERVOIR` | `reservoir` | the perfusate of a circuit (default), `<q>_res` |
 | `INFLOW` | `inflow` | the perfusate entering the organ, `<q>_in` |
 | `OUTFLOW` | `outflow` | the perfusate leaving the organ, `<q>_out` |
@@ -95,7 +96,7 @@ print(metadata.resolved_sampling_site())
 arm vein
 ```
 
-The urine and the feces are the amounts of the sinks; the bile `Cbile_<s>` drains into the duodenum, so a biliary excretion is read from the feces (or from the bile when a study samples it). The urinary excretion rate `Rurine_<s>` integrates to the amount in the urine: a study which reports the excretion per collection interval maps to the amount `Aurine_<s>` (reset at the start of the interval) or to the rate.
+The urine and the feces are the amounts of the sinks; the bile `Cbile_<s>` drains into the duodenum, so a biliary excretion is read from the feces (or from the bile when a study samples it). The urinary excretion rate `Rurine_<s>` integrates to the amount in the urine: a study which reports the excretion per collection interval maps to the amount `Aurine_<s>` (reset at the start of the interval) or to the rate. The breath (`Tissue.BREATH`) is the exhaled amount `Abreath_<s>` and the exhalation rate `Rbreath_<s>` of a substance with an exhalation: the recovery of a dose in the breath is `Abreath_<s>` over the dose, as the recovery in the urine, and the readouts of a breath test (the recovery rate, the delta over baseline) are observers of the model over `Rbreath_<s>` and the CO2 production `P_CO2`.
 
 ## Observers of a definition
 

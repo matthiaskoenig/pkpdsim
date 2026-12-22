@@ -156,6 +156,26 @@ The outflow is valid while the filtered plasma water is below the plasma flow of
 
 The urinary excretion rate `Rurine_<s>` (mmole/min) is the net flux of the kidney into the urine: the sum of the fluxes into the urine, the filtration and every apical efflux (`J_gfr_<s> + SEC` with a secretion `SEC`), less the fluxes out of it, a [custom reaction](chemistry.md#custom-reactions) which returns a part of the filtrate into the plasma (`J_gfr_<s> - REABS`, whose rate reads the filtered load `GFR*Car_<s>`, not the cumulative urine; the [saturable reabsorption](#threshold-reabsorption) is the library's form of it), for every substance with urinary excretion or an apical transport of the kidney; it is an output of the kidney which replaces `Rurine_<s>` of the top model, so experiments and observers read it there.
 
+## Lung
+
+The lung is in series with the body: it receives the cardiac output from the venous pool and drains into the arterial pool. It absorbs the deposited part of an [inhaled dose](intestine.md) into its plasma, and it exhales a substance with an exhalation (`Excretion(exhalation=Exhalation(...))`, see [Substances](substances.md#excretion)) out of its plasma into the breath: the plasma leaving the lung loses the substance with the clearance `CLexh_<s>` (l/min), into the exhaled amount `Abreath_<s>` of the compartment `Vbreath`. This holds for every form of the lung (vascular, merged tissue, full form, and the flow-limited lung out of its organ species at `Cor_<s>/K_or_<s>`); kinetic blood cells follow the plasma by their exchange.
+
+```equations title="lung"
+J_exh_<s>: Cpl_<s> -> Abreath_<s> = CLexh_<s> * Cpl_<s>
+Rbreath_<s> = J_exh_<s>
+```
+
+The clearance is a parameter of the top model: the value of the definition (`Exhalation(clearance=...)`), or of a volatile substance (`Exhalation(partition=...)`) the alveolar ventilation over its blood to air partition coefficient `Kba_<s>`, times the blood to plasma ratio (`BP_<s>` with erythrocytes in equilibrium, `1 - HCT` for a substance which does not enter the erythrocytes), which turns the clearance of the blood into that of the plasma.
+
+```equations title="exhalation clearance of a volatile substance (erythrocytes in equilibrium, without erythrocytes)"
+CLexh_<s> = Qalv * BP_<s> / Kba_<s>
+CLexh_<s> = Qalv * (1 - HCT) / Kba_<s>
+```
+
+The lung is one well-stirred compartment, so the exhalation is a second outflow of its plasma next to the blood flow. At the steady state of the lung the plasma leaving it is `Qlu*carrier*C_in/(Qlu*carrier + CLexh)` of the plasma entering it, with the carrier of the blood flow (`BP`, or `1 - HCT`): in blood concentrations `C_art = Qc*C_ven/(Qc + Qalv/Kba)`, the equation of the gas exchange of the inhalation models (Ramsey and Andersen) without an inhaled concentration. A tracer of an endogenous gas has the same law with the clearance `P/C`, the production of the gas over its concentration in the plasma, since the production is what the ventilation carries out, `P = Qalv*C_alv`: 13C-CO2 is exhaled with `P_CO2/CO2_pl`, about 0.38 l/min in the reference man at a total CO2 of the plasma of 25 mM.
+
+The exhalation rate `Rbreath_<s>` (mmole/min) is an output of the lung which replaces `Rbreath_<s>` of the top model, as the urinary excretion rate of the kidney; it integrates to the exhaled amount `Abreath_<s>`. The exhaled amount is a sink of the body as the urine and the feces: it is part of the mass balance of the [credibility checks](../credibility.md) (the part `breath` of a fate) and is set back at the start of an equilibrated simulation.
+
 ## Boundary
 
 The organ declares its boundary (`Boundary`): every input (`Qmu`, `HCT`, `fu_api`, `Car_api`, ...) with the element of the body which replaces it, and its outputs (`Cout_<s>` replaces `Cout_<o>_<s>` of the top model, the kidney's `Rurine_<s>` replaces `Rurine_<s>`). The builder generates the ports and the replacements from it. A variant has the same boundary, so the circulation sees nothing else and swapping a variant changes nothing outside the organ (see [Organ variants](variants.md)).

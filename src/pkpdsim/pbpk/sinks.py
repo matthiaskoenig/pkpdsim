@@ -5,7 +5,10 @@ Every substance has the amounts in urine `Aurine_<s>` and feces `Afeces_<s>`
 `Vbile`, which drains with first order `k_bile` into the duodenum of the
 intestine (`pkpdsim.pbpk.variants.intestine`, which owns the lumen and that
 transit); with the standard organs as intestine, which have no lumen, the
-bile drains into the feces.
+bile drains into the feces. A substance which is exhaled
+(`Excretion.exhalation`) has the exhaled amount `Abreath_<s>` in `Vbreath`,
+the sink of the exhalation of the lung; a model without an exhaled substance
+has no breath.
 """
 
 from sbmlutils.factory import (
@@ -66,6 +69,8 @@ def sink_objects(definition: PBPKDefinition, lumen: bool = True) -> list[Sbase]:
             "bile_transit",
         ),
     ]
+    if any(s.excretion.exhalation is not None for s in definition.substances):
+        objects.append(annotate(_nominal(ids.VBREATH, "breath"), "breath"))
     for s in definition.substances:
         sid = s.sid
         bile = ids.bile(sid)
@@ -86,6 +91,16 @@ def sink_objects(definition: PBPKDefinition, lumen: bool = True) -> list[Sbase]:
                 substance=s,
             ),
         ]
+        if s.excretion.exhalation is not None:
+            objects.append(
+                annotate(
+                    _species(
+                        ids.breath(sid), ids.VBREATH, f"{s.name} (breath)", amount=True
+                    ),
+                    "amount_breath",
+                    substance=s,
+                )
+            )
         if not lumen:
             objects.append(
                 annotate(

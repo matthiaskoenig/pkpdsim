@@ -42,6 +42,9 @@ capacity `1 - f_tubular + f_tubular*f_renal_function`, which follows the
 renal function (the intact nephron hypothesis, `f_tubular` 1). The kidney
 exposes the urinary excretion rate `Rurine_<s>`, the sum of its fluxes into
 the urine, as an output.
+The lung exhales a substance with an exhalation (`Exhalation`) out of its
+plasma into the breath, `J_exh = CLexh*Cpl`, and exposes the exhalation rate
+`Rbreath_<s>` as an output.
 
 The volumes of the parts, the coefficients and the exchanges depend on
 parameters only and are constants with initial assignments (they follow a
@@ -329,6 +332,7 @@ class StandardBuilder(OrganBuilder):
             self._urine_rates()
         if self.organ is Organ.LUNG:
             self._inhaled_absorption()
+            self._breath_rates()
         md = self.model_definition(self._notes())
         boundary = Boundary(
             replacements=dict(self.replacements), outputs=dict(self.outputs)
@@ -595,6 +599,8 @@ class StandardBuilder(OrganBuilder):
                 self._blood_cells(s, zone)
         if filters:
             self._filtration(s, parts, fu)
+        if self.organ is Organ.LUNG and s.excretion.exhalation is not None:
+            self._exhalation(s, parts, k_organ)
         for zone in self._each_zone:
             if parts.tissue == "merged":
                 self._merged(s, fu, zone)
@@ -989,6 +995,41 @@ class StandardBuilder(OrganBuilder):
             self._filtrate(s, fu, arterial),
             f"glomerular filtration {s.sid}",
             kind="filtration",
+        )
+
+    def _exhalation(self, s: Substance, parts: Parts, k_organ: str | None) -> None:
+        """The exhalation into the breath, `CLexh_<s>*Cpl_<s>`.
+
+        The plasma leaving the lung loses the substance into the exhaled air
+        with the clearance `CLexh_<s>` of the top model (`Exhalation`): out of
+        the plasma of the lung at its own concentration (the flow-limited
+        organ out of its organ species at `Cor/K_or`, the plasma in
+        equilibrium with it), into the exhaled amount `Abreath_<s>`. The lung
+        is one well-stirred compartment, so the exhalation is a second
+        outflow of its plasma next to the blood flow: at its steady state the
+        plasma leaving it is `Q*C_in/(Q + CLexh)` per carrier of the flow,
+        the gas exchange of the inhalation models with `CLexh = Qalv*BP/Kba`.
+        Kinetic blood cells follow the plasma by their exchange.
+        """
+        self._input_compartment(ids.VBREATH, "breath")
+        breath = self._input_species(
+            ids.breath(s.sid), ids.VBREATH, f"{s.name} (breath)", amount=True
+        )
+        clearance = self._input(
+            ids.exhalation_clearance(s.sid),
+            U.l_per_min,
+            f"exhalation clearance {s.sid} [l/min]",
+            "The clearance of the plasma of the lung by the exhalation.",
+        )
+        source = ids.species(
+            Part.ORGAN if parts.tissue == "organ" else Part.PLASMA, s.sid
+        )
+        self._reaction(
+            ids.exhalation_reaction(s.sid),
+            f"{source} -> {breath}",
+            f"{clearance} * {self._leaving(s, Part.PLASMA, None, k_organ)}",
+            f"exhalation {s.sid}",
+            kind="exhalation",
         )
 
     def _blood_cells(self, s: Substance, zone: str | None = None) -> None:
@@ -1688,6 +1729,29 @@ class StandardBuilder(OrganBuilder):
                 + (" less those out of it." if returned else "."),
                 port=Port(f"{pid}_port", portType=PortType.OUTPUT_PORT),
                 kind="urine_rate",
+            )
+            self.outputs[pid] = pid
+
+    def _breath_rates(self) -> None:
+        """The exhalation rate `Rbreath_<s>` of every exhaled substance.
+
+        The flux of the lung into the breath `Abreath_<s>`, an output which
+        replaces `Rbreath_<s>` of the body, as the urinary excretion rate of
+        the kidney: the rate which the recovery in the breath and the
+        readouts of a breath test read.
+        """
+        for s in self.ctx.substances:
+            if s.excretion.exhalation is None:
+                continue
+            pid = ids.breath_rate(s.sid)
+            self._rule(
+                pid,
+                ids.exhalation_reaction(s.sid),
+                U.mmole_per_min,
+                f"exhalation rate {s.sid} [mmole/min]",
+                "The rate of the exhalation: the flux of the lung into the breath.",
+                port=Port(f"{pid}_port", portType=PortType.OUTPUT_PORT),
+                kind="breath_rate",
             )
             self.outputs[pid] = pid
 

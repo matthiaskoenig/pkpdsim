@@ -40,6 +40,7 @@ from pkpdsim.pbpk import (
     Direction,
     Erythrocytes,
     Excretion,
+    Exhalation,
     FirstOrder,
     FirstOrderDissolution,
     Formula,
@@ -332,6 +333,41 @@ def variants() -> PBPKDefinition:
     )
 
 
+def breath() -> PBPKDefinition:
+    """Get the toy with the exhalation of the lung and the respiration.
+
+    `vol` is a volatile drug with erythrocytes in equilibrium, `gas` one
+    which does not enter the erythrocytes, both exhaled by their blood to air
+    partition coefficient; `trc` is exhaled with a clearance of its own.
+    """
+    return PBPKDefinition(
+        sid="toy_breath",
+        substances=[
+            Substance(
+                "vol",
+                name="volatile drug",
+                mr=180.0,
+                erythrocytes=Erythrocytes("equilibrium", bp=1.3),
+                distribution=Kp(2.0, ftissue=1.0),
+                excretion=Excretion(exhalation=Exhalation(partition=8.0)),
+            ),
+            Substance(
+                "gas",
+                name="gas",
+                mr=44.0,
+                excretion=Excretion(exhalation=Exhalation(partition=3.0)),
+            ),
+            Substance(
+                "trc",
+                name="tracer",
+                mr=45.0,
+                excretion=Excretion(exhalation=Exhalation(clearance=0.4)),
+            ),
+        ],
+        routes=[Route.iv("vol"), Route.iv("gas"), Route.iv("trc")],
+    )
+
+
 def absorption() -> PBPKDefinition:
     """Get the toy with the factors of the absorption and a conversion of the segmented intestine.
 
@@ -459,6 +495,7 @@ def contexts(tmp_path_factory: pytest.TempPathFactory) -> list[Context]:
         pregnant,
         losing,
         variants(),
+        breath(),
         absorption(),
         mucosa(),
         mucosa(per_volume=False),

@@ -139,6 +139,7 @@ from pkpdsim.pbpk.placement import (
 from pkpdsim.pbpk.plasma import PlasmaReaction
 from pkpdsim.pbpk.pregnancy import pregnancy_objects, pregnancy_physiology_factors
 from pkpdsim.pbpk.remodelling import lobes_dynamic
+from pkpdsim.pbpk.respiration import respiration_objects
 from pkpdsim.pbpk.routes import DEPOT, ORAL, depot_site, route_objects
 from pkpdsim.pbpk.sinks import sink_objects
 from pkpdsim.pbpk.slow_pool import SlowPool
@@ -150,7 +151,7 @@ from pkpdsim.pbpk.stationary import (
     solved_baseline,
     steady_plan,
 )
-from pkpdsim.pbpk.substance import Kp, KpMethod, Substance
+from pkpdsim.pbpk.substance import Exhalation, Kp, KpMethod, Substance
 from pkpdsim.pbpk.units import EXTRA_UNITS
 from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.cache import (
@@ -1537,6 +1538,7 @@ class _Top:
             *circadian_objects(definition),
             *pregnancy_objects(definition),
             *adipose_objects(definition),
+            *respiration_objects(definition),
         ]
         circulation_physiology(definition, self.objects)
         self.known: set[str] = {
@@ -2042,6 +2044,8 @@ class _Top:
                     ),
                 ]
             )
+        if s.excretion.exhalation is not None:
+            self._exhalation(s, s.excretion.exhalation)
         if s.baseline is not None:
             self.add(
                 [
@@ -2066,6 +2070,80 @@ class _Top:
         self._erythrocytes(s)
         self._interactions(s)
         self._slow_pool(s)
+
+    def _exhalation(self, s: Substance, exhalation: Exhalation) -> None:
+        """The clearance of the plasma of the lung by the exhalation, `CLexh_<s>`.
+
+        The clearance which the definition states, or of a volatile substance
+        its blood to air partition coefficient `Kba_<s>` and the clearance
+        `Qalv * BP / Kba_<s>`: the alveolar ventilation over the partition
+        coefficient clears the blood, and the blood to plasma ratio (`BP_<s>`
+        with erythrocytes in equilibrium, `1 - HCT` without erythrocytes)
+        turns it into the clearance of the plasma which the lung reads.
+        """
+        sid = s.sid
+        pid = ids.exhalation_clearance(sid)
+        name = f"exhalation clearance {sid} [l/min]"
+        text = (
+            "Clearance of the plasma of the lung by the exhalation: the plasma "
+            f"leaving the lung loses `{pid}` times its concentration into the "
+            "breath."
+        )
+        if exhalation.clearance is not None:
+            self.add(
+                [
+                    annotate(
+                        value_parameter(
+                            pid,
+                            exhalation.clearance,
+                            U.l_per_min,
+                            name,
+                            _SBO_PARAMETER,
+                            text,
+                        ),
+                        "exhalation_clearance",
+                    )
+                ]
+            )
+            return
+        assert exhalation.partition is not None
+        kba = ids.blood_air(sid)
+        equilibrium = s.erythrocytes is not None
+        ratio = ids.bp(sid) if equilibrium else f"({_ONE} - {ids.HCT})"
+        self.add(
+            [
+                annotate(
+                    value_parameter(
+                        kba,
+                        exhalation.partition,
+                        U.dimensionless,
+                        f"blood to air partition coefficient {sid}",
+                        _SBO_PARAMETER,
+                        "Blood to air partition coefficient: the concentration in "
+                        "the blood leaving the lung over that in the alveolar air "
+                        "in equilibrium with it.",
+                    ),
+                    "blood_air_partition",
+                )
+            ]
+        )
+        self._initial(
+            pid,
+            f"{ids.QALV} * {ratio} / {kba}",
+            U.l_per_min,
+            name,
+            f"{text} The alveolar ventilation `{ids.QALV}` carries the alveolar "
+            "air out, which is in equilibrium with the blood leaving the lung: a "
+            f"clearance of the blood of `{ids.QALV}/{kba}`, times the blood to "
+            "plasma ratio of the substance ("
+            + (
+                f"`{ids.bp(sid)}`, erythrocytes in equilibrium"
+                if equilibrium
+                else f"`1 - {ids.HCT}`, the substance does not enter the erythrocytes"
+            )
+            + ").",
+            "exhalation_clearance",
+        )
 
     def plasma_reactions(self) -> None:
         """The reactions of the plasma of the blood, one per blood pool.
@@ -2955,6 +3033,7 @@ class _Top:
             )
         cells = {ids.outflow_conc_bc(s.sid) for s in self.definition.substances}
         rates = {ids.urine_rate(s.sid) for s in self.definition.substances}
+        exhaled = {ids.breath_rate(s.sid) for s in self.definition.substances}
         for local, top in boundary.outputs.items():
             constant = False
             if top in rates:
@@ -2964,6 +3043,13 @@ class _Top:
                     "urine_rate",
                 )
                 text = "Rate of the urinary excretion, the sum of the fluxes of the "
+            elif top in exhaled:
+                unit, name, kind = (
+                    U.mmole_per_min,
+                    f"exhalation rate {top} [mmole/min]",
+                    "breath_rate",
+                )
+                text = "Rate of the exhalation, the flux into the breath of the "
             elif top in exposed:
                 out = exposed[top]
                 unit, name, kind, text = out.unit, out.name, out.kind, out.text
