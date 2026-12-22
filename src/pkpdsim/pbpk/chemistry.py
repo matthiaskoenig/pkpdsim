@@ -30,6 +30,7 @@ from sbmlutils.factory import (
 )
 
 from pkpdsim.pbpk.organs import Organ, Part, as_member
+from pkpdsim.pbpk.subcellular import Organelle
 from pkpdsim.sbml.domains import FRACTION
 from pkpdsim.sbml.formula import math_names
 from pkpdsim.sbml.units import U
@@ -391,6 +392,12 @@ class CustomReaction:
             induces or stabilises it. The rate law itself states the
             inhibitors of the protein, which the library does not add to a
             custom reaction.
+        organelle: the organelle of the cells in which the reaction takes
+            place or whose membrane it crosses (`Organelle`, a member, value
+            or name), which is then the compartment of the reaction; `None`
+            for a reaction of its part. The organ declares the organelle
+            (`PBPKDefinition.subcellular`) and the reaction is one of the
+            cells (`Part.INTRACELLULAR`).
     """
 
     sid: str
@@ -403,15 +410,22 @@ class CustomReaction:
     stationary: Stationary | None = None
     name: str | None = None
     protein: str | None = None
+    organelle: Organelle | None = None
 
     def __post_init__(self) -> None:
-        """Normalise organ and part to their enum members."""
+        """Normalise organ, part and organelle to their enum members."""
         object.__setattr__(
             self, "organ", as_member(Organ, self.organ, "CustomReaction.organ")
         )
         object.__setattr__(
             self, "part", as_member(Part, self.part, "CustomReaction.part")
         )
+        if self.organelle is not None:
+            object.__setattr__(
+                self,
+                "organelle",
+                as_member(Organelle, self.organelle, "CustomReaction.organelle"),
+            )
 
 
 # --- the checks of the processes (`PBPKDefinition.validate`) -----------------

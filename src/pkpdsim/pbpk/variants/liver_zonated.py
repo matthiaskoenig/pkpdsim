@@ -674,9 +674,7 @@ class ZonatedBuilder(StandardBuilder):
         out: set[str] = set()
         for site in self._each_zone:
             assert site is not None
-            mapping = zone_ids(
-                self.ctx, self.ctx.parts, site, [str(sp.sid) for sp in p.species]
-            )
+            mapping = zone_ids(self.ctx, self.ctx.parts, site, custom_species(self.ctx))
             out |= {mapping.get(i, i) for i in read}
         return out
 

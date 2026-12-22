@@ -12,7 +12,7 @@ compares its result with the pattern filled with the same values.
 import re
 from pathlib import Path
 
-from pkpdsim.pbpk import Organ, Part, Pool, ids
+from pkpdsim.pbpk import Organ, Organelle, Part, Pool, ids
 
 PAGE = Path(__file__).parent.parent.parent / "docs" / "pbpk" / "build.md"
 
@@ -26,6 +26,7 @@ ROW = re.compile(
 NAMESPACE = {
     "ids": ids,
     "Organ": Organ,
+    "Organelle": Organelle,
     "Part": Part,
     "Pool": Pool,
     "s": "api",

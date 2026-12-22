@@ -119,6 +119,7 @@ from pkpdsim.pbpk.impairment import organ_activity
 from pkpdsim.pbpk.organs import Organ, Part
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.proteins import Inhibition
+from pkpdsim.pbpk.subcellular import ORGANELLES, Organelle
 from pkpdsim.pbpk.substance import KpMethod, Substance
 from pkpdsim.sbml.formula import math_names
 from pkpdsim.sbml.parameters import (
@@ -1502,6 +1503,16 @@ def zone_ids(
             mapping[ids.unbound(part, s.sid)] = ids.unbound(part, s.sid, zone)
         if p.flow_carrier == "blood_bp" and p.tissue != "organ":
             mapping[ids.plasma_capacity(s.sid)] = ids.plasma_capacity(s.sid, zone)
+    if ctx.subcellular:
+        for organelle in (
+            Organelle.CYTOSOL,
+            *(Organelle(sub.organelle) for sub in ctx.subcellular),
+        ):
+            mapping[ids.organelle_volume(organelle)] = ids.organelle_volume(
+                organelle, zone
+            )
+        cells = Part.INTRACELLULAR
+        mapping[ids.compartment(cells)] = ids.compartment(cells, zone)
     for sid in extra:
         mapping[sid] = ids.segment_process(sid, zone)
     return mapping
@@ -1547,7 +1558,8 @@ def _custom(
 
     In a zone the equation and the rate law read the ids of the zone
     (`zone_ids`), the reaction is `<sid>_<zone>` and its species are those of
-    the zone. A parameter id which custom reactions of another organ use as
+    the zone, the species of every custom reaction of the organ included (a
+    reaction reads the pool which another one fills). A parameter id which custom reactions of another organ use as
     well gets the metaid of its flat id (`_custom_parameter`). A reaction
     with a protein runs with the factors of its activity (`_activity`),
     which multiply the rate law it states.
@@ -1558,16 +1570,14 @@ def _custom(
         if isinstance(c, CustomReaction) and c.organ is not process.organ
         for q in c.parameters
     }
-    if process.part not in _built(parts.values()):
+    # the cells of an organ with organelles are built without a substance
+    cells = {Part.INTRACELLULAR} if ctx.subcellular else set()
+    if process.part not in _built(parts.values()) | cells:
         raise ValueError(
             f"Custom reaction '{process.sid}' acts in part '{process.part.value}' "
             f"of organ '{process.organ.value}', which no substance has there."
         )
-    mapping = (
-        {}
-        if zone is None
-        else zone_ids(ctx, parts, zone, [str(sp.sid) for sp in process.species])
-    )
+    mapping = {} if zone is None else zone_ids(ctx, parts, zone, custom_species(ctx))
     if zone is not None and not reads_zone(process.formula, mapping):
         raise ValueError(
             f"Custom reaction '{process.sid}' cannot be placed in zone "
@@ -1599,9 +1609,15 @@ def _custom(
                 )
                 for par in process.parameters
             ],
-            compartment=ids.compartment(process.part, zone),
+            compartment=ids.compartment(process.part, zone)
+            if process.organelle is None
+            else ids.organelle_volume(process.organelle, zone),
             notes=in_zone(
-                f"Custom reaction in the {_PART_NAMES[process.part]} part", zone
+                f"Custom reaction in the {_PART_NAMES[process.part]} part"
+                if process.organelle is None
+                else f"Custom reaction of the {ORGANELLES[process.organelle][0]} "
+                "of the cells",
+                zone,
             )
             + ".",
         ),

@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Literal
 
 from pkpdsim.pbpk.organs import Organ, Part, Pool
+from pkpdsim.pbpk.subcellular import Organelle
 
 __all__ = [
     "AGE",
@@ -253,6 +254,8 @@ __all__ = [
     "organ_outflow_bc",
     "organ_species",
     "organ_volume",
+    "organelle_fraction",
+    "organelle_volume",
     "outflow_conc",
     "outflow_conc_bc",
     "outflow_reaction",
@@ -924,6 +927,19 @@ def plasma_capacity(s: str, zone: str | None = None) -> str:
 def vascular_fraction(organ: Organ) -> str:
     """The id of the vascular fraction of the organ volume, `f_vas_li`."""
     return f"f_vas_{organ.value}"
+
+
+def organelle_fraction(organ: Organ, organelle: Organelle) -> str:
+    """The id of the share of an organelle in the cell volume of an organ, `f_mito_li`."""
+    return f"f_{organelle.value}_{organ.value}"
+
+
+def organelle_volume(organelle: Organelle, zone: str | None = None) -> str:
+    """The local id of the compartment of an organelle of an organ, `Vmito`; of a zone `Vmito_z1`.
+
+    The cytosol, the cell without its declared organelles, is `Vcyto`.
+    """
+    return _zoned(f"V{organelle.value}", zone)
 
 
 def interstitial_fraction(organ: Organ) -> str:

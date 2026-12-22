@@ -103,6 +103,82 @@ Cu_ic_<s> = fu_<s> / K_cell_pls_<s> * Cic_<s>
 
 The water fractions of interstitium and plasma and the protein ratio of the interstitial fluid (`f_water_int` 0.93049, `f_water_pls` 0.93049, `r_protein_int_pls` 0.37) are those of the implementation of Schmitt 2008 in httk 2.7.4 (MIT), read in its code and data: the water fraction of plasma is one minus the plasma protein volume fraction 0.06951, the interstitial fluid has the same water fraction and 37 % of the protein of plasma (`database/tables/distribution.toml`).
 
+## Subcellular compartments
+
+The cells of an organ are one compartment, `Vic`, in which a substance distributes with the coefficient of the whole cell. A model of the metabolism of a cell separates the pools of its organelles: `PBPKDefinition(subcellular=[Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)])` declares an organelle of the cells of an organ with its share of the cell volume, the constant `f_<organelle>_<o>` of the top model (`f_mito_li`, which a scan or a fit changes). The organ then has the compartment of the organelle and the cytosol, the cell without its declared organelles:
+
+```equations title="mitochondria and cytosol of the liver"
+Vic = Vli * (1 - f_vas_li - f_int_li) * f_functional
+Vmito = f_mito_li * Vic
+Vcyto = Vic - Vmito
+PYRTM: pyr -> pyr_mito = PYRTM_Vmax * Vmito / PYRTM_Km * (pyr - pyr_mito) / (1 + pyr / PYRTM_Km + pyr_mito / PYRTM_Km)
+```
+
+The organelles are those of `Organelle`, each annotated with its term of the cellular component of the Gene Ontology:
+
+| organelle | token | compartment | term |
+|---|---|---|---|
+| cytosol (the rest of the cell, not declared) | `cyto` | `Vcyto` | GO:0005829 |
+| mitochondrion | `mito` | `Vmito` | GO:0005739 |
+| endoplasmic reticulum | `er` | `Ver` | GO:0005783 |
+| nucleus | `nuc` | `Vnuc` | GO:0005634 |
+| lysosome | `lys` | `Vlys` | GO:0005764 |
+| peroxisome | `per` | `Vper` | GO:0005777 |
+| Golgi apparatus | `golgi` | `Vgolgi` | GO:0005794 |
+
+The species of the library stay in the cell `Vic`, to which their partition coefficients refer. The species which a [custom reaction](chemistry.md#custom-reactions) brings name their compartment, and a custom reaction between two of them is the transport across the membrane of the organelle; `organelle` names the organelle as the place of the reaction (its compartment in the model), a reaction of the cells (`Part.INTRACELLULAR`):
+
+```python
+from sbmlutils.factory import Species
+
+from pkpdsim.pbpk import (
+    CustomReaction,
+    ModelParameter,
+    Organ,
+    Organelle,
+    Part,
+    Subcellular,
+    U,
+    Value,
+)
+from pkpdsim.sbml.domains import NONNEGATIVE
+
+
+def pool(sid: str, compartment: str) -> Species:
+    return Species(
+        sid,
+        compartment,
+        initialConcentration=0.1,
+        substanceUnit=U.mmole,
+        hasOnlySubstanceUnits=False,
+    )
+
+
+mitochondria = Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)
+pyruvate_carrier = CustomReaction(
+    "PYRTM",
+    Organ.LIVER,
+    Part.INTRACELLULAR,
+    "pyr <=> pyr_mito",
+    "PYRTM_Vmax * Vmito / PYRTM_Km * (pyr - pyr_mito) "
+    "/ (1 dimensionless + pyr / PYRTM_Km + pyr_mito / PYRTM_Km)",
+    parameters=[
+        ModelParameter(
+            "PYRTM_Vmax",
+            Value(1.0, U.mmole_per_min_l),
+            U.mmole_per_min_l,
+            domain=NONNEGATIVE,
+        ),
+        ModelParameter("PYRTM_Km", Value(0.1, U.mM), U.mM, domain=NONNEGATIVE),
+    ],
+    species=[pool("pyr", "Vcyto"), pool("pyr_mito", "Vmito")],
+    name="pyruvate transport (mitochondria)",
+    organelle=Organelle.MITOCHONDRION,
+)
+```
+
+The cells are built for the organelles even when no substance has the full form in the organ. The standard organs and the zonated liver build them, the zonated liver in every zone (`Vmito_z1 = f_mito_li * Vic_z1`, which the reaction of the zone reads, as it reads the species of every custom reaction of the liver in its zone); the nephron kidney and the intestine refuse them. The fractions of the organelles of an organ are in (0, 1) and leave a cytosol. The pools conserve the mass and follow the volume of the cells of the individual (`tests/pbpk/test_subcellular.py`). A substance of the library has no species in an organelle; a metabolite which the blood carries and which the mitochondria take up is a species of a custom reaction in the organelle, fed from `Cic_<s>`.
+
 ## Kp and fu
 
 The Kp of a substance (or the override of an organ, or the value of a Kp method) is the whole-tissue (interstitial and intracellular) to plasma coefficient in every form, so a fitted Kp means the same in every mode. Every rate acts on unbound concentrations: `fu*C_p` in plasma, `fu/Kp*C_t` in the merged tissue, `fu/K_or*C_or` in the flow-limited organ, `fu/K_int_pls*C_is` and `fu/K_cell_pls*C_ic` in the full form. These unbound concentrations are the observers `Cu_<part>_<s>` of the organ (`LI__Cu_ti_api` in the flat model).

@@ -36,6 +36,7 @@ from pkpdsim.pbpk.proteins import PROTEINS
 from pkpdsim.pbpk.respiration import RESPIRATION_SPECIES
 from pkpdsim.pbpk.routes import Route, inhaled_split
 from pkpdsim.pbpk.slow_pool import SlowPool, check_slow_pools
+from pkpdsim.pbpk.subcellular import Organelle, Subcellular, check_subcellular
 from pkpdsim.pbpk.substance import Erythrocytes, Kp, KpMethod, Mode, Substance
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import (
@@ -205,6 +206,13 @@ class PBPKDefinition:
             action binding to its sites,
             `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
             Cslow_<s>)`; a model without them has none of their elements.
+        subcellular: the subcellular compartments of the cells of the organs
+            (`Subcellular`, `pkpdsim.pbpk.subcellular`): an organelle of an
+            organ with its share of the cell volume, e.g. the mitochondria of
+            the liver, has the compartment `Vmito = f_mito_li * Vic` in the
+            organ, next to the cytosol `Vcyto`, the cell without its declared
+            organelles. The species of the custom reactions of the organ are
+            located in them; a model without them has none of their elements.
         plasma: the reactions of the plasma of the blood (`PlasmaReaction`,
             `pkpdsim.pbpk.plasma`): a substance which reacts in the plasma
             itself, not in a tissue - a prodrug hydrolysed by a plasma
@@ -272,6 +280,7 @@ class PBPKDefinition:
     deltas: tuple[str, ...] = ()
     readouts: tuple[str, ...] = ()
     slow_pools: Sequence[SlowPool] = ()
+    subcellular: Sequence[Subcellular] = ()
     plasma: Sequence[PlasmaReaction] = ()
     circadian: Circadian | None = None
     pregnancy: Pregnancy | None = None
@@ -419,6 +428,12 @@ class PBPKDefinition:
                 (x for d in definitions for x in d.slow_pools),
                 lambda x: x.substance,
             ),
+            subcellular=_union(
+                sid,
+                "subcellular compartment",
+                (x for d in definitions for x in d.subcellular),
+                lambda x: f"{x.organelle} of {x.organ}",
+            ),
             plasma=_union(
                 sid,
                 "plasma reaction",
@@ -505,6 +520,7 @@ class PBPKDefinition:
         known = {s.sid for s in self.substances}
         problems += self._check_chemistry(known)
         problems += self._check_slow_pools(known)
+        problems += self._check_subcellular()
         problems += self._check_plasma(known)
         problems += self._check_routes(known)
         problems += self._check_dynamic()
@@ -884,6 +900,66 @@ class PBPKDefinition:
                 problems.append(
                     f"plasma reaction '{r.sid}': a process of the chemistry has "
                     "the same id, the constants of the two would collide"
+                )
+        return problems
+
+    def _check_subcellular(self) -> list[str]:
+        """Check the subcellular compartments: each on its own, their organs and their reactions.
+
+        An organ with organelles is built by the standard organ or the
+        zonated liver, which build the compartments in the cells; a custom
+        reaction which names an organelle is one of the cells of an organ
+        which declares it (the cytosol with any organelle).
+        """
+        problems = check_subcellular(self.subcellular)
+        declared: dict[Organ, set[Organelle]] = {}
+        for sub in self.subcellular:
+            declared.setdefault(Organ(sub.organ), set()).add(Organelle(sub.organelle))
+        for p in self.chemistry:
+            if not isinstance(p, CustomReaction) or p.organelle is None:
+                continue
+            where = f"Custom reaction '{p.sid}'"
+            organelles = declared.get(p.organ, set())
+            if organelles:
+                organelles = organelles | {Organelle.CYTOSOL}
+            if p.organelle not in organelles:
+                problems.append(
+                    f"{where}: the organ '{p.organ.value}' has no subcellular "
+                    f"compartment '{p.organelle.value}', declare it with "
+                    "`PBPKDefinition.subcellular`"
+                )
+            if p.part is not Part.INTRACELLULAR:
+                problems.append(
+                    f"{where}: a reaction of an organelle is one of the cells "
+                    f"(`Part.INTRACELLULAR`), not of the part '{p.part.value}'"
+                )
+        if problems or not self.subcellular:
+            return problems
+        # the builder imports the definition: imported on use
+        from pkpdsim.pbpk.builder import built_organs, organ_component
+        from pkpdsim.pbpk.organ import StandardOrgan
+        from pkpdsim.pbpk.variants.liver_zonated import ZonatedLiver
+
+        try:
+            built = built_organs(self)
+        except ValueError:
+            return []  # the variants are refused by the build
+        for organ in (o for o in Organ if o in declared):
+            where = f"the subcellular compartments of organ '{organ.value}'"
+            if organ not in built:
+                problems.append(
+                    f"{where}: the organ is not built, the intestine replaces it"
+                )
+                continue
+            try:
+                component = organ_component(self, organ)
+            except ValueError:
+                continue  # an unknown variant is refused by the build
+            if not isinstance(component, StandardOrgan | ZonatedLiver):
+                problems.append(
+                    f"{where}: the variant '{type(component).__name__}' builds no "
+                    "subcellular compartments, they are in the cells of a "
+                    "standard organ or of the zonated liver"
                 )
         return problems
 

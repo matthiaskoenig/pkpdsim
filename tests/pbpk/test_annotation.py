@@ -718,6 +718,7 @@ _FRACTIONS = [
     "interstitial_fraction",
     "lobe_patency",
     "lobe_supply_fraction",
+    "organelle_fraction",
     "placement_weight",
     "pool_fraction",
     "product_fraction",

@@ -66,13 +66,13 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | --- | ---: |
 | `(-inf, inf)` | 7 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 30 |
+| `[0, 1]` | 31 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 202 |
+| `[0, inf)` | 203 |
 | none | 47 |
-| all kinds | 291 |
+| all kinds | 293 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -89,6 +89,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `tissue` | `[0, inf)` | `COMPARTMENT` |
 | `interstitial` | `[0, inf)` | `COMPARTMENT` |
 | `intracellular` | `[0, inf)` | `COMPARTMENT` |
+| `organelle` | `[0, inf)` | `COMPARTMENT` |
 | `urine` | `[0, inf)` | `URINE_COMPARTMENT` |
 | `feces` | `[0, inf)` | `FECES_COMPARTMENT` |
 | `breath` | `[0, inf)` | `EXCRETA_COMPARTMENT` |
@@ -185,6 +186,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `kp_factor` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `partition` | `[0, inf)` | `PARTITION_COEFFICIENT` |
 | `slow_pool_exchange` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
+| `organelle_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `tissue_composition` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `concentration_ratio` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `permeability` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |

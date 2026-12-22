@@ -567,6 +567,15 @@ KINDS: dict[str, Kind] = {
         per_organ=False,
         domain=NONNEGATIVE,
     ),
+    # an organelle of the cells of an organ or their cytosol; the term of the
+    # Gene Ontology of the organelle is on the compartment itself
+    "organelle": Kind(
+        _C,
+        "COMPARTMENT",
+        requested="subcellular compartment of the cells of an organ",
+        per_organ=False,
+        domain=NONNEGATIVE,
+    ),
     "urine": Kind(
         _C, "URINE_COMPARTMENT", terms=tuple(_compartments["urine"]), domain=NONNEGATIVE
     ),
@@ -1020,6 +1029,12 @@ KINDS: dict[str, Kind] = {
         _BIOCHEM,
         requested="exchange rate constant of a slow tissue pool per tissue volume",
         domain=NONNEGATIVE,
+    ),
+    "organelle_fraction": Kind(
+        _P,
+        _PHYS,
+        requested="volume fraction of a subcellular compartment in the cells",
+        domain=FRACTION,
     ),
     "tissue_composition": Kind(
         _P,

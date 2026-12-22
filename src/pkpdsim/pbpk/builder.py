@@ -151,6 +151,7 @@ from pkpdsim.pbpk.stationary import (
     solved_baseline,
     steady_plan,
 )
+from pkpdsim.pbpk.subcellular import ORGANELLES, Organelle
 from pkpdsim.pbpk.substance import Exhalation, Kp, KpMethod, Substance
 from pkpdsim.pbpk.units import EXTRA_UNITS
 from pkpdsim.sbml.annotation import initial_assignment
@@ -323,6 +324,7 @@ def organ_context(
         routes=tuple(definition.routes),
         top=dict(top or {}),
         slow_pools=tuple(definition.slow_pools),
+        subcellular=tuple(s for s in definition.subcellular if s.organ is organ),
         steady=steady,
     )
 
@@ -1602,6 +1604,31 @@ class _Top:
                 "definition_parameter",
             )
             for p in self.definition.parameters
+        )
+        self.add(
+            annotate(
+                (
+                    value_parameter(
+                        ids.organelle_fraction(Organ(sub.organ), organelle),
+                        sub.fraction,
+                        U.dimensionless,
+                        f"fraction of the {ORGANELLES[organelle][0]} in the cells "
+                        f"{Organ(sub.organ).name.lower().replace('_', ' ')}",
+                        _SBO_PARAMETER,
+                        f"Volume of the {ORGANELLES[organelle][0]} per volume of "
+                        "the cells of the organ, "
+                        f"`{ids.organelle_volume(organelle)} = "
+                        f"{ids.organelle_fraction(Organ(sub.organ), organelle)} * "
+                        f"{ids.compartment(Part.INTRACELLULAR)}`; the cytosol "
+                        f"`{ids.organelle_volume(Organelle.CYTOSOL)}` is the cell "
+                        "without its declared organelles.",
+                    )
+                ),
+                "organelle_fraction",
+                organ=Organ(sub.organ),
+            )
+            for sub in self.definition.subcellular
+            for organelle in (Organelle(sub.organelle),)
         )
 
     def inputs(self) -> dict[str, tuple[str, UnitType]]:

@@ -88,6 +88,7 @@ from pkpdsim.pbpk.routes import (
     WeibullDissolution,
 )
 from pkpdsim.pbpk.slow_pool import SlowPool
+from pkpdsim.pbpk.subcellular import Organelle, Subcellular
 from pkpdsim.pbpk.substance import (
     Binding,
     Erythrocytes,
@@ -219,6 +220,7 @@ __all__ = [
     "Organ",
     "OrganComponent",
     "OrganContext",
+    "Organelle",
     "PBPKDefinition",
     "PBPKSimulationExperiment",
     "PDComponent",
@@ -249,6 +251,7 @@ __all__ = [
     "Species",
     "Stabilisation",
     "StandardOrgan",
+    "Subcellular",
     "Substance",
     "ThresholdReabsorption",
     "Transport",

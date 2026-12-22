@@ -303,6 +303,8 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `<O>` | the submodel of an organ | `ids.submodel(o)` |
 | `V<part>` | a compartment of an organ (local id) | `ids.compartment(part)` |
 | `V<part>_<zone>` | a compartment of a zone of a zonated organ (local id) | `ids.compartment(part, zone)` |
+| `Vmito` | the compartment of an organelle of the cells of an organ, `V<organelle>`, here the mitochondria (local id) | `ids.organelle_volume(Organelle.MITOCHONDRION)` |
+| `Vcyto_<zone>` | the cytosol, the cell without its declared organelles, of a zone of a zonated organ (local id) | `ids.organelle_volume(Organelle.CYTOSOL, zone)` |
 | `z1` | the token of the first zone of a zonated organ | `ids.zone(1)` |
 | `Vti_wall` | a tissue compartment of the intestinal wall without the mucosa (local id) | `ids.wall_compartment(Part.TISSUE)` |
 | `V<pool>_<part>` | a compartment of a blood pool | `ids.pool_compartment(pool, part)` |
@@ -313,6 +315,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `fQ<o>` | the blood flow of an organ as fraction of the cardiac output | `ids.flow_fraction(o)` |
 | `f_Q<o>` | the factor of the user on the blood flow of an organ (1 by default, every organ but the lung) | `ids.organ_flow_factor(o)` |
 | `f_int_<o>` | the interstitial fraction of the organ volume | `ids.interstitial_fraction(o)` |
+| `f_mito_<o>` | the share of an organelle in the cell volume of an organ, `f_<organelle>_<o>`, here the mitochondria | `ids.organelle_fraction(o, Organelle.MITOCHONDRION)` |
 | `GFR_ref` | the reference value of a parameter (`GFR_ref`, `Mli_ref`) | `ids.ref(ids.GFR)` |
 | `fimp_GFR` | the factor of all impairments on a quantity | `ids.impairment_factor(ids.GFR)` |
 | `fcp_albumin` | the factor of one condition (Child-Pugh, CKD, heart failure, cancer) on a quantity | `ids.condition_factor('cp', 'albumin')` |

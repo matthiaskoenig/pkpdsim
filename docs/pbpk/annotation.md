@@ -51,6 +51,7 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | tissue compartment (interstitial and intracellular space) | `COMPARTMENT` |
 | interstitial compartment | `COMPARTMENT` |
 | intracellular space compartment | `COMPARTMENT` |
+| subcellular compartment of the cells of an organ | `COMPARTMENT` |
 | intestinal mucosa compartment (enterocytes) | `COMPARTMENT` |
 | intestinal tissue compartment without the mucosa | `COMPARTMENT` |
 | fat-free mass | `PHYSIOLOGICAL_PARAMETER` |
@@ -108,6 +109,7 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | fraction of a metabolism which forms a product | `BIOCHEMICAL_PARAMETER` |
 | renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |
 | sharpness of the renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |
+| volume fraction of a subcellular compartment in the cells | `PHYSIOLOGICAL_PARAMETER` |
 | tissue composition (water, protein, lipid fractions) | `PHYSIOLOGICAL_PARAMETER` |
 | permeability surface area product (exchange flow) | `BIOCHEMICAL_PARAMETER` |
 | permeability of a solute through a membrane or a pore (a velocity) | `BIOCHEMICAL_PARAMETER` |
