@@ -31,6 +31,7 @@ from sbmlutils.factory import (
 
 from pkpdsim.pbpk.organs import Organ, Part, as_member
 from pkpdsim.sbml.domains import FRACTION
+from pkpdsim.sbml.formula import math_names
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import (
     SID,
@@ -52,10 +53,12 @@ __all__ = [
     "Direction",
     "FirstOrder",
     "Hill",
+    "Kinetics",
     "Membrane",
     "Metabolism",
     "RateOf",
     "Rest",
+    "ReversibleMM",
     "Saturable",
     "Stationary",
     "Transport",
@@ -64,6 +67,7 @@ __all__ = [
     "check_products",
     "check_rate_of",
     "check_stationary",
+    "check_transport",
     "fraction_range",
 ]
 
@@ -159,6 +163,50 @@ class Hill:
     n: Q
 
 
+@dataclass(frozen=True)
+class ReversibleMM:
+    """Reversible Michaelis-Menten kinetics of a carrier, on the unbound concentrations.
+
+    The facilitated diffusion of a substance by a carrier which lets it pass
+    in both directions (GLUT1, GLUT2 and GLUT4 of glucose, the MCT of
+    lactate): the net flux follows the gradient across the membrane,
+
+    ```
+    v = Vmax*V/Km * (S - P/Keq) / (1 + S/Km + P/Km_product)
+    ```
+
+    with the unbound concentration `S` of the side the `Direction` of the
+    transport takes the substance from and `P` of the side it carries it to
+    (an influx: `S` outside, `P` in the cell). The flux is zero at
+    `P = Keq*S`, the maximal rate of the forward direction is `Vmax*V` and of
+    the backward direction `Vmax*V*Km_product/(Km*Keq)` (the Haldane
+    relation). The kinetics of a `Transport` only.
+
+    Attributes:
+        vmax: the maximal rate of the forward direction per litre of organ
+            (mmole/min/l), the whole organ has `vmax * V<o>`; `RateOf` a
+            ratio of the `vmax` of another process of the organ.
+        km: the Michaelis constant of the side the substance is taken from
+            (mmole/l).
+        keq: the equilibrium constant, the ratio of the unbound
+            concentrations `P/S` at which the net flux is zero
+            (dimensionless): 1 for a carrier which is not coupled to an ion
+            or a potential, the default.
+        km_product: the Michaelis constant of the side the substance is
+            carried to (mmole/l), `km` of a symmetric carrier if `None` (no
+            parameter then).
+    """
+
+    vmax: Q | RateOf
+    km: Q
+    keq: Q = 1.0
+    km_product: Q | None = None
+
+
+type Kinetics = FirstOrder | MM | Hill
+"""The rate law of a process in one direction."""
+
+
 class Direction(StrEnum):
     """The direction of a transport relative to the cell."""
 
@@ -203,7 +251,7 @@ class Metabolism:
     organ: Organ
     substrate: str
     products: Mapping[str, Fraction]
-    kinetics: FirstOrder | MM | Hill
+    kinetics: Kinetics
     protein: str | None = None
     profile: str | None = None
 
@@ -222,10 +270,24 @@ class Transport:
         sid: the id of the process, unique in the definition.
         organ: the organ.
         substance: the id of the transported substance.
-        direction: the direction relative to the cell.
+        direction: the direction relative to the cell; of a reversible
+            carrier (`ReversibleMM`) the direction of a positive rate.
         membrane: the membrane.
-        kinetics: the rate law.
+        kinetics: the rate law: one direction (`FirstOrder`, `MM`, `Hill`)
+            or the reversible carrier `ReversibleMM`, whose net flux follows
+            the gradient of the unbound concentrations across the membrane.
         protein: the id of the transporter.
+        regulation: a factor of the capacity which follows a state of the
+            organ, `None` for none: a dimensionless formula over the ids of
+            the organ which multiplies the rate, as the rate law of a custom
+            reaction reads them (its species and compartments, the species
+            and parameters of its custom reactions, `time`, constants of the
+            top model through an input each). The fraction of the carrier in
+            the membrane, `"GLUT4_membrane / GLUT4_total"` with the species
+            of the translocation reactions of the organ, or the activation
+            by a hormone of the plasma, `"Cpl_ins / (Cpl_ins + K_ins)"`.
+            The species it reads are modifiers of the reaction. The
+            mucosa of the intestine places no regulated transport.
     """
 
     sid: str
@@ -233,8 +295,9 @@ class Transport:
     substance: str
     direction: Direction
     membrane: Membrane
-    kinetics: FirstOrder | MM | Hill
+    kinetics: Kinetics | ReversibleMM
     protein: str | None = None
+    regulation: str | None = None
 
     def __post_init__(self) -> None:
         """Normalise organ, direction and membrane to their enum members."""
@@ -354,16 +417,63 @@ class CustomReaction:
 # --- the checks of the processes (`PBPKDefinition.validate`) -----------------
 
 
-def check_kinetics(where: str, k: FirstOrder | MM | Hill) -> list[str]:
-    """Check that the parameters of a rate law are positive.
+def check_kinetics(where: str, k: Kinetics | ReversibleMM) -> list[str]:
+    """Check that the parameters of a rate law are positive and in their units.
 
     A `RateOf` is checked by `check_rate_of`.
     """
     problems: list[str] = []
-    for name in ("k", "vmax", "km", "n"):
+    for name in ("k", "vmax", "km", "n", "keq", "km_product"):
         q = getattr(k, name, None)
         if not isinstance(q, RateOf):
             problems += check_positive(where, name, q)
+    if isinstance(k, ReversibleMM):
+        problems += check_unit(where, "keq", k.keq, U.dimensionless)
+        problems += check_unit(where, "km_product", k.km_product, U.mM)
+    return problems
+
+
+def check_transport(p: Transport) -> list[str]:
+    """Check what a transport states beyond its kinetics.
+
+    A reversible carrier needs a compartment on both sides of the membrane:
+    the basolateral membrane (interstitium and cell), or the apical membrane
+    of an organ with a lumen (the intestine, the nephron kidney, which the
+    build checks); the bile and the urine of the standard organs are
+    cumulative sinks nothing returns from. The regulation is a formula which
+    parses.
+
+    Args:
+        p: the transport.
+
+    Returns:
+        The problems, naming the transport.
+    """
+    problems: list[str] = []
+    if (
+        isinstance(p.kinetics, ReversibleMM)
+        and p.membrane is Membrane.APICAL
+        and p.organ not in {Organ.KIDNEY, Organ.SMALL_INTESTINE}
+    ):
+        problems.append(
+            f"{p.sid}: a reversible carrier (ReversibleMM) of the apical membrane "
+            f"of organ '{p.organ.value}' has no compartment to return from, the "
+            "apical side is a cumulative sink: the basolateral membrane, the "
+            "nephron kidney and the intestine have both sides"
+        )
+    if p.regulation is not None:
+        if not p.regulation.strip():
+            problems.append(f"{p.sid}: the regulation is empty, None is no regulation")
+        else:
+            try:
+                math_names(p.regulation, include_time=True)
+            except ValueError as err:
+                problems.append(f"{p.sid}: the regulation cannot be parsed: {err}")
+        if p.organ in {Organ.SMALL_INTESTINE, Organ.LARGE_INTESTINE}:
+            problems.append(
+                f"{p.sid}: a regulation of a transport of the intestine is not "
+                "placed, the mucosa segments have no state of their own to read"
+            )
     return problems
 
 

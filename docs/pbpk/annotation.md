@@ -104,6 +104,7 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | factor of the partition coefficients | `BIOCHEMICAL_PARAMETER` |
 | exchange rate constant of a slow tissue pool per tissue volume | `BIOCHEMICAL_PARAMETER` |
 | ratio of the capacity of a process to another process | `BIOCHEMICAL_PARAMETER` |
+| equilibrium constant of a reversible transporter | `BIOCHEMICAL_PARAMETER` |
 | fraction of a metabolism which forms a product | `BIOCHEMICAL_PARAMETER` |
 | renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |
 | sharpness of the renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |

@@ -49,6 +49,7 @@ from pkpdsim.pbpk.chemistry import (
     Hill,
     Membrane,
     Metabolism,
+    ReversibleMM,
     Transport,
 )
 from pkpdsim.pbpk.definition import PBPKDefinition
@@ -497,8 +498,10 @@ class _Figure:
         ]
 
     @staticmethod
-    def _kinetics(k: FirstOrder | MM | Hill) -> str:
+    def _kinetics(k: FirstOrder | MM | Hill | ReversibleMM) -> str:
         """The rate law in words."""
+        if isinstance(k, ReversibleMM):
+            return "reversible Michaelis-Menten"
         if isinstance(k, MM):
             return "Michaelis-Menten"
         if isinstance(k, Hill):
@@ -529,10 +532,11 @@ class _Figure:
             side = (
                 "blood" if p.membrane is Membrane.BASOLATERAL else self._apical(p.organ)
             )
+            arrow = "<->" if isinstance(p.kinetics, ReversibleMM) else "->"
             way = (
-                f"{side} -> cell"
+                f"{side} {arrow} cell"
                 if p.direction is Direction.INFLUX
-                else f"cell -> {side}"
+                else f"cell {arrow} {side}"
             )
             carrier = f" by {p.protein}" if p.protein else ""
             return (
@@ -669,6 +673,8 @@ class _Figure:
                 words.append(f"own Kp in {_organs(dist.overrides)}")
             if dist.ps:
                 words.append(f"own exchange in {_organs(dist.ps)}")
+            if dist.carriers:
+                words.append(f"carriers only in {_organs(dist.carriers)}")
             parts.append(", ".join(words))
         if s.baseline is not None:
             parts.append("endogenous (baseline)")

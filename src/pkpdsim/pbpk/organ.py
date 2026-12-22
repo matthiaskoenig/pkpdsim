@@ -1088,6 +1088,17 @@ class StandardBuilder(OrganBuilder):
                 "tissue of the organ, it enters the cells by its transporters only.",
                 kind="permeability",
             )
+        if self.organ in dist.carriers:
+            return self._constant(
+                pid,
+                0.0,
+                U.l_per_min,
+                name,
+                "No passive exchange: the membrane of the cells of the organ lets "
+                "the substance pass by its carriers only (`carriers` of its "
+                "distribution), the transports of the substance in the organ.",
+                kind="permeability",
+            )
         if self.organ in dist.ps:
             if not dist.ps_per_volume:
                 whole = (

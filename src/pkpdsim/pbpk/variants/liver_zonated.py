@@ -100,6 +100,7 @@ from pkpdsim.pbpk.organs import Organ, Part
 from pkpdsim.pbpk.physiology import reference_fractions, reference_liver_flow
 from pkpdsim.pbpk.placement import (
     built_parts,
+    custom_species,
     formula_ids,
     in_zone,
     inhibitor_unbound,
@@ -676,6 +677,22 @@ class ZonatedBuilder(StandardBuilder):
             mapping = zone_ids(
                 self.ctx, self.ctx.parts, site, [str(sp.sid) for sp in p.species]
             )
+            out |= {mapping.get(i, i) for i in read}
+        return out
+
+    def _regulated_placed(self, p: Transport, placed: set[str]) -> bool:
+        """Whether the liver placed a transport with a regulation, in every zone."""
+        return p.organ is self.organ and all(
+            ids.segment_process(p.sid, site) in placed for site in self._each_zone
+        )
+
+    def _regulation_read(self, p: Transport) -> set[str]:
+        """The ids which the regulation of a transport reads in every zone."""
+        read = formula_ids(p.regulation or "")
+        out: set[str] = set()
+        for site in self._each_zone:
+            assert site is not None
+            mapping = zone_ids(self.ctx, self.ctx.parts, site, custom_species(self.ctx))
             out |= {mapping.get(i, i) for i in read}
         return out
 

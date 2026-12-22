@@ -18,6 +18,7 @@ from pkpdsim.pbpk.chemistry import (
     check_products,
     check_rate_of,
     check_stationary,
+    check_transport,
 )
 from pkpdsim.pbpk.circadian import Circadian
 from pkpdsim.pbpk.data import load
@@ -769,6 +770,7 @@ class PBPKDefinition:
         if dist is not None:
             if isinstance(dist, Kp | KpMethod):
                 problems += _check_distribution(s.sid, dist)
+                problems += self._check_carriers(s.sid, dist)
             if isinstance(dist, Kp):
                 problems += self._check_kp_coverage(s, dist)
             problems += check_kp_method(s)
@@ -819,6 +821,21 @@ class PBPKDefinition:
             ]
         return []
 
+    def _check_carriers(self, sid: str, dist: Kp | KpMethod) -> list[str]:
+        """Check that every organ of `carriers` has a transport of the substance."""
+        carried = {
+            p.organ
+            for p in self.chemistry
+            if isinstance(p, Transport) and p.substance == sid
+        }
+        missing = sorted(o.value for o in dist.carriers if o not in carried)
+        if not missing:
+            return []
+        return [
+            f"{sid}: the organs {missing} of carriers have no Transport of "
+            f"'{sid}': without a passive exchange nothing would reach the cells"
+        ]
+
     def _check_chemistry(self, known: set[str]) -> list[str]:
         """Check the processes of the chemistry."""
         problems: list[str] = []
@@ -837,6 +854,7 @@ class PBPKDefinition:
                 problems += check_products(p)
             elif isinstance(p, Transport):
                 used = [p.substance]
+                problems += check_transport(p)
             else:
                 problems += check_custom_parameters(
                     p, custom.setdefault(p.organ, set())
@@ -1093,14 +1111,25 @@ def _check_distribution(sid: str, dist: Kp | KpMethod) -> list[str]:
     entered = dist.organs
     if dist.mode in {Mode.TISSUE, Mode.PERMEABILITY} and dist.ftissue is None:
         # an organ with an exchange of its own (`ps`) has no share of ftissue
-        shared = sorted(o.value for o in (entered or Organ) if o not in dist.ps)
+        shared = sorted(
+            o.value
+            for o in (entered or Organ)
+            if o not in dist.ps and o not in dist.carriers
+        )
         if shared:
             problems.append(
                 f"{sid}: mode '{dist.mode.value}' requires ftissue for the "
                 f"organs without ps: {shared}"
             )
-    named: dict[str, Mapping[Organ, object]] = {
+    both = sorted(o.value for o in dist.carriers if o in dist.ps)
+    if both:
+        problems.append(
+            f"{sid}: the organs {both} are in carriers and have a ps: the "
+            "membrane of an organ of carriers has no passive exchange"
+        )
+    named: dict[str, Mapping[Organ, object] | frozenset[Organ]] = {
         "ps": dist.ps,
+        "carriers": dist.carriers,
         "ckd_floor": dist.ckd_floor,
     }
     for organ, reason in dist.ckd_floor.items():

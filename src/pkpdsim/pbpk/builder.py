@@ -2696,7 +2696,8 @@ class _Top:
         """The organs whose exchange of a substance is a share of `ftissue_<s>`.
 
         The merged and the full form of an organ the substance enters, unless
-        the distribution gives the exchange of the organ (`ps`).
+        the distribution gives the exchange of the organ (`ps`) or the
+        substance passes its membrane by carriers only (`carriers`).
         """
         dist = s.distribution
         if dist is None:
@@ -2708,6 +2709,7 @@ class _Top:
             in {"merged", "full"}
             and kp_id(s, organ) is not None
             and organ not in dist.ps
+            and organ not in dist.carriers
         ]
 
     def _erythrocytes(self, s: Substance) -> None:

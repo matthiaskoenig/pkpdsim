@@ -1142,6 +1142,12 @@ KINDS: dict[str, Kind] = {
         SBO.MICHAELIS_CONSTANT, "MICHAELIS_CONSTANT_APICAL", domain=NONNEGATIVE
     ),
     "hill": Kind(SBO.HILL_COEFFICIENT, "HILL_COEFFICIENT", domain=NONNEGATIVE),
+    "keq": Kind(
+        SBO.EQUILIBRIUM_CONSTANT,
+        _BIOCHEM,
+        requested="equilibrium constant of a reversible transporter",
+        domain=NONNEGATIVE,
+    ),
     "k_metabolism": Kind(
         SBO.KINETIC_CONSTANT, "INTRINSIC_CLEARANCE_RATE", domain=NONNEGATIVE
     ),

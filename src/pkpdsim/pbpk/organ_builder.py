@@ -59,7 +59,7 @@ from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
-from pkpdsim.pbpk.chemistry import CustomReaction, Saturable
+from pkpdsim.pbpk.chemistry import CustomReaction, Saturable, Transport
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.impairment import organ_activity
 from pkpdsim.pbpk.organs import Organ, Part, Pool
@@ -971,6 +971,23 @@ class OrganBuilder:
         """
         return formula_ids(p.formula) | stationary_ids(p)
 
+    def _regulated_placed(self, p: Transport, placed: set[str]) -> bool:
+        """Whether the organ placed a transport with a regulation.
+
+        The standard organ places one reaction under the id of the process;
+        a variant which places it several times overrides this, as
+        `_custom_placed`.
+        """
+        return p.organ is self.organ and p.sid in placed
+
+    def _regulation_read(self, p: Transport) -> set[str]:
+        """The ids which the regulation of a placed transport reads.
+
+        A variant which rewrites the formula overrides this (the zonated
+        liver, the ids of every zone), as `_custom_read`.
+        """
+        return formula_ids(p.regulation or "")
+
     def _custom_clashes(self, placed: set[str]) -> None:
         """Refuse a parameter of a custom reaction under the id of another element of the organ.
 
@@ -1015,8 +1032,9 @@ class OrganBuilder:
     def _custom_inputs(self) -> None:
         """The inputs of the ids of the top model which the custom reactions read.
 
-        An id of the formula of a custom reaction or of its declared steady
-        state (`CustomReaction.stationary`) is an element of the organ
+        An id of the formula of a custom reaction, of its declared steady
+        state (`CustomReaction.stationary`) or of the regulation of a
+        transport (`Transport.regulation`) is an element of the organ
         (its species, compartments, parameters, the parameters of the
         reaction), `time`, or a constant parameter or compartment of the top
         model (`OrganContext.top`, a parameter of the definition, a
@@ -1024,7 +1042,8 @@ class OrganBuilder:
         same id, as for the ids of a `Formula`.
 
         Raises:
-            ValueError: if an id is neither, naming the reaction and the ids.
+            ValueError: if an id is neither, naming the reaction and the ids,
+                or a regulation reads a species of the body.
         """
         placed = {str(r.sid) for r in self.reactions}
         self._custom_clashes(placed)
@@ -1037,12 +1056,28 @@ class OrganBuilder:
             "time",
         }
         for p in self.ctx.chemistry:
-            if (
-                not isinstance(p, CustomReaction)
-                or self._custom_placed(p, placed) is None
+            if isinstance(p, CustomReaction):
+                if self._custom_placed(p, placed) is None:
+                    continue
+                read, what = self._custom_read(p), f"Custom reaction '{p.sid}'"
+            elif (
+                isinstance(p, Transport)
+                and p.regulation is not None
+                and self._regulated_placed(p, placed)
             ):
+                read = self._regulation_read(p)
+                what = f"The regulation of transport '{p.sid}'"
+                body = sorted(read & set(self.species) & set(self.replacements))
+                if body:
+                    raise ValueError(
+                        f"{what} of organ '{self.organ.value}' reads {body}, "
+                        "species of the body (a blood pool or a sink) and no "
+                        "state of the organ: a regulation reads the species of "
+                        "the parts of the organ (`Cpl_<s>`, the plasma of the "
+                        "organ) and of its custom reactions"
+                    )
+            else:
                 continue
-            read = self._custom_read(p)
             refused: list[str] = []
             for symbol in sorted(read - local):
                 kind, unit = self.ctx.top.get(symbol, ("", None))
@@ -1054,7 +1089,7 @@ class OrganBuilder:
                     refused.append(symbol)
             if refused:
                 raise ValueError(
-                    f"Custom reaction '{p.sid}' of organ '{self.organ.value}' reads "
+                    f"{what} of organ '{self.organ.value}' reads "
                     f"{refused}, which are no elements of the organ nor constant "
                     "parameters or compartments of the top model (a parameter of "
                     "the definition, a covariate); a species or an observer of the "

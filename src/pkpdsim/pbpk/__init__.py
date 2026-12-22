@@ -36,6 +36,7 @@ from pkpdsim.pbpk.chemistry import (
     Metabolism,
     RateOf,
     Rest,
+    ReversibleMM,
     Saturable,
     Transport,
 )
@@ -235,6 +236,7 @@ __all__ = [
     "ReferenceIndividual",
     "RegionalAbsorption",
     "Rest",
+    "ReversibleMM",
     "Route",
     "Saturable",
     "ScaledRenalMap",

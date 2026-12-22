@@ -145,6 +145,7 @@ The enzymes and transporters of the liver are the consensus of the studies of th
 | `CYP2E1` | 0.5138 | 0.4192 | 0.2703 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
 | `CYP3A4` | 0.5981 | 0.3449 | 0.195 | `Drozdzik2021`, `ElKhateeb2021`, `Prasad2018` |
 | `CYP3A5` | 0.5281 | 0.06068 | 0.5778 | `ElKhateeb2021` |
+| `SLC16A1` | 0.9906 | 0.4688 | 0.3438 | `ElKhateeb2021` |
 | `SLC22A1` | 0.4822 | 0.3041 | 0.2935 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |
 | `SLC47A1` | 1.037* | 1.075* | 1.112 | `Wang2016` |
 | `SLCO1B1` | 0.5187 | 0.4601 | 0.4826 | `Drozdzik2020`, `ElKhateeb2021`, `Wang2016` |

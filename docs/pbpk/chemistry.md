@@ -249,6 +249,12 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `ABCC3` | ATP-binding cassette sub-family C member 3 (MRP3) | [O15438](https://www.uniprot.org/uniprotkb/O15438) | `C106023` |
 | `ABCC4` | ATP-binding cassette sub-family C member 4 (MRP4) | [O15439](https://www.uniprot.org/uniprotkb/O15439) | `C103881` |
 | `SLC6A8` | Sodium- and chloride-dependent creatine transporter 1 | [P48029](https://www.uniprot.org/uniprotkb/P48029) | `C153432` |
+| `SLC2A1` | Solute carrier family 2, facilitated glucose transporter member 1 (GLUT1) | [P11166](https://www.uniprot.org/uniprotkb/P11166) | `C17585` |
+| `SLC2A2` | Solute carrier family 2, facilitated glucose transporter member 2 (GLUT2) | [P11168](https://www.uniprot.org/uniprotkb/P11168) | `C119009` |
+| `SLC2A4` | Solute carrier family 2, facilitated glucose transporter member 4 (GLUT4) | [P14672](https://www.uniprot.org/uniprotkb/P14672) | `C89053` |
+| `SLC16A1` | Monocarboxylate transporter 1 (MCT1) | [P53985](https://www.uniprot.org/uniprotkb/P53985) | `C107462` |
+| `SLC5A1` | Sodium/glucose cotransporter 1 (SGLT1) | [P13866](https://www.uniprot.org/uniprotkb/P13866) | `C77168` |
+| `SLC5A2` | Sodium/glucose cotransporter 2 (SGLT2) | [P31639](https://www.uniprot.org/uniprotkb/P31639) | `C119006` |
 | `CES1` | Liver carboxylesterase 1 | [P23141](https://www.uniprot.org/uniprotkb/P23141) | `C116036` |
 | `CYP2E1` | Cytochrome P450 2E1 | [P05181](https://www.uniprot.org/uniprotkb/P05181) | `C16485` |
 | `ADH1B` | Alcohol dehydrogenase 1B | [P00325](https://www.uniprot.org/uniprotkb/P00325) |  |

@@ -18,6 +18,7 @@ from pkpdsim.pbpk.chemistry import (
     Direction,
     Membrane,
     Metabolism,
+    ReversibleMM,
     Transport,
 )
 from pkpdsim.pbpk.data import cite, load, value
@@ -1003,6 +1004,7 @@ class GutBuilder(LumenBuilder):
         by_id = {s.sid: s for s in self.ctx.substances}
         name = seg.label
         formed = []
+        other: str | None = None
         if isinstance(p, Metabolism):
             s = by_id[p.substrate]
             cu = self._mucosa_unbound(s, seg)
@@ -1035,14 +1037,23 @@ class GutBuilder(LumenBuilder):
             s = by_id[p.substance]
             cell, outside = ids.mucosa(s.sid, seg.token), ids.lumen(s.sid, seg.token)
             lumen = p.direction is Direction.INFLUX
+            reversible = isinstance(p.kinetics, ReversibleMM)
+            arrow = "<->" if reversible else "->"
+            inside = self._mucosa_unbound(s, seg)
             if lumen:
-                equation, cu = f"{outside} -> {cell}", outside
+                equation, cu = f"{outside} {arrow} {cell}", outside
             else:
-                equation, cu = f"{cell} -> {outside}", self._mucosa_unbound(s, seg)
+                equation, cu = f"{cell} {arrow} {outside}", inside
+            if reversible:
+                other = inside if lumen else outside
             sbo = SBO.TRANSPORT_REACTION
-            what = f"{p.direction.value} {s.sid} apical"
+            what = (
+                f"carrier {s.sid} apical"
+                if reversible
+                else f"{p.direction.value} {s.sid} apical"
+            )
         inhibitors = inhibitor_terms(p, self.ctx, self._site(seg, lumen))
-        rate, pars = rate_law(p, self.ctx, cu, weight, inhibitors)
+        rate, pars = rate_law(p, self.ctx, cu, weight, inhibitors, other)
         for par in pars:
             self.parameters.setdefault(str(par.sid), par)
         self.reactions.append(

@@ -44,6 +44,21 @@ i.e. `Vmax_app = Vmax/(1 + u)` and `Km_app = Km*(1 + c)/(1 + u)`; the first
 order rate is the limit `C << Km`, which an uncompetitive inhibitor does not
 change.
 
+A reversible carrier (`ReversibleMM`, a transport) acts on the unbound
+concentrations of both sides of the membrane, `S` where the direction of the
+transport takes the substance from and `P` where it carries it to, and its
+net flux follows the gradient; the inhibitors enter as in the
+Michaelis-Menten law, of which it is the extension by the return:
+
+```
+reversible   Vmax*V/Km * (S - P/Keq) / ((1 + c) + (S/Km + P/Km_product)*(1 + u))
+```
+
+The regulation of a transport (`Transport.regulation`) is a dimensionless
+formula over the ids of the organ which multiplies its rate, e.g. the
+fraction of the carrier in the membrane; the species it reads are modifiers
+of the reaction, in a zone it reads the ids of the zone (`zone_ids`).
+
 A zonated organ (`pkpdsim.pbpk.variants.liver_zonated`) places every
 metabolism and transport into the parts of each of its zones (`zone`), with
 the ids of the zone (`Cti_z1_<s>`, `DRG2M_z1`) and the share of the zone of
@@ -97,6 +112,7 @@ from pkpdsim.pbpk.chemistry import (
     Metabolism,
     RateOf,
     Rest,
+    ReversibleMM,
     Transport,
 )
 from pkpdsim.pbpk.impairment import organ_activity
@@ -124,6 +140,7 @@ __all__ = [
     "SpeciesStart",
     "apical_sink",
     "built_parts",
+    "custom_species",
     "formula_ids",
     "formula_problems",
     "fraction_parameters",
@@ -804,6 +821,7 @@ def rate_law(
     cu: str,
     capacity: str | None,
     inhibitors: Inhibitors,
+    product: str | None = None,
 ) -> tuple[str, list[Parameter]]:
     """Get the rate law of a process on the unbound concentration `cu`.
 
@@ -811,7 +829,8 @@ def rate_law(
     the capacity of the organ `capacity` multiply it; the inhibitors of the
     protein enter as the competitive and uncompetitive sums (module
     docstring). A first order clearance per volume is multiplied by the
-    organ volume, as a Vmax.
+    organ volume, as a Vmax. A reversible carrier (`ReversibleMM`) reads the
+    unbound concentration of the other side of the membrane as well.
 
     Args:
         process: the metabolism or transport.
@@ -819,9 +838,16 @@ def rate_law(
         cu: the unbound concentration (formula) the process acts on.
         capacity: the factor (formula) of the capacity, `None` for none.
         inhibitors: the terms of the inhibitors of the protein.
+        product: the unbound concentration (formula) of the side a reversible
+            carrier carries the substance to, `None` for a process in one
+            direction.
 
     Returns:
         The rate (mmole/min) and the parameters of the process.
+
+    Raises:
+        ValueError: for a reversible carrier without the concentration of
+            its other side: it is placed where the process has one side only.
     """
     pid, k = process.sid, process.kinetics
     kinds = _parameter_kinds(process)
@@ -888,6 +914,59 @@ def rate_law(
             protein=process.protein,
         ),
     ]
+    if isinstance(k, ReversibleMM):
+        if product is None:
+            raise ValueError(
+                f"Process '{pid}' of organ '{ctx.organ.value}' is a reversible "
+                "carrier (ReversibleMM), which needs a compartment on both sides "
+                "of the membrane; it is placed where only one side is a "
+                "compartment of the model."
+            )
+        keq = f"{pid}_Keq"
+        pars.append(
+            annotate(
+                value_parameter(
+                    keq,
+                    k.keq,
+                    U.dimensionless,
+                    f"equilibrium constant {pid}",
+                    SBO.EQUILIBRIUM_CONSTANT,
+                    "The ratio of the unbound concentrations of the two sides "
+                    "of the membrane at which the net flux of the carrier is "
+                    "zero.",
+                ),
+                "keq",
+                organ=ctx.organ,
+                protein=process.protein,
+            )
+        )
+        km_p = km
+        if k.km_product is not None:
+            km_p = f"{pid}_Km_product"
+            pars.append(
+                annotate(
+                    value_parameter(
+                        km_p,
+                        k.km_product,
+                        U.mM,
+                        f"Km {pid} of the product side [mM]",
+                        SBO.MICHAELIS_CONSTANT,
+                        "On the unbound concentration of the side the carrier "
+                        "carries the substance to.",
+                    ),
+                    kinds["km"],
+                    organ=ctx.organ,
+                    protein=process.protein,
+                )
+            )
+        bound = f"({cu}) / {km} + ({product}) / {km_p}"
+        if u:
+            bound = f"({bound}) * {u}"
+        return (
+            f"{factor}{vmax} * {v} / {km} * (({cu}) - ({product}) / {keq}) / "
+            f"({c or ONE} + {bound})",
+            pars,
+        )
     km_c = f"{km} * {c}" if c else km
     if isinstance(k, MM):
         s_u = f"({cu}) * {u}" if u else cu
@@ -1288,33 +1367,60 @@ def _transport(
             Organ.KIDNEY: "urine",
             Organ.SMALL_INTESTINE: "lumen",
         }[ctx.organ]
-    if process.direction is Direction.INFLUX:
-        equation, cu = f"{other} -> {cell}", outside
-    else:
-        equation, cu = (
-            f"{cell} -> {other}",
-            unbound(Part.INTRACELLULAR, substance, ctx.organ, zone),
+    reversible = isinstance(process.kinetics, ReversibleMM)
+    if reversible and process.membrane is Membrane.APICAL and apical is None:
+        raise ValueError(
+            f"Transport '{process.sid}': a reversible carrier (ReversibleMM) of "
+            f"the apical membrane of organ '{ctx.organ.value}' has no compartment "
+            f"to return from, the {where} is a cumulative sink: the basolateral "
+            "membrane, the nephron kidney and the intestine have both sides."
         )
+    inside = unbound(Part.INTRACELLULAR, substance, ctx.organ, zone)
+    arrow = "<->" if reversible else "->"
+    if process.direction is Direction.INFLUX:
+        equation, cu, product = f"{other} {arrow} {cell}", outside, inside
+    else:
+        equation, cu, product = f"{cell} {arrow} {other}", inside, outside
     inhibitors = _inhibitors(process, ctx, parts, zone, apical)
-    rate, pars = rate_law(process, ctx, cu, capacity, inhibitors)
+    rate, pars = rate_law(
+        process, ctx, cu, capacity, inhibitors, product if reversible else None
+    )
+    modifiers = inhibitors.modifiers
+    regulation = ""
+    if process.regulation is not None:
+        factor, read = _regulation(process, ctx, parts, zone)
+        rate = f"({factor}) * {rate}"
+        modifiers = (*modifiers, *(m for m in read if m not in modifiers))
+        regulation = (
+            f" The regulation `{factor}` multiplies the rate, a factor of the "
+            "capacity which follows the state of the organ."
+        )
+    sides = f"`{cu}` and `{product}`" if reversible else f"`{cu}`"
     reaction = Reaction(
         sid=ids.segment_process(process.sid, zone),
         name=in_zone(
-            f"{process.direction.value} {s} {process.membrane.value}"
+            ("carrier" if reversible else process.direction.value)
+            + f" {s} {process.membrane.value}"
             + (f" ({process.protein})" if process.protein else ""),
             zone,
         ),
-        equation=with_modifiers(equation, inhibitors.modifiers),
+        equation=with_modifiers(equation, modifiers),
         formula=(rate, U.mmole_per_min),
         pars=pars,
         compartment=ids.compartment(Part.INTRACELLULAR, zone),
         sboTerm=SBO.TRANSPORT_REACTION,
         notes=in_zone(
-            f"{process.membrane.value.capitalize()} {process.direction.value} "
-            f"between the cell and the {where}",
+            (
+                f"{process.membrane.value.capitalize()} reversible carrier "
+                f"(positive as {process.direction.value})"
+                if reversible
+                else f"{process.membrane.value.capitalize()} {process.direction.value}"
+            )
+            + f" between the cell and the {where}",
             zone,
         )
-        + f" on the unbound concentration `{cu}`.",
+        + f" on the unbound concentration{'s' if reversible else ''} {sides}."
+        + regulation,
     )
     return annotate(
         reaction,
@@ -1322,6 +1428,42 @@ def _transport(
         organ=ctx.organ,
         protein=process.protein,
     )
+
+
+def custom_species(ctx: OrganContext) -> list[str]:
+    """Get the ids of the species which the custom reactions of the organ bring."""
+    return [
+        str(sp.sid)
+        for p in ctx.chemistry
+        if isinstance(p, CustomReaction) and p.organ is ctx.organ
+        for sp in p.species
+    ]
+
+
+def _regulation(
+    process: Transport,
+    ctx: OrganContext,
+    parts: Mapping[str, Parts],
+    zone: str | None,
+) -> tuple[str, tuple[str, ...]]:
+    """The regulation of a transport (of a zone) and the species it reads.
+
+    In a zone the formula reads the ids of the zone (`zone_ids`, with the
+    species of the custom reactions of the organ, which every zone has).
+    The species of the organ which it reads, of the substances in their parts
+    and of the custom reactions, are the modifiers of the reaction.
+    """
+    assert process.regulation is not None
+    custom = custom_species(ctx)
+    mapping = {} if zone is None else zone_ids(ctx, parts, zone, custom)
+    formula = _in_zone(process.regulation, mapping)
+    species = {mapping.get(sid, sid) for sid in custom} | {
+        ids.species(part, s.sid, zone)
+        for s in ctx.substances
+        if s.sid in parts
+        for part in built_parts(parts[s.sid])
+    }
+    return formula, tuple(sorted(formula_ids(formula) & species))
 
 
 def zone_ids(

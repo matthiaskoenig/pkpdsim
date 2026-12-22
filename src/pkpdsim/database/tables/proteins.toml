@@ -178,6 +178,41 @@ li = { value = 0.0193, unit = "1/hr", source = "RowlandYeo2011", notes = "hepati
 si = { value = 0.0301, unit = "1/hr", source = "Greenblatt2003", notes = "derived: ln(2)/23 h, the recovery half-life of intestinal CYP3A after a single dose of grapefruit juice (midazolam AUC ratios 26 to 74 h after the juice)" }
 other = { value = 0.0193, unit = "1/hr", source = "ModelChoice", notes = "the hepatic value (Rowland Yeo 2011) for the organs without an in vivo estimate of the turnover" }
 
+# The carriers of glucose and lactate (UniProt and the NCIt EVS API checked
+# 2026-12-22): the facilitative glucose transporters and the monocarboxylate
+# transporter are reversible carriers (`ReversibleMM`), GLUT4 is moved into the
+# membrane by insulin (`Transport.regulation`); the sodium/glucose
+# cotransporters carry in one direction.
+[proteins.SLC2A1]
+name = "Solute carrier family 2, facilitated glucose transporter member 1 (GLUT1)"
+uniprot = "P11166"
+ncit = "C17585"
+
+[proteins.SLC2A2]
+name = "Solute carrier family 2, facilitated glucose transporter member 2 (GLUT2)"
+uniprot = "P11168"
+ncit = "C119009"
+
+[proteins.SLC2A4]
+name = "Solute carrier family 2, facilitated glucose transporter member 4 (GLUT4)"
+uniprot = "P14672"
+ncit = "C89053"
+
+[proteins.SLC16A1]
+name = "Monocarboxylate transporter 1 (MCT1)"
+uniprot = "P53985"
+ncit = "C107462"
+
+[proteins.SLC5A1]
+name = "Sodium/glucose cotransporter 1 (SGLT1)"
+uniprot = "P13866"
+ncit = "C77168"
+
+[proteins.SLC5A2]
+name = "Sodium/glucose cotransporter 2 (SGLT2)"
+uniprot = "P31639"
+ncit = "C119006"
+
 [proteins.CES1]
 name = "Liver carboxylesterase 1"
 uniprot = "P23141"
