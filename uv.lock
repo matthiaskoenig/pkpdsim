@@ -1105,11 +1105,11 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.3" },
-    { name = "sbmlsim", extras = ["io"], marker = "extra == 'dev'", specifier = ">=0.87.0" },
-    { name = "sbmlsim", extras = ["io"], marker = "extra == 'io'", specifier = ">=0.87.0" },
-    { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'dev'", specifier = ">=0.87.0" },
-    { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'pdf'", specifier = ">=0.87.0" },
-    { name = "sbmlsim", extras = ["reports"], specifier = ">=0.87.0" },
+    { name = "sbmlsim", extras = ["io"], marker = "extra == 'dev'", specifier = ">=0.88.0" },
+    { name = "sbmlsim", extras = ["io"], marker = "extra == 'io'", specifier = ">=0.88.0" },
+    { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'dev'", specifier = ">=0.88.0" },
+    { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'pdf'", specifier = ">=0.88.0" },
+    { name = "sbmlsim", extras = ["reports"], specifier = ">=0.88.0" },
     { name = "sbmlsim-core", specifier = ">=0.103.0" },
     { name = "sbmlutils", extras = ["antimony"], specifier = ">=0.31.0" },
     { name = "sbmlutils", extras = ["libsbml"], marker = "extra == 'build'", specifier = ">=0.31.0" },
@@ -1644,7 +1644,7 @@ wheels = [
 
 [[package]]
 name = "sbmlsim"
-version = "0.87.0"
+version = "0.88.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -1659,9 +1659,9 @@ dependencies = [
     { name = "sympy" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/53/4c/d098fe6c72bb490054cf8c45eb390fc4753d7f41c33bb3a67ce7598bc409/sbmlsim-0.87.0.tar.gz", hash = "sha256:f99cdf102bdf6c552b6be008e512c81298bb113d21894ae43c027f499fe466b5", size = 9071722, upload-time = "2026-12-21T08:05:42.429Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/79/6c198fa1046d3427790f870c116f7ec6d50111bb2dff3476c804d04a9ecb/sbmlsim-0.88.0.tar.gz", hash = "sha256:41aff4ccebc751abf0b4e972b9e6a01edc96b93b8265b9f512e0c207f93f8544", size = 9078018, upload-time = "2026-12-22T07:42:25.793Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/9f/298728eb956bd30a540b2f789510d3e06f03ab7596a31e2c2003acd25236/sbmlsim-0.87.0-py3-none-any.whl", hash = "sha256:06512ad7cb82cdaffa3e1216171be99ebf046334c3a140b98c3d8e712bae9183", size = 1911328, upload-time = "2026-12-21T08:05:40.674Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/5e/ee3cee7848ed5f65aa5c51485f489003fbe2b6c04b390d217f244a22d870/sbmlsim-0.88.0-py3-none-any.whl", hash = "sha256:6b83f18fa0f1aa2d569d764c6776cb2713303b13acf7f55690add5a96f10d391", size = 1915132, upload-time = "2026-12-22T07:42:23.887Z" },
 ]
 
 [package.optional-dependencies]
