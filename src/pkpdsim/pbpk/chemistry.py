@@ -398,6 +398,21 @@ class CustomReaction:
             for a reaction of its part. The organ declares the organelle
             (`PBPKDefinition.subcellular`) and the reaction is one of the
             cells (`Part.INTRACELLULAR`).
+        membrane: the membrane of the hepatocytes the reaction is located
+            in, `None` (default) for a reaction within its part. A transport
+            of the liver which is written as a custom reaction names its
+            membrane, as a `Transport` does: `Membrane.BASOLATERAL` for an
+            uptake from or an efflux into the interstitium (the sinusoidal
+            side), `Membrane.APICAL` for an export into the bile (the
+            canalicular side). The reaction then has the compartment
+            `Vbaso` or `Vapical` of the liver in place of the compartment of
+            its part; the species and the rate law are unchanged. The
+            equation of an apical reaction may name the bile `Cbile_<s>` of
+            a substance, which the liver then reads and writes as an apical
+            `Transport` does. Only the liver with cells (a substance with
+            intracellular species) has the membranes.
+            A reaction names a membrane or an organelle, not both: it has
+            one compartment.
     """
 
     sid: str
@@ -411,9 +426,10 @@ class CustomReaction:
     name: str | None = None
     protein: str | None = None
     organelle: Organelle | None = None
+    membrane: Membrane | None = None
 
     def __post_init__(self) -> None:
-        """Normalise organ, part and organelle to their enum members."""
+        """Normalise organ, part, organelle and membrane to their enum members."""
         object.__setattr__(
             self, "organ", as_member(Organ, self.organ, "CustomReaction.organ")
         )
@@ -426,6 +442,19 @@ class CustomReaction:
                 "organelle",
                 as_member(Organelle, self.organelle, "CustomReaction.organelle"),
             )
+        if self.membrane is not None:
+            object.__setattr__(
+                self,
+                "membrane",
+                as_member(Membrane, self.membrane, "CustomReaction.membrane"),
+            )
+            if self.organelle is not None:
+                raise ValueError(
+                    f"Custom reaction '{self.sid}' names the organelle "
+                    f"'{self.organelle.value}' and the {self.membrane.value} "
+                    "membrane: a reaction has one compartment, the organelle or "
+                    "the membrane of the hepatocytes."
+                )
 
 
 # --- the checks of the processes (`PBPKDefinition.validate`) -----------------

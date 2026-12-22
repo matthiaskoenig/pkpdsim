@@ -1585,6 +1585,19 @@ def _in_zone(expression: str, mapping: Mapping[str, str]) -> str:
     return pattern.sub(lambda m: mapping[m.group(0)], expression)
 
 
+def _custom_compartment(process: CustomReaction, zone: str | None) -> str:
+    """The compartment of a custom reaction (in a zone).
+
+    The membrane of the hepatocytes or the organelle of the cells which the
+    reaction names (it names at most one of them), else its part.
+    """
+    if process.membrane is not None:
+        return MEMBRANE_COMPARTMENTS[process.membrane]
+    if process.organelle is not None:
+        return ids.organelle_volume(process.organelle, zone)
+    return ids.compartment(process.part, zone)
+
+
 def _custom(
     process: CustomReaction,
     ctx: OrganContext,
@@ -1599,7 +1612,9 @@ def _custom(
     reaction reads the pool which another one fills). A parameter id which custom reactions of another organ use as
     well gets the metaid of its flat id (`_custom_parameter`). A reaction
     with a protein runs with the factors of its activity (`_activity`),
-    which multiply the rate law it states.
+    which multiply the rate law it states. A reaction with a membrane
+    (`CustomReaction.membrane`) is located in that membrane of the
+    hepatocytes instead of the compartment of its part.
     """
     shared = {
         str(q.sid)
@@ -1613,6 +1628,17 @@ def _custom(
         raise ValueError(
             f"Custom reaction '{process.sid}' acts in part '{process.part.value}' "
             f"of organ '{process.organ.value}', which no substance has there."
+        )
+    if process.membrane is not None and (
+        membrane_compartment(process.organ, process.membrane) is None
+        or Part.INTRACELLULAR not in _built(parts.values())
+    ):
+        raise ValueError(
+            f"Custom reaction '{process.sid}' is located in the "
+            f"{process.membrane.value} membrane of organ '{process.organ.value}': "
+            "only the liver has its membranes as compartments, and only with "
+            "cells (the intracellular species of a substance, "
+            "`Mode.PERMEABILITY`)."
         )
     mapping = {} if zone is None else zone_ids(ctx, parts, zone, custom_species(ctx))
     if zone is not None and not reads_zone(process.formula, mapping):
@@ -1646,9 +1672,7 @@ def _custom(
                 )
                 for par in process.parameters
             ],
-            compartment=ids.compartment(process.part, zone)
-            if process.organelle is None
-            else ids.organelle_volume(process.organelle, zone),
+            compartment=_custom_compartment(process, zone),
             notes=in_zone(
                 f"Custom reaction in the {_PART_NAMES[process.part]} part"
                 if process.organelle is None
@@ -1656,7 +1680,12 @@ def _custom(
                 "of the cells",
                 zone,
             )
-            + ".",
+            + (
+                "."
+                if process.membrane is None
+                else f", located in the {process.membrane.value} membrane of "
+                "the hepatocytes."
+            ),
         ),
         "custom_reaction",
         organ=process.organ,

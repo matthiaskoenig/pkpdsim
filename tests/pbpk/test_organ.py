@@ -869,6 +869,97 @@ def test_the_membranes_change_no_rate() -> None:
         assert not {"Vbaso", "Vapical"} & set(_formula(reaction).split())
 
 
+@pytest.mark.parametrize(
+    ("membrane", "compartment"),
+    [
+        (None, "Vic"),
+        (Membrane.BASOLATERAL, "Vbaso"),
+        ("basolateral", "Vbaso"),
+        (Membrane.APICAL, "Vapical"),
+    ],
+)
+def test_a_custom_reaction_names_its_membrane(
+    membrane: Membrane | str | None, compartment: str
+) -> None:
+    """A transport written as a custom reaction is located in the membrane it names."""
+    from pkpdsim.pbpk import Part
+
+    custom = CustomReaction(
+        sid="CUSTOM",
+        organ=LIVER,
+        part=Part.INTRACELLULAR,
+        equation="Cis_drg -> Cic_drg",
+        formula="k_custom * Vic * Cis_drg",
+        parameters=[Parameter("k_custom", 0.1, U.per_min)],
+        membrane=membrane,  # ty: ignore[invalid-argument-type]
+    )
+    md, _ = _build(
+        substances=[_drug(distribution=_FULL), _metabolite()], chemistry=[custom]
+    )
+    reaction = _reaction(md, "CUSTOM")
+    assert reaction.compartment == compartment
+    assert _formula(reaction) == "k_custom * Vic * Cis_drg"
+
+
+def test_a_custom_reaction_in_the_apical_membrane_exports_into_the_bile() -> None:
+    """The bile a custom reaction of the apical membrane names is the sink of the liver.
+
+    As for an apical `Transport`: the bile species and its compartment are
+    inputs of the liver, replaced by those of the body.
+    """
+    from pkpdsim.pbpk import Part
+
+    custom = CustomReaction(
+        sid="CUSTOM",
+        organ=LIVER,
+        part=Part.INTRACELLULAR,
+        equation="Cic_drg -> Cbile_drg",
+        formula="k_custom * Vic * Cic_drg",
+        parameters=[Parameter("k_custom", 0.1, U.per_min)],
+        membrane=Membrane.APICAL,
+    )
+    md, boundary = _build(
+        substances=[_drug(distribution=_FULL), _metabolite()], chemistry=[custom]
+    )
+    reaction = _reaction(md, "CUSTOM")
+    assert reaction.compartment == "Vapical"
+    assert _equation(reaction) == ([("Cic_drg", 1.0)], [("Cbile_drg", 1.0)])
+    assert _species(md)["Cbile_drg"] == "Vbile"
+    assert "Cbile_drg_m" not in _species(md)
+    assert boundary.replacements["Cbile_drg"] == "Cbile_drg"
+    assert boundary.replacements["Vbile"] == "Vbile"
+
+
+def test_a_custom_reaction_in_a_membrane_needs_the_cells_of_the_liver() -> None:
+    """Without hepatocytes, or in another organ, there is no membrane to name."""
+    from pkpdsim.pbpk import Part
+
+    custom = CustomReaction(
+        sid="CUSTOM",
+        organ=LIVER,
+        part=Part.TISSUE,
+        equation="Cti_drg -> Cpl_drg_m",
+        formula="k_custom * Vti * Cti_drg",
+        parameters=[Parameter("k_custom", 0.1, U.per_min)],
+        membrane=Membrane.APICAL,
+    )
+    with pytest.raises(ValueError, match="'CUSTOM' is located in the apical membrane"):
+        _build(chemistry=[custom])
+    kidney = dataclasses.replace(
+        custom,
+        organ=Organ.KIDNEY,
+        part=Part.INTRACELLULAR,
+        equation="Cis_drg -> Cic_drg",
+        formula="k_custom * Vic * Cis_drg",
+    )
+    with pytest.raises(ValueError, match="only the liver has its membranes"):
+        _build(
+            Organ.KIDNEY,
+            substances=[_drug(distribution=_FULL), _metabolite()],
+            chemistry=[kidney],
+        )
+
+
 def test_place_rejects_other_organ() -> None:
     """A process of another organ is not placed."""
     ctx = _ctx(LIVER)
@@ -1032,3 +1123,21 @@ def test_a_custom_reaction_has_no_parameters_by_default() -> None:
     second = CustomReaction("SRC2", Organ.MUSCLE, Part.PLASMA, "-> Cpl_drg", "k_src")
     assert first.parameters == []
     assert first.parameters is not second.parameters
+
+
+def test_a_custom_reaction_names_an_organelle_or_a_membrane() -> None:
+    """A reaction has one compartment, so both are refused."""
+    from pkpdsim.pbpk import Part
+    from pkpdsim.pbpk.subcellular import Organelle
+
+    with pytest.raises(ValueError, match="names the organelle 'mito' and the apical"):
+        CustomReaction(
+            sid="CUSTOM",
+            organ=LIVER,
+            part=Part.INTRACELLULAR,
+            equation="Cic_drg -> Cic_drg_m",
+            formula="k_custom * Vic * Cic_drg",
+            parameters=[Parameter("k_custom", 0.1, U.per_min)],
+            organelle=Organelle.MITOCHONDRION,
+            membrane=Membrane.APICAL,
+        )

@@ -61,6 +61,7 @@ exchanges in each of its zones, which the blood flows through in series.
 
 import copy
 import itertools
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -1891,10 +1892,18 @@ class StandardBuilder(OrganBuilder):
         """The activities of the proteins of the processes and the sinks of their apical transport.
 
         An apical influx reads the inhibitors of its protein from the sink.
+        A custom reaction in the apical membrane (`CustomReaction.membrane`)
+        gets the sinks which its equation names, the bile `Cbile_<s>` of the
+        substances it exports.
         """
         for p in processes:
             if p.protein is not None:
                 self._activity(p.protein)
+            if isinstance(p, CustomReaction) and p.membrane is Membrane.APICAL:
+                named = set(re.findall(r"[A-Za-z_]\w*", p.equation))
+                for s in self.ctx.substances:
+                    if apical_sink(self.organ, s.sid).species in named:
+                        self._sink(s.sid)
             if isinstance(p, Transport) and p.membrane is Membrane.APICAL:
                 self._sink(p.substance)
                 if p.direction is Direction.INFLUX:

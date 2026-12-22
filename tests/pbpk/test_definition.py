@@ -1114,6 +1114,18 @@ def test_a_custom_reaction_parameter_without_a_domain_is_a_problem() -> None:
     assert "k_deep" in message and "states no domain" in message
 
 
+def test_a_custom_reaction_names_a_membrane_of_the_liver_only() -> None:
+    """Only the liver has the membranes of its cells as compartments."""
+    reaction = dataclasses.replace(
+        _muscle_reaction(Parameter("k_deep", 1e-3, U.per_min)),
+        membrane=Membrane.BASOLATERAL,
+    )
+    message = _message(_definition(chemistry=[reaction]))
+    assert "DEEP: located in the basolateral membrane of organ 'mu'" in message
+    liver = dataclasses.replace(reaction, organ=Organ.LIVER)
+    assert "membrane" not in _message(_definition(chemistry=[liver]))
+
+
 def test_a_raw_parameter_of_a_custom_reaction_needs_no_domain() -> None:
     """A sbmlutils `Parameter` is an element the model writes itself."""
     reaction = _muscle_reaction(Parameter("k_deep", 1e-3, U.per_min))
