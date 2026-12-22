@@ -348,3 +348,26 @@ def test_the_recovery_in_the_breath_needs_an_exhalation() -> None:
     )
     with pytest.raises(ValueError, match="has no amount 'Abreath_drg'"):
         compose(d)
+
+
+def test_the_applied_oral_doses_are_built_in_the_order_of_the_readouts(
+    tmp_path: Path,
+) -> None:
+    """The states `Aapp_<s>` of several substances have one order.
+
+    The order of the elements of the SBML must not depend on the hash seed of
+    the interpreter: the tracked model of a package is compared with its
+    rebuild. Six substances have 720 orders, so a set does not pass by chance.
+    """
+    sids = [f"drg{k}" for k in "fbeacd"]
+    substances = [dataclasses.replace(simple_drug(), sid=s, name=s) for s in sids]
+    d = definition(
+        sid="dose_order",
+        substances=substances,
+        chemistry=[],
+        routes=[Route.oral(s) for s in sids],
+        readouts=tuple(ids.dose_given(s) for s in sids),
+    )
+    text = build(d, tmp_path).flat_path.read_text(encoding="utf-8")
+    applied = [ids.oral_dose_applied(s) for s in sids]
+    assert sorted(applied, key=lambda sid: text.index(f' id="{sid}"')) == applied

@@ -553,7 +553,10 @@ def intestine_readouts(
     outputs: dict[str, OrganOutput] = {}
     tokens = (None, *ids.GUT_SEGMENTS)
     absorbed: dict[str, str] = {}
-    exported = set(applied)
+    # in the order given, not the one of a set: the order of the elements of
+    # the model must not depend on the hash seed of the interpreter
+    ordered = list(dict.fromkeys(applied))
+    exported = set(ordered)
     given_of: dict[str, str | None] = {}
 
     def oral_dose(s: str) -> str | None:
@@ -570,7 +573,7 @@ def intestine_readouts(
                 )
         return given_of[s]
 
-    for s in exported:
+    for s in ordered:
         oral_dose(s)
     for rid in readouts:
         if rid not in known:
