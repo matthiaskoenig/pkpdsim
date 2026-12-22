@@ -156,6 +156,8 @@ __all__ = [
     "dissolution_shape",
     "dissolution_t50",
     "dissolution_time",
+    "dose_applied",
+    "dose_given",
     "dose_reaction",
     "ec50",
     "efflux_rate",
@@ -281,6 +283,7 @@ __all__ = [
     "rate_ratio",
     "reabsorption_n",
     "reabsorption_threshold",
+    "recovered_fraction",
     "rectal_portal_fraction",
     "ref",
     "regional_absorption_factor",
@@ -1294,6 +1297,42 @@ def exhalation_clearance(s: str) -> str:
 def breath(s: str) -> str:
     """The id of the exhaled amount, `Abreath_<s>` (mmole)."""
     return f"Abreath_{s}"
+
+
+def dose_given(s: str) -> str:
+    """The id of the dose of `s` given until the time, `Adose_<s>` (mmole).
+
+    A readout of the body (`PBPKDefinition.readouts`): the sum over the
+    routes of the substance of what was put into their dose states and what
+    their infusions and devices gave, whether it is applied yet or not; the
+    reference of a recovery (`recovered_fraction`).
+    """
+    return f"Adose_{s}"
+
+
+def dose_applied(s: str) -> str:
+    """The id of the dose of `s` which its dose states of the top model have applied, `Aapplied_<s>` (mmole).
+
+    The integral of the outflows of the intravenous and the depot dose
+    states and of the release of a device, a state of the top model which
+    the given dose `Adose_<s>` reads; the oral dose states are applied by
+    the intestine (`oral_dose_applied`).
+    """
+    return f"Aapplied_{s}"
+
+
+RecoverySink = Literal["urine", "feces", "breath"]
+"""The sinks of a recovered fraction of the dose."""
+
+
+def recovered_fraction(sink: RecoverySink, s: str) -> str:
+    """The id of the fraction of the given dose of `s` recovered in a sink, `Frec_urine_<s>`.
+
+    A readout of the body (`PBPKDefinition.readouts`): the amount of the
+    substance in the urine, the feces or the breath over its given dose
+    `Adose_<s>`, 0 before a dose.
+    """
+    return f"Frec_{sink}_{s}"
 
 
 def breath_rate(s: str) -> str:

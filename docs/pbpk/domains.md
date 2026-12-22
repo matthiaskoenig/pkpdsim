@@ -70,9 +70,9 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 203 |
+| `[0, inf)` | 206 |
 | none | 47 |
-| all kinds | 293 |
+| all kinds | 296 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -268,6 +268,9 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `feces_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `absorbed_amount` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `absorbed_fraction` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `dose_given` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `dose_applied` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `recovered_fraction` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `oral_dose_applied` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `observer` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
 | `concentration` | `[0, inf)` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |

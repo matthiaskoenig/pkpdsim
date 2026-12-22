@@ -108,7 +108,10 @@ from pkpdsim.pbpk.observers import (
     TIME,
     Observer,
     OrganOutput,
+    body_readout_ids,
+    body_readouts,
     definition_observer_objects,
+    dosed_substances,
     formula_symbols,
     intestine_readouts,
     observer_objects,
@@ -578,7 +581,9 @@ def _observer_problems(
         | {str(md.sid) for md in model_definitions}
     )
     symbols_of = _observer_symbols(observers)
-    readouts = readout_ids(s.sid for s in top.definition.substances)
+    readouts = readout_ids(s.sid for s in top.definition.substances) | (
+        body_readout_ids(s.sid for s in top.definition.substances)
+    )
     problems: list[str] = []
     for sid, symbols in symbols_of.items():
         if sid in body:
@@ -673,10 +678,14 @@ def _body(
             top.add(component.body_objects(definition))
     top.routes()
 
-    if definition.readouts and gut is None:
+    sids = [s.sid for s in definition.substances]
+    of_intestine = [r for r in definition.readouts if r in readout_ids(sids)]
+    dosed = dosed_substances(definition.readouts, sids)
+    oral_applied: set[str] = set()
+    if of_intestine and gut is None:
         raise ValueError(
             f"Invalid PBPK definition '{definition.sid}': the readouts "
-            f"{list(definition.readouts)} need an intestine with a lumen (variant "
+            f"{of_intestine} need an intestine with a lumen (variant "
             "'segmented' or 'single_lumen'), the small intestine is a standard "
             "organ."
         )
@@ -703,10 +712,10 @@ def _body(
         started |= applied
         outputs, names = _expose(md, organ, reads.get(organ, {}), boundary.replacements)
         top.exposed |= names
-        if organ is Organ.SMALL_INTESTINE and definition.readouts:
-            outputs |= intestine_readouts(
-                md, definition.readouts, (s.sid for s in definition.substances)
-            )
+        if organ is Organ.SMALL_INTESTINE and (of_intestine or dosed):
+            of_gut = intestine_readouts(md, of_intestine, sids, dosed)
+            oral_applied = {s for s in dosed if ids.oral_dose_applied(s) in of_gut}
+            outputs |= of_gut
         if ids.T_STOMACH in boundary.outputs.values():
             outputs[ids.T_STOMACH] = _STOMACH_TRANSIT
         if outputs:
@@ -737,6 +746,11 @@ def _body(
             "name no species of the model (a species of an organ by its flat id "
             "`<ORGAN>__<species>`, a species of the top model by its id)."
         )
+    top.add(
+        body_readouts(
+            definition.readouts, definition.routes, sids, top.objects, oral_applied
+        )
+    )
     top.add(observer_objects(definition))
     outputs: list[str] = []
     for pd in definition.pd:

@@ -392,14 +392,18 @@ def _intestine_readouts(parameters: Collection[str]) -> set[str]:
 
     The amount absorbed from the lumen `Aabs_<s>` and the oral dose applied
     `Aapp_<s>` of every substance (`Mr_<s>`), of the intestine
-    (`GU__Aabs_<s>`, the readout `Fa_<s>` alone) or of the top model: states
-    which nothing drains, set back at the start as the sinks.
+    (`GU__Aabs_<s>`, the readout `Fa_<s>` alone) or of the top model, and the
+    dose applied by the dose states of the top model `Aapplied_<s>` (the
+    given dose `Adose_<s>`): states which nothing drains, set back at the
+    start as the sinks.
     """
     substances = [
         sid.removeprefix(ids.mr("")) for sid in parameters if sid.startswith(ids.mr(""))
     ]
     locals_ = (
-        f(s) for s in substances for f in (ids.absorbed_amount, ids.oral_dose_applied)
+        f(s)
+        for s in substances
+        for f in (ids.absorbed_amount, ids.oral_dose_applied, ids.dose_applied)
     )
     return {
         sid

@@ -23,7 +23,12 @@ from pkpdsim.pbpk.chemistry import (
 from pkpdsim.pbpk.circadian import Circadian
 from pkpdsim.pbpk.data import load
 from pkpdsim.pbpk.kp import check_kp_method
-from pkpdsim.pbpk.observers import Observer, formula_functions, readout_ids
+from pkpdsim.pbpk.observers import (
+    Observer,
+    body_readout_ids,
+    formula_functions,
+    readout_ids,
+)
 from pkpdsim.pbpk.organ import OrganComponent
 from pkpdsim.pbpk.organs import Organ, Part, Pool, as_member, as_organ_keys
 from pkpdsim.pbpk.pd import PDComponent
@@ -189,13 +194,17 @@ class PBPKDefinition:
             start (an initial assignment), and the observer
             `<id>_delta = <id> - <id>_0`, e.g. the increase of an endogenous
             substance over the value before a dose.
-        readouts: the readouts of the library which the model reads, by id,
-            outputs of the intestine with a lumen: the dissolved amount in
+        readouts: the readouts of the library which the model reads, by id.
+            Outputs of the intestine with a lumen: the dissolved amount in
             the lumen `Alumen_<s>`, the summed fluxes of the absorption
             `Rabs_<s>`, the efflux into the lumen `Reff_<s>` and the loss to
             the feces `Rfeces_<s>` (`ids.lumen_amount`, ...), the amount
             absorbed `Aabs_<s>` and the gross absorbed fraction of the oral
-            dose `Fa_<s>`; a model without readouts has none of them.
+            dose `Fa_<s>`. Readouts of the body: the dose given until the
+            time by all routes of a substance `Adose_<s>` (`ids.dose_given`)
+            and its fraction recovered in the urine, the feces or the breath
+            `Frec_<sink>_<s>` (`ids.recovered_fraction`). A model without
+            readouts has none of them.
         slow_pools: the slow (deep) pools of the tissues (`SlowPool`), one
             per substance: the species `Cslow_<s>` in the merged tissue of
             each of its organs with the exchange
@@ -712,11 +721,14 @@ class PBPKDefinition:
         twice = sorted({r for r in self.readouts if self.readouts.count(r) > 1})
         if twice:
             problems.append(f"duplicate readouts: {twice}")
-        known = readout_ids(s.sid for s in self.substances)
+        known = set(readout_ids(s.sid for s in self.substances)) | set(
+            body_readout_ids(s.sid for s in self.substances)
+        )
         problems += [
             f"readout '{r}' is no readout of the library: `Alumen_<s>`, "
-            "`Rabs_<s>`, `Reff_<s>`, `Rfeces_<s>`, `Aabs_<s>` or `Fa_<s>` of a "
-            "substance of the definition"
+            "`Rabs_<s>`, `Reff_<s>`, `Rfeces_<s>`, `Aabs_<s>` or `Fa_<s>` of the "
+            "intestine, `Adose_<s>`, `Frec_urine_<s>`, `Frec_feces_<s>` or "
+            "`Frec_breath_<s>` of the body, of a substance of the definition"
             for r in dict.fromkeys(self.readouts)
             if r not in known
         ]

@@ -55,7 +55,9 @@ from sbmlutils.factory import (
     Port,
     PortType,
     RateRule,
+    Reaction,
     Sbase,
+    Species,
     UnitDefinition,
     UnitType,
 )
@@ -65,6 +67,7 @@ from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
 from pkpdsim.pbpk.data import load, value
 from pkpdsim.pbpk.organs import Organ, Part, Pool
+from pkpdsim.pbpk.routes import Route
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.formula import math_functions, math_names
@@ -256,8 +259,243 @@ def readout_ids(substances: Iterable[str]) -> dict[str, tuple[str, str]]:
     return {f(s): (what, s) for s in substances for f, what in _READOUT_KINDS}
 
 
+_DEPOT_KINDS: tuple[ids.DepotKind, ...] = (
+    "im",
+    "sc",
+    "rectal",
+    "inhaled",
+    "sublingual",
+    "transdermal",
+    "vaginal",
+)
+"""The kinds of the depot routes, whose dose states the given dose sums."""
+
+_DEVICE_KINDS: tuple[ids.DepotKind, ...] = ("transdermal", "vaginal")
+"""The depot routes of a device, which releases its dose without a dose state."""
+
+_RECOVERY_SINKS: tuple[ids.RecoverySink, ...] = ("urine", "feces", "breath")
+"""The sinks in which a fraction of the dose is recovered."""
+
+_SINK_IDS = {"urine": ids.urine, "feces": ids.feces, "breath": ids.breath}
+"""The id of the amount of a substance in a sink of a recovery."""
+
+
+def body_readout_ids(substances: Iterable[str]) -> dict[str, tuple[str, str]]:
+    """Get the ids of the readouts of the body of substances.
+
+    Args:
+        substances: the substance ids.
+
+    Returns:
+        By readout id (`Adose_<s>`, `Frec_urine_<s>`, `Frec_feces_<s>`,
+        `Frec_breath_<s>`), what it is (`dose` or the sink of the recovery)
+        and its substance.
+    """
+    known: dict[str, tuple[str, str]] = {}
+    for s in substances:
+        known[ids.dose_given(s)] = ("dose", s)
+        for sink in _RECOVERY_SINKS:
+            known[ids.recovered_fraction(sink, s)] = (sink, s)
+    return known
+
+
+def dosed_substances(readouts: Iterable[str], substances: Iterable[str]) -> list[str]:
+    """Get the substances whose given dose the readouts of a definition need.
+
+    Args:
+        readouts: the readouts of the definition (`PBPKDefinition.readouts`).
+        substances: the substance ids of the definition.
+
+    Returns:
+        The substances with the readout `Adose_<s>` or a recovery
+        `Frec_<sink>_<s>`, in the order of the readouts.
+    """
+    known = body_readout_ids(substances)
+    return list(dict.fromkeys(known[r][1] for r in readouts if r in known))
+
+
+def body_readouts(
+    readouts: Sequence[str],
+    routes: Sequence[Route],
+    substances: Sequence[str],
+    objects: Sequence[Sbase],
+    applied: Iterable[str],
+) -> list[Sbase]:
+    """Get the readouts of the body of a definition, elements of the top model.
+
+    The dose of a substance given until the time, `Adose_<s>` (mmole), is
+    what was put into the dose states of its routes and what their infusions
+    and devices gave, whether the body has it yet or not:
+
+    - the dose states of the substance (`IVDOSE_<s>`, `PODOSE_<s>`,
+      `SOLDOSE_<s>`, the dose state of a depot route, mg) over `Mr_<s>`, what
+      is not applied yet;
+    - `Aapplied_<s>`, what the intravenous and the depot dose states have
+      applied, the integral of their outflows (the negative of their rate
+      rules without the infusion `Ri_<s>`, which is an inflow) and of the
+      release of a device, a state of the top model;
+    - `Aapp_<s>`, what the intestine has applied of the oral dose states, an
+      output of the intestine (`intestine_readouts`);
+    - the infusions into the lumen, `Ainfused_<s>_<seg>` over `Mr_<s>`.
+
+    A dose which a route passes on to another dose state (the swallowed part
+    of an inhaled or sublingual dose, into `PODOSE_<s>`) leaves the one and
+    enters the other, so it is counted once. A dose added to a dose state
+    during the simulation (a repeated dose) adds to the given dose, an
+    infusion adds while it runs.
+
+    The recovery `Frec_<sink>_<s>` is the amount of the substance in the
+    urine, the feces or the breath over `Adose_<s>`, 0 before a dose.
+
+    Args:
+        readouts: the readouts of the definition (`PBPKDefinition.readouts`).
+        routes: the routes of the definition.
+        substances: the substance ids of the definition.
+        objects: the objects of the top model, with the dose states of the
+            routes and their rate rules.
+        applied: the substances whose oral dose states the intestine
+            applies, with its output `Aapp_<s>`.
+
+    Returns:
+        The parameters and rules of the readouts.
+
+    Raises:
+        ValueError: naming a readout of a substance without a route, or a
+            recovery in the breath of a substance which is not exhaled.
+    """
+    known = body_readout_ids(substances)
+    requested = [r for r in readouts if r in known]
+    if not requested:
+        return []
+    applied = set(applied)
+    parameters = {str(o.sid) for o in objects if isinstance(o, Parameter)}
+    species = {str(o.sid) for o in objects if isinstance(o, Species)}
+    reactions = {str(o.sid) for o in objects if isinstance(o, Reaction)}
+    rules = {str(o.variable): o for o in objects if isinstance(o, RateRule)}
+    result: list[Sbase] = []
+    problems: list[str] = []
+    for s in dosed_substances(readouts, substances):
+        mr = ids.mr(s)
+        own = [r for r in routes if r.substance == s]
+        if not own:
+            needing = [r for r in requested if known[r][1] == s]
+            problems.append(
+                f"readouts {needing}: the substance '{s}' has no route, so no "
+                "dose is given (the recovery of a metabolite relative to the "
+                f"dose of its parent is an observer over `{ids.dose_given('<parent>')}`)"
+            )
+            continue
+        states = [
+            d
+            for d in (
+                ids.iv_dose(s),
+                ids.po_dose(s),
+                ids.sol_dose(s),
+                *(ids.depot_dose(kind, s) for kind in _DEPOT_KINDS),
+            )
+            if d in parameters
+        ]
+        # the outflows of the dose states of the top model and of the devices
+        outflows = [f"-({rules[d].value}) / {mr}" for d in states if d in rules]
+        if ids.iv_dose(s) in rules:
+            outflows.append(f"{ids.infusion_rate(s)} / {mr}")
+        outflows += [
+            ids.depot_application(kind, s)
+            for kind in _DEVICE_KINDS
+            if ids.depot_application(kind, s) in reactions
+        ]
+        terms = [f"({' + '.join(states)}) / {mr}"] if states else []
+        if outflows:
+            state, rate = ids.dose_applied(s), " + ".join(outflows)
+            name = f"dose applied {s} [mmole]"
+            result += [
+                annotate(
+                    Parameter(
+                        state,
+                        0.0,
+                        U.mmole,
+                        constant=False,
+                        name=name,
+                        sboTerm=_SBO_PARAMETER,
+                        notes="The dose which the dose states of the top model "
+                        "(intravenous, the depot routes) have applied since the "
+                        "start, the integral of their outflows and of the release "
+                        "of a device. A state which nothing drains."
+                        f"\n\n`d{state}/dt = {rate}`",
+                    ),
+                    "dose_applied",
+                ),
+                RateRule(state, rate, U.mmole_per_min, name=name),
+            ]
+            terms.append(state)
+        if s in applied:
+            terms.append(ids.oral_dose_applied(s))
+        terms += [
+            f"{ids.lumen_infused(s, r.segment)} / {mr}"
+            for r in own
+            if r.kind == "lumen" and r.segment is not None
+        ]
+        dose = ids.dose_given(s)
+        formula = " + ".join(terms)
+        result += [
+            annotate(
+                Parameter(
+                    dose,
+                    None,
+                    U.mmole,
+                    constant=False,
+                    name=f"dose given {s} [mmole]",
+                    sboTerm=_SBO_PARAMETER,
+                    notes=f"{_OBSERVER} The dose given until the time by every "
+                    "route of the substance: what is left in its dose states and "
+                    "what they have applied, what its infusions and devices gave. "
+                    "A dose added during the simulation adds to it. A readout of "
+                    f"the definition.\n\n`{dose} = {formula}`",
+                ),
+                "dose_given",
+            ),
+            AssignmentRule(dose, formula, U.mmole, name=f"dose given {s}"),
+        ]
+        for rid in requested:
+            sink, substance = known[rid]
+            if substance != s or sink == "dose":
+                continue
+            amount = _SINK_IDS[sink](s)
+            if amount not in species:
+                problems.append(
+                    f"readout '{rid}': the substance '{s}' has no amount "
+                    f"'{amount}' (it is exhaled with `Excretion(exhalation=...)`)"
+                )
+                continue
+            formula = f"piecewise({amount} / {dose}, {dose} > 0 mmole, 0 dimensionless)"
+            result += [
+                annotate(
+                    Parameter(
+                        rid,
+                        None,
+                        U.dimensionless,
+                        constant=False,
+                        name=f"fraction of the dose {s} recovered in the {sink}",
+                        sboTerm=_SBO_PARAMETER,
+                        notes=f"{_OBSERVER} The amount of the substance in the "
+                        f"{sink} over its given dose `{dose}`, 0 before a dose: the "
+                        "cumulative recovery of the unchanged substance. A readout "
+                        f"of the definition.\n\n`{rid} = {formula}`",
+                    ),
+                    "recovered_fraction",
+                ),
+                AssignmentRule(rid, formula, U.dimensionless),
+            ]
+    if problems:
+        raise ValueError("; ".join(problems) + ".")
+    return result
+
+
 def intestine_readouts(
-    md: ModelDefinition, readouts: Sequence[str], substances: Iterable[str]
+    md: ModelDefinition,
+    readouts: Sequence[str],
+    substances: Iterable[str],
+    applied: Iterable[str] = (),
 ) -> dict[str, OrganOutput]:
     """Add the readouts of a definition to the model definition of its intestine.
 
@@ -290,10 +528,17 @@ def intestine_readouts(
     `Aabs_<s>` and `Aapp_<s>` are states which nothing drains (accumulating
     states, which the equilibration sets back as it sets back the sinks).
 
+    The given dose of the body (`body_readouts`) reads what the intestine
+    has applied of the oral dose states of a substance, the state `Aapp_<s>`,
+    which is then an output of the intestine.
+
     Args:
         md: the model definition of the intestine, changed in place.
-        readouts: the readouts of the definition (`PBPKDefinition.readouts`).
+        readouts: the readouts of the definition (`PBPKDefinition.readouts`),
+            of which those of the intestine are built here.
         substances: the substance ids of the definition.
+        applied: the substances whose applied oral dose `Aapp_<s>` the body
+            reads; one without oral dose states has none.
 
     Returns:
         The outputs by id.
@@ -308,7 +553,28 @@ def intestine_readouts(
     outputs: dict[str, OrganOutput] = {}
     tokens = (None, *ids.GUT_SEGMENTS)
     absorbed: dict[str, str] = {}
+    exported = set(applied)
+    given_of: dict[str, str | None] = {}
+
+    def oral_dose(s: str) -> str | None:
+        """The oral dose given of a substance, its state `Aapp_<s>` built once."""
+        if s not in given_of:
+            given_of[s] = _oral_dose_given(md, s, port=s in exported)
+            if given_of[s] is not None and s in exported:
+                outputs[ids.oral_dose_applied(s)] = OrganOutput(
+                    U.mmole,
+                    f"oral dose applied {s} [mmole]",
+                    "oral_dose_applied",
+                    "Oral dose which the intestine has applied since the start, "
+                    "a state of the ",
+                )
+        return given_of[s]
+
+    for s in exported:
+        oral_dose(s)
     for rid in readouts:
+        if rid not in known:
+            continue  # a readout of the body (`body_readouts`)
         what, s = known[rid]
         lumen = [ids.lumen(s, seg) for seg in tokens if ids.lumen(s, seg) in species]
         if what != "feces" and not lumen:
@@ -341,7 +607,7 @@ def intestine_readouts(
             if what == "absorbed":
                 outputs[rid] = _readout_output(what, s)
                 continue
-            given = _oral_dose_given(md, s)
+            given = oral_dose(s)
             if given is None:
                 problems.append(
                     f"readout '{rid}': the substance '{s}' has no oral route, the "
@@ -397,8 +663,10 @@ def _state(
 ) -> str:
     """Add an amount of the intestine which integrates a rate from 0 (mmole).
 
-    With `port` it is the readout of its id, an output of the intestine.
+    With `port` it is an output of the intestine: the readout of its id
+    (`Aabs_<s>`) or what the given dose of the body reads (`Aapp_<s>`).
     """
+    absorbed = sid.startswith("Aabs_")
     md.parameters = [
         *(md.parameters or []),
         annotate(
@@ -413,6 +681,9 @@ def _state(
                 + (
                     f" {_READOUT_NOTES['absorbed']} A readout of the definition, "
                     "an output of the intestine."
+                    if port and absorbed
+                    else " An output of the intestine, read by the given dose of "
+                    "the body."
                     if port
                     else ""
                 )
@@ -421,7 +692,7 @@ def _state(
                 if port
                 else None,
             ),
-            "absorbed_amount" if sid.startswith("Aabs_") else "oral_dose_applied",
+            "absorbed_amount" if absorbed else "oral_dose_applied",
             organ=Organ.SMALL_INTESTINE,
         ),
     ]
@@ -432,7 +703,7 @@ def _state(
     return sid
 
 
-def _oral_dose_given(md: ModelDefinition, s: str) -> str | None:
+def _oral_dose_given(md: ModelDefinition, s: str, *, port: bool = False) -> str | None:
     """The oral dose of a substance given until the time (mmole), `None` without an oral route.
 
     The dose states of the intestine (`PODOSE_<s>`, `SOLDOSE_<s>`, mg) over
@@ -454,7 +725,7 @@ def _oral_dose_given(md: ModelDefinition, s: str) -> str | None:
         "The oral dose which the intestine has applied: the outflows of the dose "
         "states (the dissolution and the emptying of a tablet, the application "
         "of a solution) since the start.",
-        port=False,
+        port=port,
     )
     states = " + ".join(f"{r.variable} / {mr}" for r in rules)
     return f"({states} + {applied})"

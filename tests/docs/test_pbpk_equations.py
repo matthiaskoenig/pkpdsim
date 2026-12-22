@@ -379,6 +379,7 @@ def breath() -> PBPKDefinition:
             ),
         ],
         routes=[Route.iv("vol"), Route.iv("gas"), Route.iv("trc")],
+        readouts=("Adose_trc", "Frec_breath_trc"),
     )
 
 

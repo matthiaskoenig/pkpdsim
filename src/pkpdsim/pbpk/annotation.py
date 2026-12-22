@@ -1422,6 +1422,24 @@ KINDS: dict[str, Kind] = {
         # it, so drug which returns to the lumen and is absorbed again counts twice
         domain=NONNEGATIVE,
     ),
+    "dose_given": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="amount of the dose given by all routes up to a time",
+        domain=NONNEGATIVE,
+    ),
+    "dose_applied": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="amount of the dose applied from the dose states up to a time",
+        domain=NONNEGATIVE,
+    ),
+    "recovered_fraction": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="fraction of the dose recovered in urine, feces or breath",
+        domain=NONNEGATIVE,
+    ),
     "oral_dose_applied": Kind(
         _P,
         "OUTPUT_PARAMETER",

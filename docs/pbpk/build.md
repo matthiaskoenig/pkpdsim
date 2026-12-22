@@ -147,6 +147,9 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Aabs_<s>` | the amount absorbed from the lumen since the start, the integral of `Rabs_<s>` (mmole), a readout of the intestine | `ids.absorbed_amount(s)` |
 | `Fa_<s>` | the gross absorbed fraction of the oral dose, `Aabs_<s>` over the oral dose given, a readout of the intestine | `ids.absorbed_fraction(s)` |
 | `Aapp_<s>` | the oral dose which the intestine has applied, the integral of the outflows of the dose states (mmole), a local state of the intestine which `Fa_<s>` reads | `ids.oral_dose_applied(s)` |
+| `Adose_<s>` | the dose given until the time by all routes of the substance (mmole), a readout of the body | `ids.dose_given(s)` |
+| `Aapplied_<s>` | the dose which the dose states of the top model have applied (mmole), a state which `Adose_<s>` reads | `ids.dose_applied(s)` |
+| `Frec_urine_<s>` | the fraction of the given dose recovered in a sink (`urine`, `feces`, `breath`), a readout of the body | `ids.recovered_fraction("urine", s)` |
 | `Cbile_<s>` | the concentration in bile | `ids.bile(s)` |
 | `Mr_<s>` | the molecular weight | `ids.mr(s)` |
 | `fu_ref_<s>` | the unbound fraction of the healthy individual (input) | `ids.fu_ref(s)` |
