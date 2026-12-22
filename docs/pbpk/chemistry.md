@@ -114,6 +114,70 @@ PRMBIL: Cic_prm -> Cbile_prm = f_abcc2 * fimp_abcc2 * f_functional * PRMBIL_k * 
 
 The parameters of a process are constants of its organ with the process id as prefix (`DRG2M_Vmax`, `DRG2M_Km`, `PRFEL_k`, `HILEL_n`), so a fit of a Vmax uses the flat id `LI__DRG2M_Vmax`, as the hand-written models do. The tubular share is the constant `f_tubular` of the kidney (`KI__f_tubular`), with its provenance in the notes; an experiment may set it to test another hypothesis.
 
+## Carriers
+
+A metabolite such as glucose or lactate does not cross the membrane of a cell passively: a carrier moves it along its gradient (facilitated diffusion), in both directions, and it saturates. Three options of the library describe it, each on its own.
+
+`ReversibleMM(vmax, km, keq=1.0, km_product=None)` is the rate law of a reversible carrier, a `kinetics` of a `Transport` next to the one-directional `FirstOrder`, `MM` and `Hill`: the net flux follows the gradient of the unbound concentrations across the membrane, `S` on the side the direction starts from (the interstitium of an influx) and `P` on the other,
+
+```
+v = Vmax * V<o> / Km * (S - P / Keq) / (1 + S / Km + P / Km_product)
+```
+
+with the equilibrium constant `Keq` (`<p>_Keq`, 1 for facilitated diffusion, where the unbound concentrations are equal at equilibrium) and the Michaelis constant of the other side `Km_product` (`<p>_Km_product`, the `km` of both sides without it). The reaction is reversible in the model, the direction of the transport is the direction of a positive rate. An inhibitor of the protein acts as on a one-directional transport, a competitive one on both Michaelis terms. A reversible carrier of the basolateral membrane is available in every organ, one of the apical membrane where the other side is a compartment with a concentration (the lumen of the intestine, the filtrate of the nephron kidney); the bile and the urine of the standard organs are cumulative sinks, which a reversible carrier cannot read.
+
+`Transport(..., regulation=formula)` scales the capacity of a transport with a state of its organ: a dimensionless formula over the ids of the organ (its species, compartments and parameters, the species and parameters of its custom reactions, constants of the top model) which multiplies the rate. This is the translocation of GLUT4, whose capacity in the muscle follows the fraction of the carrier in the membrane, a state which a custom reaction of the muscle moves with insulin. The species which the formula reads are modifiers of the reaction. The zonated liver reads the ids of each zone; a regulation is not available for a transport of the intestine and cannot read a species of the body (a blood pool), for which the plasma of the organ `Cpl_<s>` stands.
+
+`Kp(..., carriers={Organ.LIVER, Organ.MUSCLE})` names the organs whose cells a substance enters by its transports only ([Substances](substances.md#tissue-distribution)): the substance has the full form there, the passive exchange of the cell membrane is zero (`PS_<s> = 0`, no `ps` and no share of `ftissue`), and each of these organs needs a transport of the substance.
+
+```python
+from pkpdsim.pbpk import (
+    Direction,
+    Kp,
+    Membrane,
+    Organ,
+    ReversibleMM,
+    Substance,
+    Transport,
+    U,
+    Value,
+)
+
+cells = {Organ.LIVER, Organ.MUSCLE}
+glucose = Substance(
+    "glc",
+    name="glucose",
+    mr=180.16,
+    distribution=Kp(organs=cells, overrides=dict.fromkeys(cells, 0.8), carriers=cells),
+)
+glut2 = Transport(
+    "GLUT2",
+    Organ.LIVER,
+    "glc",
+    Direction.INFLUX,
+    Membrane.BASOLATERAL,
+    ReversibleMM(vmax=Value(1.0, U.mmole_per_min_l), km=Value(42.0, U.mM)),
+    protein="SLC2A2",
+)
+glut4 = Transport(
+    "GLUT4",
+    Organ.MUSCLE,
+    "glc",
+    Direction.INFLUX,
+    Membrane.BASOLATERAL,
+    ReversibleMM(vmax=0.5, km=5.0, keq=2.0, km_product=10.0),
+    protein="SLC2A4",
+    regulation="GLUT4_membrane / GLUT4_total",
+)
+```
+
+```equations title="a reversible carrier of the liver and a regulated one of the muscle (cells by carriers only)"
+GLUT2: Cis_glc -> Cic_glc = f_slc2a2 * f_functional * GLUT2_Vmax * Vli / GLUT2_Km * (fu_glc / K_int_pls_glc * Cis_glc - fu_glc / K_cell_pls_glc * Cic_glc / GLUT2_Keq) / (1 + fu_glc / K_int_pls_glc * Cis_glc / GLUT2_Km + fu_glc / K_cell_pls_glc * Cic_glc / GLUT2_Km)
+GLUT4: Cis_glc -> Cic_glc = GLUT4_membrane / GLUT4_total * f_slc2a4 * GLUT4_Vmax * Vmu / GLUT4_Km * (fu_glc / K_int_pls_glc * Cis_glc - fu_glc / K_cell_pls_glc * Cic_glc / GLUT4_Keq) / (1 + fu_glc / K_int_pls_glc * Cis_glc / GLUT4_Km + fu_glc / K_cell_pls_glc * Cic_glc / GLUT4_Km_product)
+```
+
+`GLUT4_membrane` and `GLUT4_total` are a species and a parameter of a custom reaction of the muscle (the translocation). At equilibrium the unbound concentrations are in the ratio `Keq`, and the carrier conserves the mass (`tests/pbpk/test_carriers.py`). The passive exchange `J_ic_<s>` of the cell membrane stays in the model with `PS_<s> = 0`, so an experiment can open it.
+
 ## Shared capacities
 
 Two processes of an organ may share a capacity: two transporters of one substrate whose capacities have a fixed ratio (the protein abundance times the in vitro Vmax), of which one is fitted. The process takes its constant as a ratio of the same constant of the other process, `RateOf(process, factor)`, for the `vmax` of `MM` and `Hill` and the `k` of `FirstOrder`:

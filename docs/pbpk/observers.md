@@ -201,13 +201,17 @@ ml_per_min_1p73m2 | creatinine clearance [ml/min/1.73 m²]
 
 ## An element of an organ for a PD component or an observer
 
-A PD component reads the elements of the top model through its input ports (`PDComponent.inputs`), an observer through the ids of its formula; an element of an organ is local to its submodel and no element of the top model. An input or an observer which names an element of an organ by its flat id reads it all the same, by one rule: `PDComponent(model, inputs={"C_ged": "LI__Cic_ged"}, outputs={})` reads the concentration in the cells of the liver, as an imaging signal of the liver does, and so does `Observer("Cli_ged", "LI__Cic_ged", U.mM, "liver cells")`. The organ exposes the element as an output, a parameter of the organ with the assignment rule of the element, which replaces the parameter of the top model `ids.organ_species` gives (the organ token after the prefix of the local id, `C`, `Cu_` or `A`), as the outflow `Cout_<o>_<s>` of an organ does; the component and the observer read that parameter, one output for both. The elements an organ exposes:
+A PD component reads the elements of the top model through its input ports (`PDComponent.inputs`), an observer through the ids of its formula; an element of an organ is local to its submodel and no element of the top model. An input or an observer which names an element of an organ by its flat id reads it all the same, by one rule: `PDComponent(model, inputs={"C_ged": "LI__Cic_ged"}, outputs={})` reads the concentration in the cells of the liver, as an imaging signal of the liver does, and so does `Observer("Cli_ged", "LI__Cic_ged", U.mM, "liver cells")`. The organ exposes the element as an output, a parameter of the organ with the assignment rule of the element, which replaces a parameter of the top model (for a species of the id scheme the organ token after the prefix of the local id, `C`, `Cu_` or `A`, `ids.organ_species`; for every other element the organ token after its id, `ids.organ_element`), as the outflow `Cout_<o>_<s>` of an organ does; the component and the observer read that parameter, one output for both. The elements an organ exposes:
 
 | element of the organ | local id | id of the top model | unit |
 |---|---|---|---|
 | a concentration species | `C<part>_<s>` (`Cic_ged`) | `C<o>_<part>_<s>` (`Cli_ic_ged`) | mM |
 | an unbound concentration | `Cu_<part>_<s>` (`Cu_ic_ged`) | `Cu_<o>_<part>_<s>` (`Cu_li_ic_ged`) | mM |
 | an amount species (`hasOnlySubstanceUnits`, a pool of a custom reaction) | `A<x>` (`Apool_crtn`) | `A<o>_<x>` (`Amu_pool_crtn`) | of the species (mmole) |
+| the rate of a reaction | `<reaction>` (`DRG2M`, `J_ic_<s>`) | `J_<o>_<reaction>` (`J_li_DRG2M`) | mmole/min |
+| a species of a custom reaction under an id of its own | `<id>` (`glc6p`, `GLUT4_membrane`) | `<id>_<o>` (`glc6p_li`) | mM, an amount in its unit |
+| a parameter: the variable of a rule of a custom reaction, a constant of the organ or of a reaction | `<id>` (`gamma`, `DRG2M_Vmax`) | `<id>_<o>` (`gamma_li`) | of the parameter |
+| a compartment | `V<part>` (`Vic`, `Vlumen_st` of the intestine) | `V<part>_<o>` (`Vic_li`, `Vlumen_st_gu`) | litre |
 
 The element keeps its id in the flat model (`LI__Cic_ged`), the flat model has one assignment rule more, in the liver:
 
@@ -217,7 +221,7 @@ C<o>_ic_<s> = Cic_<s>
 
 In the flat model it is `Cli_ic_<s> = LI__Cic_<s>`. The unbound concentration is that of the organ, `fu/K*C` of the part (see [Standard organ](organ.md#kp-and-fu)), the input of a PD effect on the unbound drug in an organ.
 
-The build refuses an input or an observer which names no species and no unbound concentration of a built organ (a compartment, a parameter, an unknown species), a species which the organ reads from the body (a pool species, read it in the top model) and a species whose id is not of the id scheme (a concentration which is no `C...`, an amount which is no `A...`), naming the reader and the reason; an id with the prefix of an organ which is not built is an unknown id of the body. A component or an observer which reads only the top model adds nothing to the organs.
+The output has the unit of its element, so the units of an observer and of the input port of a component are checked against it with the flat model: an observer in mM of a volume fails the build. The build refuses an input or an observer which names no element of a built organ (an unknown id) and an element which the organ reads from the body (a pool species, the organ volume `V<o>`, a constant of the top model: read it in the top model, the message names its id), naming the reader and the reason; an id with the prefix of an organ which is not built is an unknown id of the body. A component or an observer which reads only the top model adds nothing to the organs.
 
 ## Readouts of the intestine
 

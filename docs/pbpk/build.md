@@ -166,6 +166,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `<sid>_k` | the clearance of a plasma reaction per litre of plasma (1/min) | |
 | `<sid>_Vmax`, `<sid>_Km` | the saturable rate law of a plasma reaction (mmole/min/l, mM) | |
 | `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
+| `gamma_<o>` | a parameter, a compartment or a species under an id of its own of an organ which a PD component or an observer reads, `<id>_<o>` (`Vic_li`), an output of the organ | `ids.organ_element(o, "gamma")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
 | `Kbc_<s>` | the blood cell to plasma coefficient | `ids.kbc(s)` |
