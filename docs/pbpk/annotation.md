@@ -140,6 +140,8 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | weight of a tissue in the arm vein sampling site | `PHYSIOLOGICAL_PARAMETER` |
 | urinary excretion rate (amount of compound per time) | `OUTPUT_PARAMETER` |
 | rate of a reaction of an organ (amount of compound per time) | `OUTPUT_PARAMETER` |
+| value of a parameter of an organ, read outside of it | `OUTPUT_PARAMETER` |
+| volume of a compartment of an organ, read outside of it | `OUTPUT_PARAMETER` |
 | amount given by an intravenous infusion up to a time | `OUTPUT_PARAMETER` |
 | intestinal absorption rate (amount of compound per time) | `OUTPUT_PARAMETER` |
 | intestinal efflux rate into the lumen (amount of compound per time) | `OUTPUT_PARAMETER` |

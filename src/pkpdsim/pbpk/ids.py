@@ -244,6 +244,7 @@ __all__ = [
     "mucosa_unbound",
     "mucosa_volume",
     "oral_dose_applied",
+    "organ_element",
     "organ_flow",
     "organ_flow_factor",
     "organ_flux",
@@ -1055,6 +1056,19 @@ def organ_species(organ: Organ, local: str) -> str:
     if local.startswith("Cu_"):
         return f"Cu_{organ.value}_{local.removeprefix('Cu_')}"
     return f"{local[0]}{organ.value}_{local[1:]}"
+
+
+def organ_element(organ: Organ, local: str) -> str:
+    """The id of the top model of an element of an organ outside the scheme of `organ_species`.
+
+    A parameter of an organ (the variable of a rule of a custom reaction, a
+    constant), a compartment, or a species which a custom reaction brings
+    under an id of its own, which a PD component or an observer reads: the
+    organ exposes it as an output, which replaces this parameter of the top
+    model, `<id>_<o>`: `gamma_li` of `LI__gamma`, `Vic_li` of `LI__Vic`,
+    `glc6p_li` of `LI__glc6p`.
+    """
+    return f"{local}_{organ.value}"
 
 
 def organ_flux(organ: Organ, local: str) -> str:

@@ -454,10 +454,11 @@ def test_observer_with_unknown_symbol_is_rejected() -> None:
 
 
 def test_observer_with_an_organ_id_which_is_not_exposed_is_rejected() -> None:
-    """An organ exposes its species (`LI__Cpl_api`) to an observer, no other element (`LI__Vpl`)."""
+    """An organ exposes its elements (`LI__Cpl_api`, `LI__Vpl`) to an observer, nothing unknown."""
     _definition(observers=[Observer("x", "LI__Cpl_api", U.mM, "x")]).validate()
-    observer = Observer("x", "LI__Vpl", U.mM, "x")
-    with pytest.raises(ValueError, match="'LI__Vpl', which is no species"):
+    _definition(observers=[Observer("x", "LI__Vpl", U.litre, "x")]).validate()
+    observer = Observer("x", "LI__Vnope", U.litre, "x")
+    with pytest.raises(ValueError, match="'LI__Vnope', which is no species"):
         _definition(observers=[observer]).validate()
 
 

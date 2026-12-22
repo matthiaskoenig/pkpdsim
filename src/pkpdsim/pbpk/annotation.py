@@ -1325,6 +1325,21 @@ KINDS: dict[str, Kind] = {
         requested="rate of a reaction of an organ (amount of compound per time)",
         domain=REAL,
     ),
+    # a parameter or a compartment of an organ which a PD component or an
+    # observer reads, exposed by the organ: a quantity of a custom reaction
+    # (the phosphorylation state of an enzyme) has no sign the library knows
+    "organ_parameter": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="value of a parameter of an organ, read outside of it",
+        domain=REAL,
+    ),
+    "organ_compartment": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="volume of a compartment of an organ, read outside of it",
+        domain=NONNEGATIVE,
+    ),
     "plasma_concentration": Kind(_P, "CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE),
     "free_concentration": Kind(
         _P, "UNBOUND_CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE
