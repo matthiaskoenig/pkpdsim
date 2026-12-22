@@ -99,7 +99,11 @@ from pkpdsim.pbpk.substance import (
     ThresholdReabsorption,
 )
 from pkpdsim.pbpk.units import UNIT_LABELS, axis, unit_label
-from pkpdsim.pbpk.variants.intestine import SegmentedIntestine, SingleLumen
+from pkpdsim.pbpk.variants.intestine import (
+    SegmentedIntestine,
+    SingleLumen,
+    SingleLumenLossWarning,
+)
 from pkpdsim.pbpk.variants.kidney_nephron import NephronKidney
 from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
 from pkpdsim.pbpk.variants.liver_zonated import ZonatedLiver
@@ -237,6 +241,7 @@ __all__ = [
     "SegmentedIntestine",
     "Sex",
     "SingleLumen",
+    "SingleLumenLossWarning",
     "SlowPool",
     "Source",
     "Species",

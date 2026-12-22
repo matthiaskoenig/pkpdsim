@@ -136,6 +136,7 @@ __all__ = [
     "depot_site",
     "dissolution_inputs",
     "dissolution_rate",
+    "formulation",
     "inhaled_split",
     "is_enteric",
     "is_weibull",
@@ -576,7 +577,7 @@ def _given(
 _SBO_PARAMETER = SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER
 
 
-def _formulation(route: Route) -> Formulation:
+def formulation(route: Route) -> Formulation:
     """The formulation of a tablet, the first order dissolution of the data by default."""
     if route.formulation is not None:
         return route.formulation
@@ -596,7 +597,7 @@ class _DissolutionParameter(NamedTuple):
 def _dissolution_table(route: Route) -> list[_DissolutionParameter]:
     """The parameters of the dissolution of a tablet with their values and texts."""
     s = route.substance
-    f = _formulation(route)
+    f = formulation(route)
     P = _DissolutionParameter
     if isinstance(f, WeibullDissolution):
         return [
@@ -692,13 +693,13 @@ def dissolution_inputs(route: Route) -> list[tuple[str, UnitDefinition, str]]:
 
 def dissolution_reads_fed(route: Route) -> bool:
     """Check whether the dissolution of a tablet depends on the fed state."""
-    f = _formulation(route)
+    f = formulation(route)
     return not isinstance(f, WeibullDissolution) and f.fed is not None
 
 
 def is_enteric(route: Route) -> bool:
     """Check whether a tablet is enteric-coated (it does not dissolve in the stomach)."""
-    f = _formulation(route)
+    f = formulation(route)
     return not isinstance(f, WeibullDissolution) and f.enteric
 
 
@@ -720,7 +721,7 @@ def dissolution_rate(route: Route, undissolved: str, age: str) -> tuple[str, boo
         it an assignment rule).
     """
     s = route.substance
-    f = _formulation(route)
+    f = formulation(route)
     k = f"{ids.dissolution(s)} / 60 min_per_hr"
     if isinstance(f, FirstOrderDissolution) and f.release is not None:
         k += f" * {ids.dissolution_release_factor(s)}"

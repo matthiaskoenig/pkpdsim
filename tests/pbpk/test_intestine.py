@@ -1584,3 +1584,82 @@ def test_the_fraction_absorbed_of_a_substance_which_only_the_bile_brings(
     assert any("drg_m" in r and "abs" in r.lower() for r in reactions), (
         "the bile brings it back but the lumen does not absorb it"
     )
+
+
+def _single(
+    sid: str, route: Route, intestine: SingleLumen, tmp_path: Path
+) -> CoreRunner:
+    """The drug with one oral route on a single lumen."""
+    d = _definition(
+        sid,
+        routes=[route],
+        variants=Variants(organs={Organ.SMALL_INTESTINE: intestine}),
+    )
+    return _build(tmp_path, d)
+
+
+@pytest.mark.parametrize(
+    ("route", "ka"),
+    [
+        (Route.oral(S, FirstOrderDissolution(k=0.4)), 20.0),
+        (Route.oral(S, FirstOrderDissolution(k=2.0, release=0.5)), 1.0),
+        (Route.oral(S, WeibullDissolution(t50=60.0, shape=1.5, lag=10.0)), 5.0),
+        (Route.oral_solution(S), 1.0),
+    ],
+    ids=["slow_dissolution", "release", "weibull", "solution"],
+)
+def test_the_transit_of_the_single_lumen_takes_a_part_of_the_dose(
+    route: Route, ka: float, tmp_path: Path
+) -> None:
+    """The feces get what the transit takes before dissolution and absorption.
+
+    The undissolved tablet moves with the transit of the one lumen as the
+    dissolved drug does: `single_lumen_fractions` states the absorbed
+    fraction, `kdis/(kdis + 1/T) * ka/(ka + 1/T)` of a first order
+    dissolution, which the build warns of. A slow dissolution loses 45 % of
+    the dose even when the absorption is fast.
+    """
+    from pkpdsim.pbpk.variants.intestine import (
+        SingleLumenLossWarning,
+        single_lumen_fractions,
+    )
+
+    intestine = SingleLumen(ka={S: Value(ka, U.per_hr)})
+    expected = single_lumen_fractions([route], intestine.ka, "intestine_human")[
+        (route.kind, S)
+    ]
+    if route.formulation == FirstOrderDissolution(k=0.4):
+        t = 192.0
+        assert expected == pytest.approx(
+            (0.4 / 60) / (0.4 / 60 + 1 / t) * (ka / 60) / (ka / 60 + 1 / t), rel=1e-12
+        )
+        assert expected == pytest.approx(0.5528, abs=1e-4)
+    with pytest.warns(SingleLumenLossWarning, match=f"{S}: the single lumen absorbs"):
+        r = _single("loss", route, intestine, tmp_path)
+    dose = ids.po_dose(S) if route.kind == "oral" else ids.sol_dose(S)
+    r[dose] = 10.0
+    r.simulate(0, 6 * DAY, 50)
+    given = 10.0 / r[ids.mr(S)]
+    assert r[ids.feces(S)] / given == pytest.approx(1.0 - expected, rel=2e-4)
+    assert total_amount(r, S) + total_amount(r, M) + dose_amount(r, S) == (
+        pytest.approx(given, rel=1e-6)
+    )
+
+
+def test_the_single_lumen_does_not_warn_of_an_accepted_or_small_loss(
+    tmp_path: Path, recwarn: pytest.WarningsRecorder
+) -> None:
+    """`transit_loss` accepts the loss with a reason; a fast dose is not warned of."""
+    from pkpdsim.pbpk.variants.intestine import SingleLumenLossWarning
+
+    slow = Route.oral(S, FirstOrderDissolution(k=0.4))
+    accepted = SingleLumen(transit_loss={S: "the tablet is not absorbed completely"})
+    _single("accepted", slow, accepted, tmp_path / "accepted")
+    fast = Route.oral(S, FirstOrderDissolution(k=60.0))
+    _single("fast", fast, SingleLumen(ka={S: Value(60.0, U.per_hr)}), tmp_path / "fast")
+    assert not [w for w in recwarn if issubclass(w.category, SingleLumenLossWarning)]
+    with pytest.raises(ValueError, match=r"transit_loss of .* has no reason"):
+        SingleLumen(transit_loss={S: " "})
+    unknown = SingleLumen(transit_loss={"other": "reason"})
+    with pytest.raises(ValueError, match="transit_loss: 'other' is no substance"):
+        _single("unknown", slow, unknown, tmp_path / "unknown")

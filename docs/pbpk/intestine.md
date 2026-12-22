@@ -361,6 +361,25 @@ A substance which is not named keeps the flow-limited mucosa and nothing is crea
 
 `Variants(organs={Organ.SMALL_INTESTINE: "single_lumen"})` replaces the segments with one lumen, the fluid of the small intestine (105 ml, transit time 192 min): the first order absorption of most hand-written models, from the same interface. The lumen absorbs with `ka_<s>`, of which the fraction `fabs_<s>` enters the body and the rest the feces, and it keeps a physiological transit into the feces, so the fraction absorbed is `Fa = fabs*ka/(ka + 1/T)`: the fitted absorption constants of the hand-written models (which had no transit) do not carry over unchanged, a refit is expected anyway.
 
+### What the single lumen can and cannot describe
+
+The single lumen is one well-stirred compartment, the fluid of the small intestine, which empties into the feces with its transit time `T` (192 min). Everything in it moves with this transit, the undissolved tablet as the dissolved drug: it has no stomach which holds a dose back and no large intestine behind it, so what has not dissolved and has not been absorbed when the transit takes it is lost. The fraction of a dose which enters the body is therefore
+
+| dose | fraction absorbed |
+| --- | --- |
+| oral solution | `fabs * ka/(ka + 1/T)` |
+| tablet, first order dissolution | `fabs * kdis/(kdis + 1/T) * ka/(ka + 1/T)` |
+| tablet, dose-dependent dissolution | at most that of its rate of a small dose |
+| tablet, Weibull dissolution | `fabs * ka/(ka + 1/T)` times the dissolved fraction `F(t)` averaged over the tablet which leaves at `t`, `exp(-t/T)/T` |
+
+At the defaults (`ka` 1 1/hr, `Ka_dis` 2 1/hr) a solution loses 24 % and a tablet 34 % of the dose to the feces before `fabs`. The single lumen can describe an incomplete absorption with one rate and one fraction, which is what its `ka_<s>` and `fabs_<s>` are fitted for. It cannot describe
+
+- a dose which is absorbed completely, unless dissolution and absorption are fast against the transit (`ka` and `kdis` of 30 1/hr leave 2 % in the feces);
+- a slow first order "dissolution" which stands for the gastric emptying, as the hand-written models have it: `Ka_dis` 0.4 1/hr loses 44 % of the dose whatever `ka` is, since the tablet leaves the one lumen before it dissolves. The stomach of the segmented intestine holds the dose (`SegmentedIntestine(t_stomach=...)` with `Route.oral_solution`, or a tablet which empties undissolved and dissolves on its way);
+- absorption in the colon, a lag by the stomach, the fed state, an enteric coating, a regional profile or a conversion in the lumen.
+
+`single_lumen_fractions(routes, ka, table)` of `pkpdsim.pbpk.variants.intestine` returns the fractions of the table for the oral routes of a definition. The build warns with a `SingleLumenLossWarning` when the transit takes more than `SINGLE_LUMEN_LOSS` (10 %) of an oral dose, naming the substance, the fraction and its terms; a model which means the loss names the substance with its reason, `SingleLumen(transit_loss={"api": "30 % of the tablet are recovered unchanged in the feces"})`, and is not warned of. Nothing in the SBML changes by either.
+
 ## Readouts
 
 The lumen and the fluxes of the intestine are spread over its segments; a model which reads their sums names them in `PBPKDefinition.readouts`, and the intestine adds each as an output, as the kidney adds `Rurine_<s>`: the dissolved amount in the lumen `Alumen_<s>`, the summed fluxes of the absorption `Rabs_<s>`, of the efflux into the lumen `Reff_<s>` and of the loss to the feces `Rfeces_<s>`, the amount absorbed `Aabs_<s>` and the gross absorbed fraction of the oral dose `Fa_<s>` (absorbed from the lumen over the oral dose given, before the first pass, above the bioavailability), the same ids for the segmented intestine and the single lumen (see [Observers](observers.md#readouts-of-the-intestine)). A model without readouts has none of them.
@@ -385,6 +404,7 @@ Every substance has the amounts in urine `Aurine_<s>` and feces `Afeces_<s>` (co
 
 - A conversion in the lumen is first order (`LumenConversion`): a saturable or enzyme-limited conversion in the lumen is not available, a custom reaction of the intestine is refused.
 - The single lumen has no segments: `SingleLumen(regional=...)` and `SingleLumen(conversions=...)` are refused with a message, a regional profile and the conversions in the lumen need the segmented intestine.
+- The single lumen loses what its transit takes before dissolution and absorption, the undissolved tablet included ([What the single lumen can and cannot describe](#what-the-single-lumen-can-and-cannot-describe)): a completely absorbed dose and a dissolution which stands for the gastric emptying need the segmented intestine.
 - A regional profile is given to a substance with an oral route (as `fabs` and `f_ka_colon`): the product of a conversion without an oral route absorbs with `ka_<m>*f_area_<seg>` only.
 - Only CYP3A4 has an expression profile along the intestine; every other protein is placed by mucosa volume over the small intestine, so a process expressed in the colon needs expression data (or a hook for the large intestine). The pH of the segments is data no process reads.
 - The mucosa has no basolateral transporter: a basolateral transport of the small intestine is refused, the enterocytes exchange with the mucosal blood passively (flow-limited, or through the permeability of `mucosa_ps`). A permeability-limited mucosa is a passive permeability; a drug taken up into the enterocytes by a basolateral transporter needs one.
