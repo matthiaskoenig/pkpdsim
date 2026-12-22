@@ -37,8 +37,8 @@ keywords = [
 dependencies = [
     "sbmlutils[antimony]>=0.31.0",
     "pymetadata>=0.10.0",
-    "sbmlsim[reports]>=0.88.0",
-    "sbmlsim-core>=0.103.0",
+    "sbmlsim[reports]>=0.89.0",
+    "sbmlsim-core>=0.105.0",
     "pkpdutils>=2.1.1",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
@@ -55,11 +55,11 @@ pkdb = [
     "pkdb>=0.12.23",
 ]
 io = [
-    "sbmlsim[io]>=0.88.0",
+    "sbmlsim[io]>=0.89.0",
 ]
 pdf = [
     "cairosvg>=2.8.2",
-    "sbmlsim[pdf]>=0.88.0",
+    "sbmlsim[pdf]>=0.89.0",
 ]
 dev = [
     "pkpdsim[io,pdf,pkdb]",
