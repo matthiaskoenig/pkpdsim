@@ -109,6 +109,7 @@ class ModelContent:
             (`PBPKDefinition.readouts`); the others are not in its build.
         bile: the substances excreted into the bile.
         urine: the substances excreted into the urine.
+        breath: the substances exhaled with the breath.
         pd: the PD components as (id, reads, sets).
     """
 
@@ -125,6 +126,7 @@ class ModelContent:
     readouts: tuple[str, ...]
     bile: tuple[str, ...]
     urine: tuple[str, ...]
+    breath: tuple[str, ...]
     pd: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
 
     @classmethod
@@ -193,6 +195,11 @@ class ModelContent:
             readouts=tuple(definition.readouts),
             bile=tuple(f.bile),
             urine=tuple(s.sid for s in definition.substances if s.excretion.urine),
+            breath=tuple(
+                s.sid
+                for s in definition.substances
+                if s.excretion.exhalation is not None
+            ),
             pd=tuple(
                 (pd.model.sid, tuple(pd.inputs.values()), tuple(pd.outputs.values()))
                 for pd in definition.pd

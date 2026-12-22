@@ -6,6 +6,7 @@ __all__ = [
     "BILE",
     "BLOOD",
     "BONE",
+    "BREATH",
     "FAT",
     "FECES",
     "ICON_INK",
@@ -37,6 +38,8 @@ THORAX = "#e2c3b8"
 PORTAL = "#6b4fa0"
 BILE = "#3f8f55"
 URINE = "#c7a200"
+BREATH = "#0b6e8a"
+"""The exhalation of the lung into the breath."""
 FECES = "#7a5a3a"
 ORAL = "#d0731f"
 IV = "#555555"

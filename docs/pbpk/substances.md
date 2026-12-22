@@ -142,6 +142,63 @@ deep = SlowPool("mrk", frozenset({Organ.MUSCLE}), k=1e-2, kp=0.15, source="plasm
 
 `Excretion(urine=True)` filters the unbound plasma concentration in the kidney, `fu*GFR*C_p`, into `Aurine_<s>`; `fraction_reabsorbed` (`f_reabsorbed_<s>`) returns a fraction of the filtrate, so the renal clearance without transport is `fu*GFR*(1 - f_reabsorbed)`. A reabsorption up to a renal threshold (creatine, glucose) is `reabsorption=ThresholdReabsorption(threshold, n)` instead of the constant fraction (`reab_threshold_<s>` in mM, a concentration of the filtrate, and `reab_n_<s>`): the reabsorbed fraction `1/(1 + (fu*C/threshold)^n)^(1/n)` takes almost all of the filtrate below the threshold and approaches the transport maximum `GFR*threshold` above it, never more than the filtration (see [Standard organ](organ.md#threshold-reabsorption)); `validate` refuses it without urinary excretion, with a `fraction_reabsorbed` other than 0 and with constants which are not positive or not in mM and dimensionless. Tubular secretion and transporter-mediated reabsorption are transport chemistry of the kidney (the standard kidney refuses an uptake from the cumulative urine; a reabsorption by a transporter needs the [nephron kidney](variants.md#nephron-kidney)). The fecal excretion is what leaves the last lumen segment of the intestine.
 
+`Excretion(exhalation=Exhalation(...))` exhales the substance in the lung: the plasma leaving the lung loses it into the breath with the clearance `CLexh_<s>` (l/min), `CLexh_<s>*Cpl_<s>` into the exhaled amount `Abreath_<s>` (see [Standard organ](organ.md#lung)). Exactly one of two values states the clearance. `Exhalation(partition=Kba)` is the blood to air partition coefficient of a volatile substance (`Kba_<s>`): the alveolar air is in equilibrium with the blood leaving the lung and the alveolar ventilation `Qalv` of the [physiology](physiology.md#respiration) carries it out, `CLexh_<s> = Qalv*BP/Kba_<s>` with the blood to plasma ratio of the substance (`BP_<s>` with erythrocytes in equilibrium, `1 - HCT` without erythrocytes). `Exhalation(clearance=...)` is the clearance of the plasma itself, a number, a fitted `Value` or a `Formula`: a tracer of an endogenous gas is exhaled with the production of the gas at its enrichment in the plasma, the production over the concentration of the unlabelled gas, e.g. 13C-CO2 with `Formula("P_CO2 / CO2_pl", U.l_per_min)`, the CO2 production `P_CO2` of the library over the total CO2 of the plasma, a parameter of the model. The two are one law, since the production of a gas is the alveolar ventilation times its alveolar concentration. `validate` refuses an exhalation with both or neither, a value which is not positive or not in its unit (dimensionless, l/min), and a partition coefficient with kinetic erythrocytes (no constant blood to plasma ratio) or in a laboratory animal (the respiration of the library is the human one; an animal states the clearance). A substance with a generated steady state is refused with an exhalation, which that steady state does not include.
+
+```python
+from pkpdsim.pbpk import (
+    NONNEGATIVE,
+    Excretion,
+    Exhalation,
+    Formula,
+    Kp,
+    ModelParameter,
+    PBPKDefinition,
+    Route,
+    Substance,
+    U,
+)
+
+# a volatile anaesthetic, exhaled by its blood to air partition coefficient
+volatile = Substance(
+    "vol",
+    "volatile drug",
+    mr=184.5,
+    distribution=Kp(2.0, ftissue=5.0),
+    excretion=Excretion(exhalation=Exhalation(partition=1.4)),
+)
+# 13C-CO2, exhaled with the CO2 production of the body
+tracer = Substance(
+    "co2c13",
+    "13C-CO2",
+    mr=45.0,
+    distribution=Kp(0.6, ftissue=5.0),
+    excretion=Excretion(
+        exhalation=Exhalation(clearance=Formula("P_CO2 / CO2_pl", U.l_per_min))
+    ),
+)
+breath = PBPKDefinition(
+    sid="breath_body",
+    substances=[volatile, tracer],
+    parameters=[
+        ModelParameter(
+            "CO2_pl", 25.0, U.mM, name="total CO2 of the plasma", domain=NONNEGATIVE
+        )
+    ],
+    routes=[Route.iv("vol"), Route.iv("co2c13")],
+)
+breath.validate()
+```
+
+<!-- generated: figures-substances-4 (scripts/visual/docs_figures.py), do not edit -->
+The content of the model `breath_body`: the anatomical figure (A) and the schematic (B), hover them for details ([figures](figures.md)).
+
+<iframe class="pkpd-figure" src="img/figures/models/substances-4-anatomy.html" title="The anatomical figure of the model breath_body" style="aspect-ratio:1460 / 885" loading="lazy"></iframe>
+
+<iframe class="pkpd-figure" src="img/figures/models/substances-4-schematic.html" title="The schematic of the model breath_body" style="aspect-ratio:1477 / 762" loading="lazy"></iframe>
+<!-- end generated -->
+
+The exhaled amounts `Abreath_vol` and `Abreath_co2c13` and the exhalation rates `Rbreath_vol` and `Rbreath_co2c13` are the readouts of the breath; the figures show the route out of the lung.
+
 ## Endogenous baseline
 
 An endogenous substance (creatinine, creatine, glucose) is in the body before any dose. `baseline=0.05` gives its plasma concentration (mM) at the start, the parameter `baseline_<s>`, and every species of the substance starts at the equilibrium of its exchange with plasma: the plasma at the baseline, every other part of the blood and the tissue at the baseline times its coefficient to plasma, which sets the net exchange of the library to zero. Without a baseline every species starts at 0 and the model has no `baseline_<s>`.
@@ -283,12 +340,12 @@ print([p.sid for p in creatinine.parameters])
 ['CRTNPROD_k']
 ```
 
-<!-- generated: figures-substances-6 (scripts/visual/docs_figures.py), do not edit -->
+<!-- generated: figures-substances-7 (scripts/visual/docs_figures.py), do not edit -->
 The content of the model `creatinine_body`: the anatomical figure (A) and the schematic (B), hover them for details ([figures](figures.md)).
 
-<iframe class="pkpd-figure" src="img/figures/models/substances-6-anatomy.html" title="The anatomical figure of the model creatinine_body" style="aspect-ratio:1460 / 885" loading="lazy"></iframe>
+<iframe class="pkpd-figure" src="img/figures/models/substances-7-anatomy.html" title="The anatomical figure of the model creatinine_body" style="aspect-ratio:1460 / 885" loading="lazy"></iframe>
 
-<iframe class="pkpd-figure" src="img/figures/models/substances-6-schematic.html" title="The schematic of the model creatinine_body" style="aspect-ratio:1322 / 762" loading="lazy"></iframe>
+<iframe class="pkpd-figure" src="img/figures/models/substances-7-schematic.html" title="The schematic of the model creatinine_body" style="aspect-ratio:1322 / 762" loading="lazy"></iframe>
 <!-- end generated -->
 
 The example starts every plasma species at `CRTNPROD_k / GFR`, the arterial plasma concentration at the steady state (the filtration clears `GFR*Car`, see [Organ](organ.md#kidney)). The body is not stationary at this start: the filtration takes its amount out of the plasma at once, while the production of the muscle reaches the plasma only as the tissue of the muscle rises. In a build of the example (`tests/docs/test_substances_example.py` checks these numbers) the arterial plasma drops about 17 % below the baseline within the first 20 minutes and is back within 0.2 % after two days; the arm vein plasma, which mixes the venous outflow of the muscle, settles about 5.5 % above the baseline. A model which needs a stationary start states the steady state of the producing organ as the [starts of its species](#starts-of-the-species).

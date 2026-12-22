@@ -18,7 +18,8 @@ COMBINE archive of a model carries it (`create_archive(..., figure=True)`):
   processes of the organ as badges: metabolism (`MET`, substrate, products
   and enzyme), transport (`TRA`, the side and the transporter), custom
   reaction (`CUS`, its equation), the excretion into the urine (`URI`, with
-  the reabsorption), the slow pool (`SLW`, the exchange with its source, the
+  the reabsorption), the exhalation in the lung into the breath (`EXH`, by a
+  blood to air partition coefficient or a clearance), the slow pool (`SLW`, the exchange with its source, the
   tissue or the plasma);
 - the lumen of the intestine: its segments in the order of the transit to
   the feces, the oral routes (`ORL`), the absorption (`ABS`), the bile
@@ -177,12 +178,20 @@ _BADGES = {
     "SLW": ("slow pool", "#eef1f4", "#57606a"),
     "ORL": ("oral dose", "#fbefff", "#8250df"),
     "INH": ("inhaled dose", "#f3f0ff", "#6639ba"),
+    "EXH": ("breath", "#e6f4f9", "#0b6e8a"),
     "ABS": ("absorption", "#e6f6ec", "#1a7f37"),
     "BIL": ("bile", "#fff1e5", "#953800"),
     "CNV": ("lumen conversion", "#ffebe9", "#cf222e"),
     "FEC": ("feces", "#f6f1ea", "#6e5634"),
 }
 """The badges of the processes: the label of the key, fill and stroke."""
+
+_SINK_STYLES = {
+    "urine": "fill:#fff8d6;stroke:#b08a00;stroke-width:1.4",
+    "feces": "fill:#efe2d3;stroke:#7a5a3a;stroke-width:1.4",
+    "breath": "fill:#e6f4f9;stroke:#0b6e8a;stroke-width:1.4",
+}
+"""The box of a sink at the right end of a row, by its name."""
 
 _SYSTEMIC = (
     Organ.HEART,
@@ -368,7 +377,7 @@ class _Row:
     key: str = ""
     """The organ key of the row (its icon and hover card), `gu` or `lumen`."""
     sink: tuple[str, list[tuple[str, str, bool]]] | None = None
-    """A compartment at the right end of the row: its name and chips (urine, feces)."""
+    """A compartment at the right end of the row: its name and chips (urine, feces, breath)."""
 
 
 def _flow(widths: Sequence[float], width: float, gap: float) -> list[list[int]]:
@@ -559,6 +568,15 @@ class _Figure:
                         + ", ".join(inhaled),
                     )
                 )
+            exhaled = []
+            for s in self.d.substances:
+                exhalation = s.excretion.exhalation
+                if exhalation is None:
+                    continue
+                how = "clearance" if exhalation.partition is None else "partition"
+                exhaled.append(f"{s.sid} ({how})")
+            if exhaled:
+                lines.append(("EXH", "exhaled with the breath: " + ", ".join(exhaled)))
         for pool in self.d.slow_pools:
             if any(o in pool.organs for o in organs):
                 lines.append(
@@ -846,11 +864,7 @@ class _Figure:
             sx, sw = sink
             name, schips = row.sink
             sh = (1 + len(schips)) * self.k.line + 6
-            style = (
-                "fill:#fff8d6;stroke:#b08a00;stroke-width:1.4"
-                if name == "urine"
-                else "fill:#efe2d3;stroke:#7a5a3a;stroke-width:1.4"
-            )
+            style = _SINK_STYLES[name]
             c.open("pkf-sink", name)
             c.rect(sx, top, sw, sh, style=style, rx=6)
             c.text(sx + 8, self.k.baseline(top + 2, _SIZE), name, "pkf-b")
@@ -1182,6 +1196,14 @@ class _Figure:
             rows[Organ.KIDNEY.value].sink = (
                 "urine",
                 [(sid, self.colors[sid], True) for sid in urine],
+            )
+        breath = [
+            s.sid for s in self.d.substances if s.excretion.exhalation is not None
+        ]
+        if breath:
+            rows[Organ.LUNG.value].sink = (
+                "breath",
+                [(sid, self.colors[sid], True) for sid in breath],
             )
         if self.gut is not None and self.luminal:
             # a lumen which no substance reaches is not drawn

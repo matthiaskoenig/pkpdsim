@@ -125,7 +125,8 @@ def cards(
     Returns:
         The cards of the organs, substances (`sub:<sid>`), routes
         (`route:oral`, `route:iv`, `iv`), the sample (`sample`, `blood`), the
-        lumen and the urine.
+        lumen, the urine and the breath of a model with an exhaled
+        substance.
     """
     shapes = anatomy("human", "male")
     out: dict[str, list[str]] = {}
@@ -174,6 +175,8 @@ def cards(
             for b, t in content.lumen_lines
         ]
     out["urine"] = ["<b>urine</b>", "excreted: " + ", ".join(content.urine)]
+    if content.breath:
+        out["breath"] = ["<b>breath</b>", "exhaled: " + ", ".join(content.breath)]
     out["feces"] = [
         "<b>feces</b>",
         "from the last segment: " + ", ".join(content.luminal),
@@ -286,6 +289,14 @@ def _urine(sid: str, name: str) -> tuple[Readout, ...]:
     )
 
 
+def _breath(sid: str, name: str) -> tuple[Readout, ...]:
+    """The readouts of a substance in the breath, the exhaled amount and the rate."""
+    return (
+        Readout(ids.breath(sid), f"{name}, exhaled amount", _AMOUNT, "amount"),
+        Readout(ids.breath_rate(sid), f"{name}, exhalation rate", _RATE, "rate"),
+    )
+
+
 def _feces(sid: str, name: str) -> tuple[Readout, ...]:
     """The readouts of a substance in the feces, the amount and the rate."""
     return (
@@ -335,7 +346,8 @@ def readouts(
     a substance of an organ (`li/sub:gli`), a process line of an organ
     (`li/txt:MET: ...`), the blood sample (`blood`, `blood/sub:gli`,
     `blood/txt:OBS: ...`), the legend chip of a substance (`sub:gli`), the
-    sample icon (`sample`), the lumen, the urine and the feces with their
+    sample icon (`sample`), the lumen, the urine, the feces and the breath of
+    a model with an exhaled substance (`breath`, `breath/sub:co2`) with their
     substances, the routes and the decorations of the drawing (`bladder`).
     The three ways to point at a substance where it is sampled (`sub:<sid>`,
     `sample`, `blood/sub:<sid>`) give the same readouts, the arm vein
@@ -422,6 +434,13 @@ def readouts(
     chips(
         "urine", "urine", content.urine, {s: _urine(s, names[s]) for s in content.urine}
     )
+    if content.breath:
+        chips(
+            "breath",
+            "breath",
+            content.breath,
+            {s: _breath(s, names[s]) for s in content.breath},
+        )
     chips(
         "feces",
         "feces",

@@ -82,7 +82,7 @@ _CW = 0.6  # the advance of a character of the monospace font, em
 MIDLINES = 70.0
 """The distance of the midlines of the man and the woman [cm]."""
 
-LEFT = ("br", "lu", "he", "li", "sk", "ki", "la", "blood")
+LEFT = ("breath", "br", "lu", "he", "li", "sk", "ki", "la", "blood")
 """The labels of the left column, pointing into the man."""
 
 RIGHT = ("st", "sp", "pa", "si", "iv", "lumen", "ad", "bo", "mu", "go", "urine")
@@ -106,6 +106,7 @@ TITLES = {
     "bo": "bone",
     "lumen": "intestinal lumen",
     "urine": "urine",
+    "breath": "breath",
     "blood": "blood sample",
     "iv": "intravenous dose",
 }
@@ -116,6 +117,7 @@ _BADGES = {
     "TRA": "#2f7f9c",
     "CUS": "#777777",
     "URI": "#b08a00",
+    "EXH": palette.BREATH,
     "SLW": "#777777",
     "ORL": palette.ORAL,
     "ABS": "#4d8a3a",
@@ -200,6 +202,7 @@ class _View:
         bladder = body.pieces("bladder")
         self.bladder = bladder[0] if bladder else body.centroid("bladder")
         self.urine_end = self.bladder + np.array([1.2, 9.0])
+        self.breath_end = self.mouth + np.array([-13.0, -4.5])
 
     def anchor(self, key: str, side: int) -> np.ndarray:
         """The point of the body a label of a key points to."""
@@ -233,6 +236,9 @@ class _View:
             return b.toward("si", side) + np.array([0.0, 4.0])
         if key == "urine":
             return self.urine_end
+        if key == "breath":
+            # on the arrow out of the mouth, its head stays free
+            return (self.mouth + self.breath_end) / 2 + np.array([0.0, -0.9])
         if key == "blood":
             return self.arm
         if key == "iv":
@@ -287,6 +293,25 @@ class _View:
                     palette.URINE,
                     0.5,
                     bend=-0.6,
+                    dash="1.0,0.7",
+                    arrow=True,
+                )
+            )
+        if c.breath and "lu" in b.organs:
+            # out of both lungs up the trachea and out of the mouth
+            m = self.mouth
+            throat = m + np.array([0.0, 9.0])
+            for p in b.pieces("lu") or [b.centroid("lu")]:
+                s = float(np.sign(p[0] - m[0]))
+                o.append(_curve(p, throat, palette.BREATH, 0.4, bend=s * 1.5))
+            o.append(_curve(throat, m, palette.BREATH, 0.45))
+            o.append(
+                _curve(
+                    m,
+                    self.breath_end,
+                    palette.BREATH,
+                    0.5,
+                    bend=-0.8,
                     dash="1.0,0.7",
                     arrow=True,
                 )
@@ -410,6 +435,8 @@ class AnatomyFigure:
             return bool(self.c.lumen_lines)
         if key == "urine":
             return bool(self.c.urine)
+        if key == "breath":
+            return bool(self.c.breath)
         if key == "iv":
             return self.c.has_route("iv")
         return True
@@ -598,6 +625,8 @@ class AnatomyFigure:
             chips = [(s, self.c.color(s), True) for s in self.c.luminal]
         elif key == "urine":
             chips = [(s, self.c.color(s), True) for s in self.c.urine]
+        elif key == "breath":
+            chips = [(s, self.c.color(s), True) for s in self.c.breath]
         elif key == "blood":
             chips = [(s.sid, s.color, True) for s in self.c.substances]
         r, step = 4.2, 11.4
@@ -625,7 +654,7 @@ class AnatomyFigure:
         lines: list[tuple[str, str]] = list(org.lines) if org is not None else []
         if key == "lumen":
             lines = list(self.c.lumen_lines)
-        elif key == "urine":
+        elif key in ("urine", "breath"):
             lines = []
         elif key == "blood":
             lines = [("OBS", OBSERVER_TEXT)]
@@ -886,11 +915,14 @@ class AnatomyFigure:
         """The key of the lines, chips, layers and icons (two rows)."""
         k = []
         kx = 6.0
+        # the breath only in the key of a model with an exhaled substance
+        breath = ((palette.BREATH, "breath", "4,3"),) if self.c.breath else ()
         for color, label, dash in (
             (palette.PORTAL, "portal vein", ""),
             (palette.BILE, "bile", ""),
             (palette.URINE, "urine", ""),
             (palette.FECES, "feces", "4,3"),
+            *breath,
             (palette.ORAL, "oral route", "4,3"),
             (palette.BLOOD, "arteries", ""),
         ):
@@ -945,8 +977,7 @@ class AnatomyFigure:
             f".st2{{font:600 8.5px {FONT};fill:#2f7f9c;text-anchor:middle}}</style>"
         )
 
-    @staticmethod
-    def _defs() -> str:
+    def _defs(self) -> str:
         def marker(mid: str, color: str, size: int = 4, reverse: bool = False) -> str:
             orient = "auto-start-reverse" if reverse else "auto"
             return (
@@ -960,6 +991,7 @@ class AnatomyFigure:
             palette.URINE,
             palette.FECES,
             palette.ORAL,
+            *((palette.BREATH,) if self.c.breath else ()),
         )
         return (
             "<defs>"
