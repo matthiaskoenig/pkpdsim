@@ -71,6 +71,7 @@ class Tissue(StrEnum):
     FECES = "feces"
     FECES_URINE = "feces and urine"
     BILE = "bile"
+    BREATH = "breath"  # the exhaled air, e.g. the 13C-CO2 of a breath test
     PERFUSATE = "perfusate"  # the fluid of a machine perfusion circuit
     NONE = "none"  # not a sample of a tissue, e.g. the blood pressure
 
@@ -463,7 +464,7 @@ class SamplingSite(StrEnum):
     ARTERIALISED = "arterialised"  # venous blood of a heated hand
     HEPATIC_VEIN = "hepatic vein"
     CAPILLARY = "capillary"  # e.g. finger prick
-    NOT_APPLICABLE = "not applicable"  # no blood sample, e.g. urine or feces
+    NOT_APPLICABLE = "not applicable"  # no blood sample, e.g. urine, feces or breath
     RESERVOIR = "reservoir"  # the reservoir of a perfusion circuit
     INFLOW = "inflow"  # the perfusate entering the organ, after the oxygenator
     OUTFLOW = "outflow"  # the perfusate leaving the organ, before the reservoir
@@ -481,6 +482,7 @@ _DEFAULT_SITES: Final[Mapping[Tissue, SamplingSite]] = MappingProxyType(
         Tissue.FECES: SamplingSite.NOT_APPLICABLE,
         Tissue.FECES_URINE: SamplingSite.NOT_APPLICABLE,
         Tissue.BILE: SamplingSite.NOT_APPLICABLE,
+        Tissue.BREATH: SamplingSite.NOT_APPLICABLE,
         Tissue.PERFUSATE: SamplingSite.RESERVOIR,
         Tissue.NONE: SamplingSite.NOT_APPLICABLE,
     }
@@ -489,7 +491,8 @@ _DEFAULT_SITES: Final[Mapping[Tissue, SamplingSite]] = MappingProxyType(
 
 Plasma, serum and blood are typically drawn from an arm vein; arterial blood
 and plasma name their site. Saliva is no blood sample, so it is treated like
-the excretions: no sampling site applies to the tissues without a blood sample.
+the excretions (urine, feces, bile and the breath): no sampling site applies
+to the tissues without a blood sample.
 The perfusate of a machine perfusion is sampled at a site of its circuit
 (`PERFUSATE_SITES`), the reservoir unless a study states another.
 A new member of `Tissue` is classified here (a test of the metadata fails until
@@ -536,7 +539,8 @@ class PKPDMappingMetaData(MappingMetaData):
             sampled from an arm vein, so their data without a stated site are
             arm-vein samples (`ARM_VEIN`), arterial blood and plasma are
             `ARTERIAL`, the perfusate `RESERVOIR`, and the tissues without a
-            blood sample (saliva, urine, feces, feces and urine, bile, none)
+            blood sample (saliva, urine, feces, feces and urine, bile, breath,
+            none)
             are `NOT_APPLICABLE`. A blood site on such a tissue,
             `NOT_APPLICABLE` on a tissue with a blood sample (plasma, serum,
             blood, arterial blood and plasma), a site other than `ARTERIAL` on
