@@ -147,6 +147,9 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `Aabs_<s>` | the amount absorbed from the lumen since the start, the integral of `Rabs_<s>` (mmole), a readout of the intestine | `ids.absorbed_amount(s)` |
 | `Fa_<s>` | the gross absorbed fraction of the oral dose, `Aabs_<s>` over the oral dose given, a readout of the intestine | `ids.absorbed_fraction(s)` |
 | `Aapp_<s>` | the oral dose which the intestine has applied, the integral of the outflows of the dose states (mmole), a local state of the intestine which `Fa_<s>` reads | `ids.oral_dose_applied(s)` |
+| `Adose_<s>` | the dose given until the time by all routes of the substance (mmole), a readout of the body | `ids.dose_given(s)` |
+| `Aapplied_<s>` | the dose which the dose states of the top model have applied (mmole), a state which `Adose_<s>` reads | `ids.dose_applied(s)` |
+| `Frec_urine_<s>` | the fraction of the given dose recovered in a sink (`urine`, `feces`, `breath`), a readout of the body | `ids.recovered_fraction("urine", s)` |
 | `Cbile_<s>` | the concentration in bile | `ids.bile(s)` |
 | `Mr_<s>` | the molecular weight | `ids.mr(s)` |
 | `fu_ref_<s>` | the unbound fraction of the healthy individual (input) | `ids.fu_ref(s)` |
@@ -166,6 +169,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `<sid>_k` | the clearance of a plasma reaction per litre of plasma (1/min) | |
 | `<sid>_Vmax`, `<sid>_Km` | the saturable rate law of a plasma reaction (mmole/min/l, mM) | |
 | `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
+| `gamma_<o>` | a parameter, a compartment or a species under an id of its own of an organ which a PD component or an observer reads, `<id>_<o>` (`Vic_li`), an output of the organ | `ids.organ_element(o, "gamma")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
 | `Kbc_<s>` | the blood cell to plasma coefficient | `ids.kbc(s)` |
@@ -303,6 +307,8 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `<O>` | the submodel of an organ | `ids.submodel(o)` |
 | `V<part>` | a compartment of an organ (local id) | `ids.compartment(part)` |
 | `V<part>_<zone>` | a compartment of a zone of a zonated organ (local id) | `ids.compartment(part, zone)` |
+| `Vmito` | the compartment of an organelle of the cells of an organ, `V<organelle>`, here the mitochondria (local id) | `ids.organelle_volume(Organelle.MITOCHONDRION)` |
+| `Vcyto_<zone>` | the cytosol, the cell without its declared organelles, of a zone of a zonated organ (local id) | `ids.organelle_volume(Organelle.CYTOSOL, zone)` |
 | `z1` | the token of the first zone of a zonated organ | `ids.zone(1)` |
 | `Vti_wall` | a tissue compartment of the intestinal wall without the mucosa (local id) | `ids.wall_compartment(Part.TISSUE)` |
 | `V<pool>_<part>` | a compartment of a blood pool | `ids.pool_compartment(pool, part)` |
@@ -313,6 +319,7 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `fQ<o>` | the blood flow of an organ as fraction of the cardiac output | `ids.flow_fraction(o)` |
 | `f_Q<o>` | the factor of the user on the blood flow of an organ (1 by default, every organ but the lung) | `ids.organ_flow_factor(o)` |
 | `f_int_<o>` | the interstitial fraction of the organ volume | `ids.interstitial_fraction(o)` |
+| `f_mito_<o>` | the share of an organelle in the cell volume of an organ, `f_<organelle>_<o>`, here the mitochondria | `ids.organelle_fraction(o, Organelle.MITOCHONDRION)` |
 | `GFR_ref` | the reference value of a parameter (`GFR_ref`, `Mli_ref`) | `ids.ref(ids.GFR)` |
 | `fimp_GFR` | the factor of all impairments on a quantity | `ids.impairment_factor(ids.GFR)` |
 | `fcp_albumin` | the factor of one condition (Child-Pugh, CKD, heart failure, cancer) on a quantity | `ids.condition_factor('cp', 'albumin')` |

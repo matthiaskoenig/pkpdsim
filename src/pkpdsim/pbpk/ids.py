@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Literal
 
 from pkpdsim.pbpk.organs import Organ, Part, Pool
+from pkpdsim.pbpk.subcellular import Organelle
 
 __all__ = [
     "AGE",
@@ -155,6 +156,8 @@ __all__ = [
     "dissolution_shape",
     "dissolution_t50",
     "dissolution_time",
+    "dose_applied",
+    "dose_given",
     "dose_reaction",
     "ec50",
     "efflux_rate",
@@ -244,6 +247,7 @@ __all__ = [
     "mucosa_unbound",
     "mucosa_volume",
     "oral_dose_applied",
+    "organ_element",
     "organ_flow",
     "organ_flow_factor",
     "organ_flux",
@@ -252,6 +256,8 @@ __all__ = [
     "organ_outflow_bc",
     "organ_species",
     "organ_volume",
+    "organelle_fraction",
+    "organelle_volume",
     "outflow_conc",
     "outflow_conc_bc",
     "outflow_reaction",
@@ -277,6 +283,7 @@ __all__ = [
     "rate_ratio",
     "reabsorption_n",
     "reabsorption_threshold",
+    "recovered_fraction",
     "rectal_portal_fraction",
     "ref",
     "regional_absorption_factor",
@@ -925,6 +932,19 @@ def vascular_fraction(organ: Organ) -> str:
     return f"f_vas_{organ.value}"
 
 
+def organelle_fraction(organ: Organ, organelle: Organelle) -> str:
+    """The id of the share of an organelle in the cell volume of an organ, `f_mito_li`."""
+    return f"f_{organelle.value}_{organ.value}"
+
+
+def organelle_volume(organelle: Organelle, zone: str | None = None) -> str:
+    """The local id of the compartment of an organelle of an organ, `Vmito`; of a zone `Vmito_z1`.
+
+    The cytosol, the cell without its declared organelles, is `Vcyto`.
+    """
+    return _zoned(f"V{organelle.value}", zone)
+
+
 def interstitial_fraction(organ: Organ) -> str:
     """The id of the interstitial fraction of the organ volume, `f_int_li`."""
     return f"f_int_{organ.value}"
@@ -1055,6 +1075,19 @@ def organ_species(organ: Organ, local: str) -> str:
     if local.startswith("Cu_"):
         return f"Cu_{organ.value}_{local.removeprefix('Cu_')}"
     return f"{local[0]}{organ.value}_{local[1:]}"
+
+
+def organ_element(organ: Organ, local: str) -> str:
+    """The id of the top model of an element of an organ outside the scheme of `organ_species`.
+
+    A parameter of an organ (the variable of a rule of a custom reaction, a
+    constant), a compartment, or a species which a custom reaction brings
+    under an id of its own, which a PD component or an observer reads: the
+    organ exposes it as an output, which replaces this parameter of the top
+    model, `<id>_<o>`: `gamma_li` of `LI__gamma`, `Vic_li` of `LI__Vic`,
+    `glc6p_li` of `LI__glc6p`.
+    """
+    return f"{local}_{organ.value}"
 
 
 def organ_flux(organ: Organ, local: str) -> str:
@@ -1264,6 +1297,42 @@ def exhalation_clearance(s: str) -> str:
 def breath(s: str) -> str:
     """The id of the exhaled amount, `Abreath_<s>` (mmole)."""
     return f"Abreath_{s}"
+
+
+def dose_given(s: str) -> str:
+    """The id of the dose of `s` given until the time, `Adose_<s>` (mmole).
+
+    A readout of the body (`PBPKDefinition.readouts`): the sum over the
+    routes of the substance of what was put into their dose states and what
+    their infusions and devices gave, whether it is applied yet or not; the
+    reference of a recovery (`recovered_fraction`).
+    """
+    return f"Adose_{s}"
+
+
+def dose_applied(s: str) -> str:
+    """The id of the dose of `s` which its dose states of the top model have applied, `Aapplied_<s>` (mmole).
+
+    The integral of the outflows of the intravenous and the depot dose
+    states and of the release of a device, a state of the top model which
+    the given dose `Adose_<s>` reads; the oral dose states are applied by
+    the intestine (`oral_dose_applied`).
+    """
+    return f"Aapplied_{s}"
+
+
+RecoverySink = Literal["urine", "feces", "breath"]
+"""The sinks of a recovered fraction of the dose."""
+
+
+def recovered_fraction(sink: RecoverySink, s: str) -> str:
+    """The id of the fraction of the given dose of `s` recovered in a sink, `Frec_urine_<s>`.
+
+    A readout of the body (`PBPKDefinition.readouts`): the amount of the
+    substance in the urine, the feces or the breath over its given dose
+    `Adose_<s>`, 0 before a dose.
+    """
+    return f"Frec_{sink}_{s}"
 
 
 def breath_rate(s: str) -> str:

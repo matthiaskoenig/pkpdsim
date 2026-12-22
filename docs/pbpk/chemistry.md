@@ -90,8 +90,8 @@ The equations on this page are those which these processes generate in the toy m
 | process | acts in | placed |
 |---|---|---|
 | `Metabolism(sid, organ, substrate, products, kinetics, protein, profile)` | the part which holds the tissue of the substrate: intracellular in the full form, the merged tissue, the whole organ when flow-limited, the plasma without tissue | the products by their fractions into their equivalent part, else into the plasma: numbers (sum 1) as the stoichiometry, values and the remainder `REST` as constants of the organ (see [Product fractions](#product-fractions)); no products is an elimination |
-| `Transport(sid, organ, substance, direction, membrane, kinetics, protein)` | basolateral: between interstitium and cell; apical: between cell and the sink of the organ (bile, urine, intestinal lumen) | influx into the cell, efflux out of it; forces the full form of the substance in the organ |
-| `CustomReaction(sid, organ, part, equation, formula, parameters=[], species=[], name=None, protein=None)` | the part it names | its formula as given (`parameters` the constants of the rate law, `ModelParameter`s with values and provenance or sbmlutils `Parameter`s, local ids of the organ, none by default; `name` the name of the reaction in the model, which sbmlutils hints at when it is missing; `protein` the protein which catalyses it, whose activity multiplies the rate law as it does that of a metabolism, the inhibitors excepted, which the rate law states itself), the escape hatch for a mechanism without a class (saturable binding, a deep tissue pool, an enzyme whose product is a species of the organ alone) |
+| `Transport(sid, organ, substance, direction, membrane, kinetics, protein, regulation=None)` | basolateral: between interstitium and cell; apical: between cell and the sink of the organ (bile, urine, intestinal lumen) | influx into the cell, efflux out of it, or the net flux of a [reversible carrier](#carriers) (`ReversibleMM`); forces the full form of the substance in the organ |
+| `CustomReaction(sid, organ, part, equation, formula, parameters=[], species=[], name=None, protein=None, organelle=None)` | the part it names, or an [organelle of the cells](organ.md#subcellular-compartments) | its formula as given (`parameters` the constants of the rate law, `ModelParameter`s with values and provenance or sbmlutils `Parameter`s, local ids of the organ, none by default; `name` the name of the reaction in the model, which sbmlutils hints at when it is missing; `protein` the protein which catalyses it, whose activity multiplies the rate law as it does that of a metabolism, the inhibitors excepted, which the rate law states itself), the escape hatch for a mechanism without a class (saturable binding, a deep tissue pool, an enzyme whose product is a species of the organ alone) |
 
 The organs of the chemistry are those of `Organ`; the chemistry of the intestine is defined on `Organ.SMALL_INTESTINE` and the intestine places it into the mucosa of its segments (see [Intestine and routes](intestine.md)). A conversion in the intestinal lumen (chemical, a prodrug, bacterial) is no entry of `chemistry` but an option of the segmented intestine, `SegmentedIntestine(conversions=[LumenConversion(...)])` (see [Conversions in the lumen](intestine.md#conversions-in-the-lumen)). The standard kidney refuses an apical influx from the urine (the urine is cumulative); a tubular reabsorption by a transporter needs the [nephron kidney](variants.md#nephron-kidney).
 
@@ -113,6 +113,70 @@ PRMBIL: Cic_prm -> Cbile_prm = f_abcc2 * fimp_abcc2 * f_functional * PRMBIL_k * 
 ```
 
 The parameters of a process are constants of its organ with the process id as prefix (`DRG2M_Vmax`, `DRG2M_Km`, `PRFEL_k`, `HILEL_n`), so a fit of a Vmax uses the flat id `LI__DRG2M_Vmax`, as the hand-written models do. The tubular share is the constant `f_tubular` of the kidney (`KI__f_tubular`), with its provenance in the notes; an experiment may set it to test another hypothesis.
+
+## Carriers
+
+A metabolite such as glucose or lactate does not cross the membrane of a cell passively: a carrier moves it along its gradient (facilitated diffusion), in both directions, and it saturates. Three options of the library describe it, each on its own.
+
+`ReversibleMM(vmax, km, keq=1.0, km_product=None)` is the rate law of a reversible carrier, a `kinetics` of a `Transport` next to the one-directional `FirstOrder`, `MM` and `Hill`: the net flux follows the gradient of the unbound concentrations across the membrane, `S` on the side the direction starts from (the interstitium of an influx) and `P` on the other,
+
+```
+v = Vmax * V<o> / Km * (S - P / Keq) / (1 + S / Km + P / Km_product)
+```
+
+with the equilibrium constant `Keq` (`<p>_Keq`, 1 for facilitated diffusion, where the unbound concentrations are equal at equilibrium) and the Michaelis constant of the other side `Km_product` (`<p>_Km_product`, the `km` of both sides without it). The reaction is reversible in the model, the direction of the transport is the direction of a positive rate. An inhibitor of the protein acts as on a one-directional transport, a competitive one on both Michaelis terms. A reversible carrier of the basolateral membrane is available in every organ, one of the apical membrane where the other side is a compartment with a concentration (the lumen of the intestine, the filtrate of the nephron kidney); the bile and the urine of the standard organs are cumulative sinks, which a reversible carrier cannot read.
+
+`Transport(..., regulation=formula)` scales the capacity of a transport with a state of its organ: a dimensionless formula over the ids of the organ (its species, compartments and parameters, the species and parameters of its custom reactions, constants of the top model) which multiplies the rate. This is the translocation of GLUT4, whose capacity in the muscle follows the fraction of the carrier in the membrane, a state which a custom reaction of the muscle moves with insulin. The species which the formula reads are modifiers of the reaction. The zonated liver reads the ids of each zone; a regulation is not available for a transport of the intestine and cannot read a species of the body (a blood pool), for which the plasma of the organ `Cpl_<s>` stands.
+
+`Kp(..., carriers={Organ.LIVER, Organ.MUSCLE})` names the organs whose cells a substance enters by its transports only ([Substances](substances.md#tissue-distribution)): the substance has the full form there, the passive exchange of the cell membrane is zero (`PS_<s> = 0`, no `ps` and no share of `ftissue`), and each of these organs needs a transport of the substance.
+
+```python
+from pkpdsim.pbpk import (
+    Direction,
+    Kp,
+    Membrane,
+    Organ,
+    ReversibleMM,
+    Substance,
+    Transport,
+    U,
+    Value,
+)
+
+cells = {Organ.LIVER, Organ.MUSCLE}
+glucose = Substance(
+    "glc",
+    name="glucose",
+    mr=180.16,
+    distribution=Kp(organs=cells, overrides=dict.fromkeys(cells, 0.8), carriers=cells),
+)
+glut2 = Transport(
+    "GLUT2",
+    Organ.LIVER,
+    "glc",
+    Direction.INFLUX,
+    Membrane.BASOLATERAL,
+    ReversibleMM(vmax=Value(1.0, U.mmole_per_min_l), km=Value(42.0, U.mM)),
+    protein="SLC2A2",
+)
+glut4 = Transport(
+    "GLUT4",
+    Organ.MUSCLE,
+    "glc",
+    Direction.INFLUX,
+    Membrane.BASOLATERAL,
+    ReversibleMM(vmax=0.5, km=5.0, keq=2.0, km_product=10.0),
+    protein="SLC2A4",
+    regulation="GLUT4_membrane / GLUT4_total",
+)
+```
+
+```equations title="a reversible carrier of the liver and a regulated one of the muscle (cells by carriers only)"
+GLUT2: Cis_glc -> Cic_glc = f_slc2a2 * f_functional * GLUT2_Vmax * Vli / GLUT2_Km * (fu_glc / K_int_pls_glc * Cis_glc - fu_glc / K_cell_pls_glc * Cic_glc / GLUT2_Keq) / (1 + fu_glc / K_int_pls_glc * Cis_glc / GLUT2_Km + fu_glc / K_cell_pls_glc * Cic_glc / GLUT2_Km)
+GLUT4: Cis_glc -> Cic_glc = GLUT4_membrane / GLUT4_total * f_slc2a4 * GLUT4_Vmax * Vmu / GLUT4_Km * (fu_glc / K_int_pls_glc * Cis_glc - fu_glc / K_cell_pls_glc * Cic_glc / GLUT4_Keq) / (1 + fu_glc / K_int_pls_glc * Cis_glc / GLUT4_Km + fu_glc / K_cell_pls_glc * Cic_glc / GLUT4_Km_product)
+```
+
+`GLUT4_membrane` and `GLUT4_total` are a species and a parameter of a custom reaction of the muscle (the translocation). At equilibrium the unbound concentrations are in the ratio `Keq`, and the carrier conserves the mass (`tests/pbpk/test_carriers.py`). The passive exchange `J_ic_<s>` of the cell membrane stays in the model with `PS_<s> = 0`, so an experiment can open it.
 
 ## Shared capacities
 
@@ -249,6 +313,12 @@ The table holds no abundances: the capacity of a process is a rate of the model,
 | `ABCC3` | ATP-binding cassette sub-family C member 3 (MRP3) | [O15438](https://www.uniprot.org/uniprotkb/O15438) | `C106023` |
 | `ABCC4` | ATP-binding cassette sub-family C member 4 (MRP4) | [O15439](https://www.uniprot.org/uniprotkb/O15439) | `C103881` |
 | `SLC6A8` | Sodium- and chloride-dependent creatine transporter 1 | [P48029](https://www.uniprot.org/uniprotkb/P48029) | `C153432` |
+| `SLC2A1` | Solute carrier family 2, facilitated glucose transporter member 1 (GLUT1) | [P11166](https://www.uniprot.org/uniprotkb/P11166) | `C17585` |
+| `SLC2A2` | Solute carrier family 2, facilitated glucose transporter member 2 (GLUT2) | [P11168](https://www.uniprot.org/uniprotkb/P11168) | `C119009` |
+| `SLC2A4` | Solute carrier family 2, facilitated glucose transporter member 4 (GLUT4) | [P14672](https://www.uniprot.org/uniprotkb/P14672) | `C89053` |
+| `SLC16A1` | Monocarboxylate transporter 1 (MCT1) | [P53985](https://www.uniprot.org/uniprotkb/P53985) | `C107462` |
+| `SLC5A1` | Sodium/glucose cotransporter 1 (SGLT1) | [P13866](https://www.uniprot.org/uniprotkb/P13866) | `C77168` |
+| `SLC5A2` | Sodium/glucose cotransporter 2 (SGLT2) | [P31639](https://www.uniprot.org/uniprotkb/P31639) | `C119006` |
 | `CES1` | Liver carboxylesterase 1 | [P23141](https://www.uniprot.org/uniprotkb/P23141) | `C116036` |
 | `CYP2E1` | Cytochrome P450 2E1 | [P05181](https://www.uniprot.org/uniprotkb/P05181) | `C16485` |
 | `ADH1B` | Alcohol dehydrogenase 1B | [P00325](https://www.uniprot.org/uniprotkb/P00325) |  |

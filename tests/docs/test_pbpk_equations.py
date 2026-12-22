@@ -29,7 +29,15 @@ from pathlib import Path
 
 import libsbml
 import pytest
-from sbmlutils.factory import AssignmentRule, Model, Parameter, Port, PortType
+from sbmlutils.factory import (
+    AssignmentRule,
+    Model,
+    Parameter,
+    Port,
+    PortType,
+    Species,
+    UnitDefinition,
+)
 
 from pkpdsim.pbpk import (
     MM,
@@ -37,6 +45,7 @@ from pkpdsim.pbpk import (
     REST,
     Adipose,
     Binding,
+    CustomReaction,
     Direction,
     Erythrocytes,
     Excretion,
@@ -52,18 +61,22 @@ from pkpdsim.pbpk import (
     Membrane,
     Metabolism,
     Mode,
+    ModelParameter,
     Organ,
+    Organelle,
     Part,
     PBPKDefinition,
     PDComponent,
     Pregnancy,
     RateOf,
     RegionalAbsorption,
+    ReversibleMM,
     Route,
     SegmentedIntestine,
     Sex,
     SlowPool,
     Stabilisation,
+    Subcellular,
     Substance,
     ThresholdReabsorption,
     Transport,
@@ -74,6 +87,7 @@ from pkpdsim.pbpk import (
     ZonatedLiver,
     build,
 )
+from pkpdsim.sbml.domains import NONNEGATIVE
 
 #: the pages of the PBPK library
 PBPK_DIR = Path(__file__).parent.parent.parent / "docs" / "pbpk"
@@ -365,6 +379,100 @@ def breath() -> PBPKDefinition:
             ),
         ],
         routes=[Route.iv("vol"), Route.iv("gas"), Route.iv("trc")],
+        readouts=("Adose_trc", "Frec_breath_trc"),
+    )
+
+
+def metabolic() -> PBPKDefinition:
+    """Get the toy of a metabolite which the cells take up by carriers only.
+
+    Glucose enters the cells of the liver by the reversible GLUT2 and those
+    of the muscle by GLUT4, whose capacity follows its fraction in the
+    membrane; the liver has mitochondria, with which the cytosol exchanges
+    pyruvate.
+    """
+    cells = frozenset({Organ.LIVER, Organ.MUSCLE})
+
+    def pool(sid: str, compartment: str, amount: float | None = None) -> Species:
+        return Species(
+            sid,
+            compartment,
+            initialConcentration=0.1 if amount is None else None,
+            initialAmount=amount,
+            substanceUnit=U.mmole,
+            hasOnlySubstanceUnits=amount is not None,
+        )
+
+    def constant(sid: str, value: float, unit: UnitDefinition) -> ModelParameter:
+        return ModelParameter(sid, Value(value, unit), unit, domain=NONNEGATIVE)
+
+    return PBPKDefinition(
+        sid="toy_metabolic",
+        substances=[
+            Substance(
+                "glc",
+                name="glucose",
+                mr=180.16,
+                erythrocytes=Erythrocytes("equilibrium", bp=1.0),
+                distribution=Kp(
+                    organs=cells, overrides=dict.fromkeys(cells, 0.8), carriers=cells
+                ),
+            )
+        ],
+        chemistry=[
+            Transport(
+                "GLUT2",
+                Organ.LIVER,
+                "glc",
+                Direction.INFLUX,
+                Membrane.BASOLATERAL,
+                ReversibleMM(vmax=1.0, km=42.0),
+                protein="SLC2A2",
+            ),
+            Transport(
+                "GLUT4",
+                Organ.MUSCLE,
+                "glc",
+                Direction.INFLUX,
+                Membrane.BASOLATERAL,
+                ReversibleMM(vmax=0.5, km=5.0, keq=2.0, km_product=10.0),
+                protein="SLC2A4",
+                regulation="GLUT4_membrane / GLUT4_total",
+            ),
+            CustomReaction(
+                "GLUT4FUS",
+                Organ.MUSCLE,
+                Part.INTRACELLULAR,
+                "GLUT4_pool <=> GLUT4_membrane",
+                "GLUT4FUS_k * (GLUT4_pool - GLUT4_membrane)",
+                parameters=[
+                    constant("GLUT4FUS_k", 0.1, U.per_min),
+                    constant("GLUT4_total", 1.0, U.mmole),
+                ],
+                species=[
+                    pool("GLUT4_membrane", "Vic", 0.25),
+                    pool("GLUT4_pool", "Vic", 0.75),
+                ],
+                name="GLUT4 translocation",
+            ),
+            CustomReaction(
+                "PYRTM",
+                Organ.LIVER,
+                Part.INTRACELLULAR,
+                "pyr <=> pyr_mito",
+                "PYRTM_Vmax * Vmito / PYRTM_Km * (pyr - pyr_mito) "
+                "/ (1 dimensionless + pyr / PYRTM_Km + pyr_mito / PYRTM_Km)",
+                parameters=[
+                    constant("PYRTM_Vmax", 1.0, U.mmole_per_min_l),
+                    constant("PYRTM_Km", 0.1, U.mM),
+                ],
+                species=[pool("pyr", "Vcyto"), pool("pyr_mito", "Vmito")],
+                name="pyruvate transport (mitochondria)",
+                organelle=Organelle.MITOCHONDRION,
+            ),
+        ],
+        subcellular=[Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)],
+        routes=[Route.iv("glc")],
     )
 
 
@@ -496,6 +604,7 @@ def contexts(tmp_path_factory: pytest.TempPathFactory) -> list[Context]:
         losing,
         variants(),
         breath(),
+        metabolic(),
         absorption(),
         mucosa(),
         mucosa(per_volume=False),

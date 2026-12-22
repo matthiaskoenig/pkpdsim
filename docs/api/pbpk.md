@@ -53,3 +53,7 @@ The optional circulation variants are described in [Cardiovascular circulation](
 ## slow_pool
 
 ::: pkpdsim.pbpk.slow_pool
+
+## subcellular
+
+::: pkpdsim.pbpk.subcellular

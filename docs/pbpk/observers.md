@@ -201,13 +201,17 @@ ml_per_min_1p73m2 | creatinine clearance [ml/min/1.73 m²]
 
 ## An element of an organ for a PD component or an observer
 
-A PD component reads the elements of the top model through its input ports (`PDComponent.inputs`), an observer through the ids of its formula; an element of an organ is local to its submodel and no element of the top model. An input or an observer which names an element of an organ by its flat id reads it all the same, by one rule: `PDComponent(model, inputs={"C_ged": "LI__Cic_ged"}, outputs={})` reads the concentration in the cells of the liver, as an imaging signal of the liver does, and so does `Observer("Cli_ged", "LI__Cic_ged", U.mM, "liver cells")`. The organ exposes the element as an output, a parameter of the organ with the assignment rule of the element, which replaces the parameter of the top model `ids.organ_species` gives (the organ token after the prefix of the local id, `C`, `Cu_` or `A`), as the outflow `Cout_<o>_<s>` of an organ does; the component and the observer read that parameter, one output for both. The elements an organ exposes:
+A PD component reads the elements of the top model through its input ports (`PDComponent.inputs`), an observer through the ids of its formula; an element of an organ is local to its submodel and no element of the top model. An input or an observer which names an element of an organ by its flat id reads it all the same, by one rule: `PDComponent(model, inputs={"C_ged": "LI__Cic_ged"}, outputs={})` reads the concentration in the cells of the liver, as an imaging signal of the liver does, and so does `Observer("Cli_ged", "LI__Cic_ged", U.mM, "liver cells")`. The organ exposes the element as an output, a parameter of the organ with the assignment rule of the element, which replaces a parameter of the top model (for a species of the id scheme the organ token after the prefix of the local id, `C`, `Cu_` or `A`, `ids.organ_species`; for every other element the organ token after its id, `ids.organ_element`), as the outflow `Cout_<o>_<s>` of an organ does; the component and the observer read that parameter, one output for both. The elements an organ exposes:
 
 | element of the organ | local id | id of the top model | unit |
 |---|---|---|---|
 | a concentration species | `C<part>_<s>` (`Cic_ged`) | `C<o>_<part>_<s>` (`Cli_ic_ged`) | mM |
 | an unbound concentration | `Cu_<part>_<s>` (`Cu_ic_ged`) | `Cu_<o>_<part>_<s>` (`Cu_li_ic_ged`) | mM |
 | an amount species (`hasOnlySubstanceUnits`, a pool of a custom reaction) | `A<x>` (`Apool_crtn`) | `A<o>_<x>` (`Amu_pool_crtn`) | of the species (mmole) |
+| the rate of a reaction | `<reaction>` (`DRG2M`, `J_ic_<s>`) | `J_<o>_<reaction>` (`J_li_DRG2M`) | mmole/min |
+| a species of a custom reaction under an id of its own | `<id>` (`glc6p`, `GLUT4_membrane`) | `<id>_<o>` (`glc6p_li`) | mM, an amount in its unit |
+| a parameter: the variable of a rule of a custom reaction, a constant of the organ or of a reaction | `<id>` (`gamma`, `DRG2M_Vmax`) | `<id>_<o>` (`gamma_li`) | of the parameter |
+| a compartment | `V<part>` (`Vic`, `Vlumen_st` of the intestine) | `V<part>_<o>` (`Vic_li`, `Vlumen_st_gu`) | litre |
 
 The element keeps its id in the flat model (`LI__Cic_ged`), the flat model has one assignment rule more, in the liver:
 
@@ -217,7 +221,7 @@ C<o>_ic_<s> = Cic_<s>
 
 In the flat model it is `Cli_ic_<s> = LI__Cic_<s>`. The unbound concentration is that of the organ, `fu/K*C` of the part (see [Standard organ](organ.md#kp-and-fu)), the input of a PD effect on the unbound drug in an organ.
 
-The build refuses an input or an observer which names no species and no unbound concentration of a built organ (a compartment, a parameter, an unknown species), a species which the organ reads from the body (a pool species, read it in the top model) and a species whose id is not of the id scheme (a concentration which is no `C...`, an amount which is no `A...`), naming the reader and the reason; an id with the prefix of an organ which is not built is an unknown id of the body. A component or an observer which reads only the top model adds nothing to the organs.
+The output has the unit of its element, so the units of an observer and of the input port of a component are checked against it with the flat model: an observer in mM of a volume fails the build. The build refuses an input or an observer which names no element of a built organ (an unknown id) and an element which the organ reads from the body (a pool species, the organ volume `V<o>`, a constant of the top model: read it in the top model, the message names its id), naming the reader and the reason; an id with the prefix of an organ which is not built is an unknown id of the body. A component or an observer which reads only the top model adds nothing to the organs.
 
 ## Readouts of the intestine
 
@@ -260,3 +264,36 @@ The content of the model `oral`: the anatomical figure (A) and the schematic (B)
 `Fa_<s>` is the fraction absorbed from the lumen before the first pass of the wall and the liver, so above the bioavailability; it counts every absorption from the lumen, so the drug which an apical efflux returns into the lumen or the bile brings there counts again when it is absorbed again, and the fraction can exceed 1 (a strong efflux). `Aabs_<s>` and `Aapp_<s>` are states which nothing drains, so the equilibration sets them back as it sets back the sinks ([Impairment](impairment.md#equilibration-of-a-condition)); `Fa_<s>` alone keeps them in the intestine (`GU__Aabs_<s>`, `GU__Aapp_<s>`). These readouts are opt-in, a model without them keeps its SBML.
 
 `validate` refuses a readout which is no readout of a substance of the definition and a readout given twice; the build refuses the readouts of an intestine without a lumen (the standard organs), `Alumen_<s>`, `Rabs_<s>`, `Reff_<s>`, `Aabs_<s>` and `Fa_<s>` of a substance without lumen species, `Fa_<s>` of a substance without an oral route and a readout without a flux (an efflux without an apical efflux of the small intestine), naming the readout; an observer which reads a readout the definition does not request is told to add it to `readouts`. A reaction counts with the net stoichiometry of the species it moves into the wall, the lumen or the feces. A readout takes a delta (`PBPKDefinition.deltas`) as `Rurine_<s>` does. A model without readouts has none of them (its SBML is unchanged).
+
+## Readouts of the body
+
+The dose states of the routes (`IVDOSE_<s>`, `PODOSE_<s>`) hold what is left to apply and fall as the drug enters the body, so no id of a model is the dose which was given. A readout relative to the dose, the cumulative recovery of the dose in the urine or in the breath, needs it. `PBPKDefinition.readouts` names the readouts of the body as it names those of the intestine:
+
+| readout | id | what it is |
+|---|---|---|
+| given dose | `Adose_<s>` (`ids.dose_given`) | the dose of the substance given until the time by all of its routes (mmole): what is left in its dose states over `Mr_<s>`, what they have applied (the state `Aapplied_<s>` of the top model, `ids.dose_applied`, for the intravenous and the depot routes and the release of a device; the state `Aapp_<s>` of the intestine for the oral routes), and what an infusion into the lumen gave |
+| recovery | `Frec_urine_<s>`, `Frec_feces_<s>`, `Frec_breath_<s>` (`ids.recovered_fraction`) | the amount of the substance in the urine, the feces or the breath (`Aurine_<s>`, `Afeces_<s>`, `Abreath_<s>`) over `Adose_<s>`, 0 before a dose; the breath of a substance with an [exhalation](organ.md#lung) |
+
+```equations title="the given dose of an intravenous route and its recovery in the breath"
+d(Aapplied_<s>)/dt = -(-J_iv_<s> * Mr_<s> + Ri_<s>) / Mr_<s> + Ri_<s> / Mr_<s>
+Adose_<s> = IVDOSE_<s> / Mr_<s> + Aapplied_<s>
+Frec_breath_<s> = piecewise(Abreath_<s> / Adose_<s>, Adose_<s> > 0, 0)
+```
+
+The applied dose integrates the outflows of the dose states, the negative of their rate rules without their inflow (the infusion `Ri_<s>`), so the given dose counts what is put into a dose state whenever it is put there: the dose at the start, a repeated dose during the simulation, an infusion while it runs. A dose which a route passes on to another dose state (the swallowed part of an inhaled or a sublingual dose, into `PODOSE_<s>`) is counted once. For a substance without metabolism the given dose equals the substance in the body, its sinks and its dose states at every time (`tests/pbpk/test_dose_given.py`).
+
+The readouts are parameters of the top model which an observer and the input of a PD component read. The recovery of the library is that of the unchanged substance; a metabolite is given no dose (its `Adose` is refused), so its recovery relative to the dose of its parent is an observer of the model, e.g. the cumulative recovery of the 13C dose in the breath of a breath test:
+
+```python
+from pkpdsim.pbpk import Observer, U, ids
+
+cpdr = Observer(
+    "cPDR",
+    f"piecewise({ids.breath('co2c13')} / {ids.dose_given('metc13')}, "
+    f"{ids.dose_given('metc13')} > 0 mmole, 0 dimensionless)",
+    U.dimensionless,
+    "cumulative recovery of the 13C dose in the breath",
+)
+```
+
+with `readouts=(ids.dose_given("metc13"),)` in the definition. A formula of a constant (`Formula`) and the rate law of a process do not read the given dose, which changes during the simulation. `Aapplied_<s>` is a state which nothing drains, set back by the equilibration as the sinks. These readouts need no intestine with a lumen and are opt-in, a model without them keeps its SBML.

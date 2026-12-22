@@ -28,6 +28,7 @@ from pkpdsim.pbpk import (
     Inhibition,
     Kp,
     Metabolism,
+    ModelParameter,
     Organ,
     Part,
     PBPKDefinition,
@@ -50,6 +51,7 @@ from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING, SI_TRANSIT
 from pkpdsim.pbpk.routes import WEIBULL_ONSET
 from pkpdsim.pbpk.variants import lookup, names
 from pkpdsim.pbpk.variants.intestine import PerSubstance
+from pkpdsim.sbml.domains import NONNEGATIVE
 
 from .conftest import (
     definition,
@@ -1584,3 +1586,180 @@ def test_the_fraction_absorbed_of_a_substance_which_only_the_bile_brings(
     assert any("drg_m" in r and "abs" in r.lower() for r in reactions), (
         "the bile brings it back but the lumen does not absorb it"
     )
+
+
+def _single(
+    sid: str, route: Route, intestine: SingleLumen, tmp_path: Path
+) -> CoreRunner:
+    """The drug with one oral route on a single lumen."""
+    d = _definition(
+        sid,
+        routes=[route],
+        variants=Variants(organs={Organ.SMALL_INTESTINE: intestine}),
+    )
+    return _build(tmp_path, d)
+
+
+@pytest.mark.parametrize(
+    ("route", "ka"),
+    [
+        (Route.oral(S, FirstOrderDissolution(k=0.4)), 20.0),
+        (Route.oral(S, FirstOrderDissolution(k=2.0, release=0.5)), 1.0),
+        (Route.oral(S, WeibullDissolution(t50=60.0, shape=1.5, lag=10.0)), 5.0),
+        (Route.oral_solution(S), 1.0),
+    ],
+    ids=["slow_dissolution", "release", "weibull", "solution"],
+)
+def test_the_transit_of_the_single_lumen_takes_a_part_of_the_dose(
+    route: Route, ka: float, tmp_path: Path
+) -> None:
+    """The feces get what the transit takes before dissolution and absorption.
+
+    The undissolved tablet moves with the transit of the one lumen as the
+    dissolved drug does: `single_lumen_fractions` states the absorbed
+    fraction, `kdis/(kdis + 1/T) * ka/(ka + 1/T)` of a first order
+    dissolution, which the build warns of. A slow dissolution loses 45 % of
+    the dose even when the absorption is fast.
+    """
+    from pkpdsim.pbpk.variants.intestine import (
+        SingleLumenLossWarning,
+        single_lumen_fractions,
+    )
+
+    intestine = SingleLumen(ka={S: Value(ka, U.per_hr)})
+    expected = single_lumen_fractions([route], intestine.ka, "intestine_human")[
+        (route.kind, S)
+    ]
+    if route.formulation == FirstOrderDissolution(k=0.4):
+        t = 192.0
+        assert expected == pytest.approx(
+            (0.4 / 60) / (0.4 / 60 + 1 / t) * (ka / 60) / (ka / 60 + 1 / t), rel=1e-12
+        )
+        assert expected == pytest.approx(0.5528, abs=1e-4)
+    with pytest.warns(SingleLumenLossWarning, match=f"{S}: the single lumen absorbs"):
+        r = _single("loss", route, intestine, tmp_path)
+    dose = ids.po_dose(S) if route.kind == "oral" else ids.sol_dose(S)
+    r[dose] = 10.0
+    r.simulate(0, 6 * DAY, 50)
+    given = 10.0 / r[ids.mr(S)]
+    assert r[ids.feces(S)] / given == pytest.approx(1.0 - expected, rel=2e-4)
+    assert total_amount(r, S) + total_amount(r, M) + dose_amount(r, S) == (
+        pytest.approx(given, rel=1e-6)
+    )
+
+
+def test_the_single_lumen_does_not_warn_of_an_accepted_or_small_loss(
+    tmp_path: Path, recwarn: pytest.WarningsRecorder
+) -> None:
+    """`transit_loss` accepts the loss with a reason; a fast dose is not warned of."""
+    from pkpdsim.pbpk.variants.intestine import SingleLumenLossWarning
+
+    slow = Route.oral(S, FirstOrderDissolution(k=0.4))
+    accepted = SingleLumen(transit_loss={S: "the tablet is not absorbed completely"})
+    _single("accepted", slow, accepted, tmp_path / "accepted")
+    fast = Route.oral(S, FirstOrderDissolution(k=60.0))
+    _single("fast", fast, SingleLumen(ka={S: Value(60.0, U.per_hr)}), tmp_path / "fast")
+    assert not [w for w in recwarn if issubclass(w.category, SingleLumenLossWarning)]
+    with pytest.raises(ValueError, match=r"transit_loss of .* has no reason"):
+        SingleLumen(transit_loss={S: " "})
+    unknown = SingleLumen(transit_loss={"other": "reason"})
+    with pytest.raises(ValueError, match="transit_loss: 'other' is no substance"):
+        _single("unknown", slow, unknown, tmp_path / "unknown")
+
+
+# --- custom reactions of the intestine ----------------------------------------
+
+_LUMINAL = {
+    "segmented": (SegmentedIntestine(), ids.lumen(S, "du"), ids.lumen_volume("du")),
+    "single": (
+        SingleLumen(transit_loss={S: "a test of the chemistry, not of the absorption"}),
+        ids.lumen(S),
+        ids.lumen_volume(),
+    ),
+}
+"""The intestine with a lumen, a lumen species of the drug and its volume, by variant."""
+
+
+def _luminal(variant: str, equation: str, tmp_path: Path) -> CoreRunner:
+    """The drug with a custom reaction of the intestine, first order in the luminal amount."""
+    intestine, lumen, volume = _LUMINAL[variant]
+    reaction = CustomReaction(
+        "SEC",
+        Organ.SMALL_INTESTINE,
+        Part.PLASMA,
+        equation.format(lumen=lumen),
+        f"SEC_k * {lumen} * {volume}",
+        parameters=[
+            ModelParameter(
+                "SEC_k", Value(0.01, U.per_min), U.per_min, domain=NONNEGATIVE
+            )
+        ],
+        name="secretion",
+    )
+    d = _definition(
+        f"luminal_{variant}",
+        chemistry=[reaction],
+        routes=[Route.oral_solution(S)],
+        variants=Variants(organs={Organ.SMALL_INTESTINE: intestine}),
+    )
+    return _build(tmp_path, d)
+
+
+@pytest.mark.parametrize("variant", list(_LUMINAL))
+def test_a_custom_reaction_of_the_intestine_reads_the_lumen(
+    variant: str, tmp_path: Path
+) -> None:
+    """A secretion into the plasma of the wall is driven by the luminal content.
+
+    The custom reaction of the small intestine is one of the wall, which
+    reads the lumen species and its volume as elements of the intestine (the
+    luminal glucose which drives the secretion of an incretin): its rate is
+    the rate law over the lumen at every time, the secreted substance
+    reaches the arm vein, and the drug which it reads only is conserved.
+    """
+    _, lumen, volume = _LUMINAL[variant]
+    r = _luminal(variant, "-> Cpl_drg_m [{lumen}]", tmp_path)
+    r[ids.sol_dose(S)] = 100.0
+    start = total_amount(r, S) + dose_amount(r, S)
+    s = r.simulate(
+        times=np.linspace(0.0, 600.0, 121),
+        selections=[
+            "time",
+            _gu("SEC"),
+            f"[{_gu(lumen)}]",
+            _gu(volume),
+            ids.arm(M),
+        ],
+    )
+    assert s[:, 1].max() > 0
+    np.testing.assert_allclose(s[:, 1], 0.01 * s[:, 2] * s[:, 3], rtol=1e-9, atol=1e-15)
+    assert s[-1, 4] > 0
+    assert total_amount(r, M) > 0
+    assert total_amount(r, S) + dose_amount(r, S) == pytest.approx(start, rel=1e-7)
+
+
+@pytest.mark.parametrize("variant", list(_LUMINAL))
+def test_a_custom_reaction_of_the_intestine_conserves_the_mass(
+    variant: str, tmp_path: Path
+) -> None:
+    """A custom reaction which takes its substrate from the lumen keeps the mass balance."""
+    r = _luminal(variant, "{lumen} -> Cpl_drg_m", tmp_path)
+    r[ids.sol_dose(S)] = 100.0
+    start = sum(total_amount(r, s) + dose_amount(r, s) for s in (S, M))
+    r.simulate(times=np.linspace(0.0, 600.0, 61), selections=["time"])
+    assert total_amount(r, M) > 0
+    total = sum(total_amount(r, s) + dose_amount(r, s) for s in (S, M))
+    assert total == pytest.approx(start, rel=1e-7)
+
+
+def test_a_custom_reaction_of_the_large_intestine_is_refused() -> None:
+    """The intestine with a lumen has the chemistry of the small intestine only."""
+    reaction = CustomReaction(
+        "SEC",
+        Organ.LARGE_INTESTINE,
+        Part.PLASMA,
+        "-> Cpl_drg_m",
+        "0.001 mmole_per_min",
+    )
+    with pytest.raises(ValueError, match="Process 'SEC' is of the large intestine"):
+        compose(_definition("luminal_large", chemistry=[reaction]))

@@ -18,9 +18,20 @@ import pytest
 from sbmlsim.result.scan import end_values, start_values
 from sbmlsim.simulation import Simulation
 from sbmlsim.simulator import Simulator
-from sbmlutils.factory import ModelDefinition, Parameter, Reaction, Species
+from sbmlutils.factory import (
+    AssignmentRule,
+    Model,
+    ModelDefinition,
+    Parameter,
+    Port,
+    PortType,
+    Reaction,
+    Species,
+    UnitDefinition,
+)
 
 from pkpdsim.pbpk import (
+    MODEL_UNITS,
     CustomReaction,
     Direction,
     Excretion,
@@ -32,11 +43,13 @@ from pkpdsim.pbpk import (
     OrganComponent,
     Part,
     PBPKDefinition,
+    PDComponent,
     Route,
     SegmentedIntestine,
     SingleLumen,
     Transport,
     U,
+    Value,
     Variants,
     compose,
     ids,
@@ -190,42 +203,172 @@ def test_an_observer_reads_an_amount_of_an_organ(tmp_path: Path) -> None:
     np.testing.assert_allclose(s[:, 0], 300.0 * s[:, 2], rtol=1e-12, atol=0.0)
 
 
+def _regulated(local: str = "Xpool_drg") -> CustomReaction:
+    """A custom reaction of the muscle with a rule, a constant and a species of its own id."""
+    return CustomReaction(
+        "POOL",
+        Organ.MUSCLE,
+        Part.TISSUE,
+        f"Cti_drg -> {local}",
+        "k_pool * state * Vti * Cti_drg",
+        parameters=[
+            ModelParameter(
+                "k_pool", Value(0.01, U.per_min), U.per_min, domain=NONNEGATIVE
+            ),
+            Parameter(
+                "state",
+                "Cti_drg / (Cti_drg + 1E-4 mM)",
+                U.dimensionless,
+                constant=False,
+                name="saturation of the pool",
+            ),
+        ],
+        species=[
+            Species(
+                local,
+                "Vti",
+                initialAmount=0.0,
+                substanceUnit=U.mmole,
+                hasOnlySubstanceUnits=True,
+            )
+        ],
+    )
+
+
+def test_an_observer_reads_the_elements_of_an_organ(tmp_path: Path) -> None:
+    """A rule, a constant, a compartment and a species of an id of its own, by their flat ids.
+
+    The organ exposes each as `<id>_<o>` (`ids.organ_element`) in the unit
+    of the element, a reaction as `J_<o>_<reaction>`; the observers equal
+    the elements at every time.
+    """
+    reads = {
+        "state": ("MU__state", U.dimensionless),
+        "k": ("MU__k_pool", U.per_min),
+        "V": ("MU__Vti", U.litre),
+        "A": ("MU__Xpool_drg", U.mmole),
+        "J": ("MU__POOL", U.mmole_per_min),
+    }
+    observers = [
+        Observer(f"x_{key}", flat, unit, key) for key, (flat, unit) in reads.items()
+    ]
+    d = definition(routes=[Route.iv(S)], observers=observers)
+    d = dataclasses.replace(d, chemistry=[*d.chemistry, _regulated()])
+    path = build(d, tmp_path).flat_path
+    model = _model(path)
+    tops = {
+        "state": "state_mu",
+        "k": "k_pool_mu",
+        "V": "Vti_mu",
+        "A": "Xpool_drg_mu",
+        "J": "J_mu_POOL",
+    }
+    assert tops["state"] == ids.organ_element(Organ.MUSCLE, "state")
+    for key, (flat, unit) in reads.items():
+        top = model.getParameter(tops[key])
+        assert top is not None, key
+        assert top.getUnits() == unit.sid
+        rule = model.getAssignmentRuleByVariable(tops[key])
+        assert libsbml.formulaToL3String(rule.getMath()) == flat
+        rule = model.getAssignmentRuleByVariable(f"x_{key}")
+        assert libsbml.formulaToL3String(rule.getMath()) == tops[key]
+    cols = [f"x_{key}" for key in reads] + [flat for flat, _ in reads.values()]
+    s = _simulate(path, cols)
+    n = len(reads)
+    assert s[-1, 0] > 0.1 and s[-1, 3] > 0 and s[1, 4] > 0
+    np.testing.assert_allclose(s[:, :n], s[:, n:], rtol=1e-12, atol=0.0)
+    assert set(s[:, 1]) == {0.01}
+
+
+def test_a_pd_component_reads_a_rule_of_an_organ(tmp_path: Path) -> None:
+    """A PD input names a rule of a custom reaction of an organ, as an observer does."""
+    d = definition(routes=[Route.iv(S)], pd=[_organ_reader("MU__state")])
+    d = dataclasses.replace(d, chemistry=[*d.chemistry, _regulated()])
+    # the unit of the input of the component (mM) is not that of the rule
+    with pytest.raises(ValueError, match=r"_flat\.xml' has \d+ SBML errors"):
+        build(d, tmp_path / "mM")
+    model = Model(
+        "org",
+        units=U,
+        model_units=MODEL_UNITS,
+        objects=[
+            Parameter(
+                "state",
+                0.0,
+                U.dimensionless,
+                constant=False,
+                port=Port("state_port", portType=PortType.INPUT_PORT),
+            ),
+            Parameter("E", None, U.dimensionless, constant=False),
+            AssignmentRule("E", "2 dimensionless * state", U.dimensionless),
+        ],
+    )
+    reader = PDComponent(model=model, inputs={"state": "MU__state"}, outputs={})
+    d = dataclasses.replace(d, pd=[reader])
+    path = build(d, tmp_path / "dimensionless").flat_path
+    s = _simulate(path, ["org__E", "MU__state", "state_mu"])
+    assert s[-1, 1] > 0.1
+    np.testing.assert_allclose(s[:, 0], 2 * s[:, 1], rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(s[:, 2], s[:, 1], rtol=1e-12, atol=0.0)
+
+
+@pytest.mark.uncached_build
+def test_the_unit_of_an_observer_of_an_organ_element_is_checked(tmp_path: Path) -> None:
+    """An observer in another unit than the element it reads fails the build."""
+    wrong = definition(observers=[Observer("x", "MU__Vti", U.mM, "x")])
+    with pytest.raises(ValueError, match=r"has \d+ SBML errors"):
+        build(wrong, tmp_path)
+
+
 @pytest.mark.parametrize(
     ("read", "match"),
     [
         (
-            "MU__Vti",
-            r"observer 'x' reads 'MU__Vti', which is no species, no reaction of the organ",
+            "MU__nothing",
+            r"observer 'x' reads 'MU__nothing', which is no species, reaction, "
+            r"parameter or compartment of the organ 'mu'",
         ),
         ("MU__Car_drg", r"'MU__Car_drg', an element of the body .* read 'Car_drg'"),
+        ("MU__Vmu", r"'MU__Vmu', an element of the body .* read 'Vmu'"),
+        ("MU__fu_drg", r"'MU__fu_drg', an element of the body .* read 'fu_drg'"),
         ("XX__Cti_drg", r"'x' reads \['XX__Cti_drg'\], which are no values"),
     ],
-    ids=["compartment", "input of the organ", "unknown submodel"],
+    ids=[
+        "unknown",
+        "input species of the organ",
+        "input compartment of the organ",
+        "input parameter of the organ",
+        "unknown submodel",
+    ],
 )
 def test_an_observer_of_no_readable_element_of_an_organ_raises(
     read: str, match: str
 ) -> None:
-    """An observer which reads no species or unbound concentration of an organ raises."""
+    """An observer which reads no element of an organ, or one of the body, raises."""
     with pytest.raises(ValueError, match=match):
         compose(definition(observers=[Observer("x", read, U.mM, "x")]))
 
 
 @pytest.mark.parametrize(
-    ("local", "amount", "match"),
-    [
-        ("Xpool_drg", True, r"'MU__Xpool_drg', an amount .* no amount of the id"),
-        ("Apool_drg", False, r"'MU__Apool_drg', a species .* no concentration"),
-    ],
+    ("local", "amount", "unit"),
+    [("Xpool_drg", True, U.mmole), ("Apool_drg", False, U.mM)],
     ids=["amount", "concentration"],
 )
-def test_an_observer_of_a_species_outside_the_id_scheme_raises(
-    local: str, amount: bool, match: str
+def test_an_observer_of_a_species_outside_the_id_scheme(
+    local: str, amount: bool, unit: UnitDefinition, tmp_path: Path
 ) -> None:
-    """An amount whose id is no `A...` or a concentration whose id is no `C...` is named."""
-    d = definition(observers=[Observer("x", f"MU__{local}", U.mM, "x")])
+    """A species whose id is no `A...` amount or `C...` concentration is exposed as `<id>_<o>`."""
+    d = definition(
+        routes=[Route.iv(S)], observers=[Observer("x", f"MU__{local}", unit, "x")]
+    )
     d = dataclasses.replace(d, chemistry=[*d.chemistry, _pool(local, amount)])
-    with pytest.raises(ValueError, match=match):
-        compose(d)
+    path = build(d, tmp_path).flat_path
+    top = ids.organ_element(Organ.MUSCLE, local)
+    assert _model(path).getParameter(top).getUnits() == unit.sid
+    read = f"MU__{local}" if amount else f"[MU__{local}]"
+    s = _simulate(path, ["x", read])
+    assert s[-1, 1] > 0
+    np.testing.assert_allclose(s[:, 0], s[:, 1], rtol=1e-12, atol=0.0)
 
 
 def test_an_observer_of_the_top_model_changes_no_organ() -> None:

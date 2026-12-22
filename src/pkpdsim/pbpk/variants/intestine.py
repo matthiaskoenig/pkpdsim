@@ -73,8 +73,10 @@ converts a dissolved substance into another in chosen segments, first order
 with `kconv_<s>_<m>` (1/hr); the product gets lumen species.
 """
 
+import math
+import warnings
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple
 
 from sbmlutils.factory import AssignmentRule, ModelDefinition, Parameter, Sbase
@@ -86,7 +88,13 @@ from pkpdsim.pbpk.data import value
 from pkpdsim.pbpk.organ import Boundary, OrganContext
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.proteins import PROTEINS
-from pkpdsim.pbpk.routes import ORAL
+from pkpdsim.pbpk.routes import (
+    ORAL,
+    DoseDependentDissolution,
+    FirstOrderDissolution,
+    WeibullDissolution,
+    formulation,
+)
 from pkpdsim.pbpk.variants.gut import GUT_ORGANS, GutBuilder, mucosal_substances
 from pkpdsim.pbpk.variants.lumen_options import (
     COLON,
@@ -112,6 +120,7 @@ from pkpdsim.sbml.values import (
     as_value,
     check_positive,
     check_unit,
+    number,
 )
 
 if TYPE_CHECKING:
@@ -120,7 +129,15 @@ if TYPE_CHECKING:
     from pkpdsim.pbpk.routes import Route
     from pkpdsim.pbpk.substance import Substance
 
-__all__ = ["PerSubstance", "SegmentedIntestine", "SingleLumen", "absorbed_substances"]
+__all__ = [
+    "SINGLE_LUMEN_LOSS",
+    "PerSubstance",
+    "SegmentedIntestine",
+    "SingleLumen",
+    "SingleLumenLossWarning",
+    "absorbed_substances",
+    "single_lumen_fractions",
+]
 
 _SBO_PARAMETER = SBO.QUANTITATIVE_SYSTEMS_DESCRIPTION_PARAMETER
 
@@ -854,6 +871,97 @@ class SegmentedIntestine:
         ).build()
 
 
+SINGLE_LUMEN_LOSS = 0.1
+"""The fraction of an oral dose lost with the transit of the single lumen from
+which on the build warns (`SingleLumenLossWarning`)."""
+
+
+class SingleLumenLossWarning(UserWarning):
+    """The transit of the single lumen takes a part of an oral dose into the feces."""
+
+
+def _dissolved_before_transit(route: Route, transit: float) -> float | None:
+    """The fraction of a tablet which dissolves before the transit takes it.
+
+    The undissolved tablet leaves the single lumen with the rate `1/transit`
+    (1/min), so the fraction `kdis/(kdis + 1/transit)` of a first order
+    dissolution dissolves; of a dose-dependent dissolution at most that of
+    its rate of a small dose; of a Weibull dissolution the integral of its
+    dissolution density over the tablet which is still in the lumen.
+
+    Returns:
+        The fraction, `None` when a parameter of the dissolution is a formula.
+    """
+    f = formulation(route)
+    if isinstance(f, WeibullDissolution):
+        t50, shape, lag = number(f.t50), number(f.shape), number(f.lag)
+        if t50 is None or shape is None or lag is None:
+            return None
+        # the dissolved fraction `F(t)` weighted with the tablet which leaves
+        # at `t`, `exp(-t/T)/T`, by the midpoint rule in `u = exp(-t/T)`
+        n = 20000
+        total = 0.0
+        for i in range(n):
+            time = -transit * math.log((i + 0.5) / n)
+            x = max(time - lag, 0.0) / t50
+            total += 1.0 - math.exp(-math.log(2.0) * x**shape)
+        return total / n
+    assert isinstance(f, FirstOrderDissolution | DoseDependentDissolution)
+    k = number(f.k)
+    release = number(f.release) if isinstance(f, FirstOrderDissolution) else 1.0
+    if k is None or (
+        isinstance(f, FirstOrderDissolution)
+        and f.release is not None
+        and release is None
+    ):
+        return None
+    kdis = k * (release if release is not None else 1.0) / 60.0
+    return kdis / (kdis + 1.0 / transit)
+
+
+def single_lumen_fractions(
+    routes: Sequence[Route], ka: PerSubstance | None, table: str
+) -> dict[tuple[str, str], float]:
+    """Get the fraction of every oral dose which the single lumen absorbs.
+
+    The single lumen is one compartment, the fluid of the small intestine,
+    with the transit `1/T` into the feces (`T` its transit time): what has
+    not dissolved and has not been absorbed when the transit takes it is
+    lost. Of a solution the fraction `ka/(ka + 1/T)` is absorbed, of a
+    tablet with a first order dissolution `kdis/(kdis + 1/T) * ka/(ka + 1/T)`,
+    as the undissolved tablet moves with the transit as well; `fabs_<s>`
+    multiplies the fraction and is not part of it.
+
+    Args:
+        routes: the routes of the definition.
+        ka: the `ka` of the single lumen.
+        table: the data file of the intestine of the species.
+
+    Returns:
+        The fraction by (kind of the route, substance id) of the oral
+        tablets and solutions whose constants are numbers; of a
+        dose-dependent dissolution the fraction of a small dose, its upper
+        bound.
+    """
+    transit = value(table, "single_lumen", "transit_time").value
+    oral = _oral(routes)
+    fractions: dict[tuple[str, str], float] = {}
+    for route in routes:
+        if route.kind not in ("oral", "oral_solution"):
+            continue
+        k = number(_ka_value(ka, route.substance, oral, table))
+        if k is None:
+            continue
+        absorbed = k / 60.0 / (k / 60.0 + 1.0 / transit) if k > 0 else 0.0
+        if route.kind == "oral":
+            dissolved = _dissolved_before_transit(route, transit)
+            if dissolved is None:
+                continue
+            absorbed *= dissolved
+        fractions[(route.kind, route.substance)] = absorbed
+    return fractions
+
+
 @dataclass(frozen=True)
 class SingleLumen:
     """The single intestinal lumen with first order absorption.
@@ -865,6 +973,19 @@ class SingleLumen:
     of a solution which enters the body is `fabs*ka/(ka + 1/t_lumen)`: the
     fitted absorption and fraction absorbed of the hand-written models,
     which had no transit, do not port unchanged (a refit is expected).
+
+    The undissolved tablet moves with the same transit: the single lumen has
+    no stomach which holds a tablet and no large intestine behind it, so of
+    a tablet with a first order dissolution only
+    `kdis/(kdis + 1/t_lumen)` dissolves and the fraction
+    `fabs * kdis/(kdis + 1/t_lumen) * ka/(ka + 1/t_lumen)` enters the body
+    (`single_lumen_fractions`). A slow "dissolution" of a hand-written model,
+    which stood for the gastric emptying, loses most of the dose this way
+    (`Ka_dis` 0.4 1/hr at the transit time of 192 min: 44 % of the dose in
+    the feces whatever `ka`): such a dose needs the stomach of the segmented
+    intestine. The build warns (`SingleLumenLossWarning`) when the transit
+    takes more than `SINGLE_LUMEN_LOSS` of an oral dose; a model which means
+    the loss names the substance with its reason in `transit_loss`.
 
     `fabs_<s>` is a parameter of every substance, 1 if `fabs=None` (unlike
     `SegmentedIntestine`, which creates it only when set and only for the
@@ -892,9 +1013,15 @@ class SingleLumen:
         mucosa_ps_per_volume: the values of `mucosa_ps` are per litre of
             mucosa (1/min), else the exchange of the mucosa of the small
             intestine (l/min), which the one mucosa of the single lumen is.
+        transit_loss: the substances of which the model accepts that the
+            transit of the lumen takes more than `SINGLE_LUMEN_LOSS` of an
+            oral dose into the feces, with the reason: the build does not
+            warn for them (`SingleLumenLossWarning`). A reason must not be
+            empty.
 
     Raises:
-        ValueError: for `regional` or `conversions`; (on build) for a key of
+        ValueError: for `regional` or `conversions` or an empty reason of
+            `transit_loss`; (on build) for a key of
             a mapping which is no substance of the definition, an
             enteric-coated tablet or a fed factor of a dissolution, or a
             `mucosa_ps` of a substance without mucosa species.
@@ -907,13 +1034,22 @@ class SingleLumen:
     conversions: Sequence[LumenConversion] = ()
     mucosa_ps: Mapping[str, Q] | None = None
     mucosa_ps_per_volume: bool = True
+    transit_loss: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Store a mapping as a hashable read-only mapping, refuse the options of the segments.
 
         Raises:
-            ValueError: for `regional` or `conversions`.
+            ValueError: for `regional` or `conversions`, or an empty reason
+                of `transit_loss`.
         """
+        empty = sorted(s for s, why in self.transit_loss.items() if not why.strip())
+        if empty:
+            raise ValueError(
+                f"SingleLumen: transit_loss of {empty} has no reason, state why "
+                "the model accepts the loss of the dose with the transit"
+            )
+        object.__setattr__(self, "transit_loss", FrozenMap(self.transit_loss))
         for name in ("ka", "fabs"):
             object.__setattr__(self, name, _freeze(getattr(self, name)))
         given = [n for n in ("regional", "conversions") if getattr(self, n)]
@@ -949,7 +1085,44 @@ class SingleLumen:
         known = frozenset(s.sid for s in substances)
         _check_keys("ka", self.ka, known, None)
         _check_keys("fabs", self.fabs, known, None)
+        _check_keys("transit_loss", self.transit_loss, known, None)
         return _check_mucosa_ps(self.mucosa_ps, substances, chemistry)
+
+    def _warn_transit_loss(self, routes: Sequence[Route], table: str) -> None:
+        """Warn of the oral doses of which the transit takes a large part into the feces.
+
+        Warns:
+            SingleLumenLossWarning: naming the substance, the route, the
+                fraction and the terms of it, unless `transit_loss` accepts
+                the loss of the substance.
+        """
+        transit = value(table, "single_lumen", "transit_time").value
+        for (kind, sid), absorbed in single_lumen_fractions(
+            routes, self.ka, table
+        ).items():
+            if absorbed >= 1.0 - SINGLE_LUMEN_LOSS or sid in self.transit_loss:
+                continue
+            what = "tablet" if kind == "oral" else "solution"
+            law = (
+                "`kdis/(kdis + 1/T) * ka/(ka + 1/T)`, the undissolved tablet "
+                "moves with the transit as the dissolved drug does"
+                if kind == "oral"
+                else "`ka/(ka + 1/T)`"
+            )
+            warnings.warn(
+                f"{sid}: the single lumen absorbs {absorbed:.3g} of an oral "
+                f"{what} at most, the transit of the lumen (T = {transit:g} min) "
+                f"takes {1.0 - absorbed:.3g} of the dose into the feces before "
+                f"`fabs_{sid}`: {law}. The single lumen is the fluid of the "
+                "small intestine without a stomach and without a large "
+                "intestine; a dose which is absorbed completely, or a slow "
+                "dissolution which stands for the gastric emptying, needs the "
+                "segmented intestine (SegmentedIntestine). A model which means "
+                f"the loss names '{sid}' with its reason in "
+                "`SingleLumen.transit_loss`.",
+                SingleLumenLossWarning,
+                stacklevel=2,
+            )
 
     def absorption(self, definition: PBPKDefinition) -> dict[str, tuple[str, ...]]:
         """Get the absorbed substances with the options of their absorption.
@@ -996,6 +1169,7 @@ class SingleLumen:
                 a fed factor of a dissolution.
         """
         mucosa_ps = self._check(ctx.substances, ctx.chemistry)
+        self._warn_transit_loss(ctx.routes, intestine_table(ctx.species))
         return GutBuilder(
             ctx,
             self.name,

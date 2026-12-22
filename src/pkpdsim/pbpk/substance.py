@@ -127,6 +127,16 @@ class _Exchange:
             the organ of the individual, as the share of `ftissue` and a
             `FirstOrder` per volume do; `False` keeps the exchange of the whole
             organ (l/min), which does not scale with the organ volume.
+        carriers: the organs in which the membrane of the cells lets the
+            substance pass by its carriers only (glucose, lactate, an ion):
+            the organ has the interstitium and the cells of the substance
+            (the full form) without a passive exchange between them, `PS_<s>`
+            of the organ is 0, and every flux across the membrane is a
+            `Transport` of the substance in the organ, which the organ needs
+            at least one of. The organ takes no share of `ftissue` and has no
+            `ps`; its Kp still sets the partition of the cells
+            (`K_cell_pls_<s>`), on which the carriers act. A set, frozenset,
+            list or tuple of organs, kept as frozenset.
         ckd_floor: the organs of the full form whose intracellular coefficient
             the model accepts floored at `K_CELL_FLOOR` at the fu of chronic
             kidney disease, with the reason (`distribution.kp_floor_stages`):
@@ -140,6 +150,7 @@ class _Exchange:
     ftissue: Q | None = None
     ps: Mapping[Organ, Q] = field(default_factory=dict)
     ps_per_volume: bool = True
+    carriers: frozenset[Organ] = frozenset()
     ckd_floor: Mapping[Organ, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -149,6 +160,9 @@ class _Exchange:
         if self.organs is not None:
             object.__setattr__(self, "organs", as_organs(self.organs, f"{name}.organs"))
         object.__setattr__(self, "ps", as_organ_keys(self.ps, f"{name}.ps"))
+        object.__setattr__(
+            self, "carriers", as_organs(self.carriers, f"{name}.carriers")
+        )
         object.__setattr__(
             self, "ckd_floor", as_organ_keys(self.ckd_floor, f"{name}.ckd_floor")
         )

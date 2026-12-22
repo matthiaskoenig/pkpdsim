@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from sbmlutils.factory import ModelDefinition, Port, PortType, Sbase, Species, UnitType
-from sbmlutils.metadata import SBO
+from sbmlutils.metadata import BQB, SBO
 
 from pkpdsim.pbpk import distribution, ids
 from pkpdsim.pbpk.annotation import annotate
@@ -111,6 +111,7 @@ from pkpdsim.pbpk.stationary import (
     terms,
     tissue_start,
 )
+from pkpdsim.pbpk.subcellular import ORGANELLES, Organelle, Subcellular
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import Q
@@ -160,6 +161,8 @@ class OrganContext:
         turnover: the degradation rate constants of the proteins of the
             definition by protein id (`PBPKDefinition.turnover`), which
             replace the value of the organ.
+        subcellular: the subcellular compartments of the cells of the organ
+            (`PBPKDefinition.subcellular`).
     """
 
     organ: Organ
@@ -176,6 +179,7 @@ class OrganContext:
     steady: SteadyPlan | None = None
     stabilisations: tuple[tuple[str, Stabilisation], ...] = ()
     turnover: Mapping[str, Q] = field(default_factory=dict)
+    subcellular: tuple[Subcellular, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -555,6 +559,16 @@ class StandardBuilder(OrganBuilder):
             )
         if Part.ORGAN in built:
             volumes.append((Part.ORGAN, v, "organ", ""))
+        if self.ctx.subcellular and Part.INTERSTITIAL not in built:
+            # the organelles are shares of the cells, which no substance has
+            volumes.append(
+                (
+                    Part.INTRACELLULAR,
+                    self._functional(f"{v} * ({ONE} - {f_vas} - {self.f_int})"),
+                    "intracellular space",
+                    self._functional_text(),
+                )
+            )
         for zone in self._each_zone:
             for part, formula, name, text in volumes:
                 self._compartment(
@@ -565,6 +579,54 @@ class StandardBuilder(OrganBuilder):
                     zone=zone,
                     kind=COMPARTMENT_KINDS[part],
                 )
+            self._subcellular(zone)
+
+    def _subcellular(self, zone: str | None) -> None:
+        """The compartments of the declared organelles of the cells (of a zone) and the cytosol.
+
+        An organelle has its share `f_<organelle>_<o>` of the cells `Vic`, the
+        cytosol is the cell without them; each is annotated with its term
+        of the Gene Ontology (`ORGANELLES`).
+        """
+        if not self.ctx.subcellular:
+            return
+        cells = ids.compartment(Part.INTRACELLULAR, zone)
+        organelles = [Organelle(sub.organelle) for sub in self.ctx.subcellular]
+        for organelle in organelles:
+            fraction = self._input(
+                ids.organelle_fraction(self.organ, organelle),
+                U.dimensionless,
+                f"fraction of the {ORGANELLES[organelle][0]} in the cells "
+                f"{label(self.organ)}",
+            )
+            self._organelle(
+                organelle,
+                f"{fraction} * {cells}",
+                "The share of the organelle of the cells of the organ.",
+                zone,
+            )
+        rest = " - ".join(ids.organelle_volume(o, zone) for o in organelles)
+        self._organelle(
+            Organelle.CYTOSOL,
+            f"{cells} - {rest}",
+            "The cells of the organ without their declared organelles.",
+            zone,
+        )
+
+    def _organelle(
+        self, organelle: Organelle, formula: str, text: str, zone: str | None
+    ) -> None:
+        """The compartment of an organelle of the cells of the organ (of a zone)."""
+        cid = ids.organelle_volume(organelle, zone)
+        if cid in self.compartments:
+            raise ValueError(
+                f"The compartment '{cid}' of the {ORGANELLES[organelle][0]} of "
+                f"organ '{self.organ.value}' is a compartment of the organ already."
+            )
+        name, term = ORGANELLES[organelle]
+        self._compartment(cid, formula, name, text, zone=zone, kind="organelle")
+        compartment = self.compartments[cid]
+        compartment.annotations = [(BQB.IS, term), *(compartment.annotations or [])]
 
     def _substance(self, s: Substance) -> None:
         """The species, outflow concentration, flows and exchanges of a substance."""
@@ -1086,6 +1148,17 @@ class StandardBuilder(OrganBuilder):
                 name,
                 "No passive exchange: the substance does not distribute into the "
                 "tissue of the organ, it enters the cells by its transporters only.",
+                kind="permeability",
+            )
+        if self.organ in dist.carriers:
+            return self._constant(
+                pid,
+                0.0,
+                U.l_per_min,
+                name,
+                "No passive exchange: the membrane of the cells of the organ lets "
+                "the substance pass by its carriers only (`carriers` of its "
+                "distribution), the transports of the substance in the organ.",
                 kind="permeability",
             )
         if self.organ in dist.ps:

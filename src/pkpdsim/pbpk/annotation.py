@@ -567,6 +567,15 @@ KINDS: dict[str, Kind] = {
         per_organ=False,
         domain=NONNEGATIVE,
     ),
+    # an organelle of the cells of an organ or their cytosol; the term of the
+    # Gene Ontology of the organelle is on the compartment itself
+    "organelle": Kind(
+        _C,
+        "COMPARTMENT",
+        requested="subcellular compartment of the cells of an organ",
+        per_organ=False,
+        domain=NONNEGATIVE,
+    ),
     "urine": Kind(
         _C, "URINE_COMPARTMENT", terms=tuple(_compartments["urine"]), domain=NONNEGATIVE
     ),
@@ -1021,6 +1030,12 @@ KINDS: dict[str, Kind] = {
         requested="exchange rate constant of a slow tissue pool per tissue volume",
         domain=NONNEGATIVE,
     ),
+    "organelle_fraction": Kind(
+        _P,
+        _PHYS,
+        requested="volume fraction of a subcellular compartment in the cells",
+        domain=FRACTION,
+    ),
     "tissue_composition": Kind(
         _P,
         _PHYS,
@@ -1142,6 +1157,12 @@ KINDS: dict[str, Kind] = {
         SBO.MICHAELIS_CONSTANT, "MICHAELIS_CONSTANT_APICAL", domain=NONNEGATIVE
     ),
     "hill": Kind(SBO.HILL_COEFFICIENT, "HILL_COEFFICIENT", domain=NONNEGATIVE),
+    "keq": Kind(
+        SBO.EQUILIBRIUM_CONSTANT,
+        _BIOCHEM,
+        requested="equilibrium constant of a reversible transporter",
+        domain=NONNEGATIVE,
+    ),
     "k_metabolism": Kind(
         SBO.KINETIC_CONSTANT, "INTRINSIC_CLEARANCE_RATE", domain=NONNEGATIVE
     ),
@@ -1319,6 +1340,21 @@ KINDS: dict[str, Kind] = {
         requested="rate of a reaction of an organ (amount of compound per time)",
         domain=REAL,
     ),
+    # a parameter or a compartment of an organ which a PD component or an
+    # observer reads, exposed by the organ: a quantity of a custom reaction
+    # (the phosphorylation state of an enzyme) has no sign the library knows
+    "organ_parameter": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="value of a parameter of an organ, read outside of it",
+        domain=REAL,
+    ),
+    "organ_compartment": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="volume of a compartment of an organ, read outside of it",
+        domain=NONNEGATIVE,
+    ),
     "plasma_concentration": Kind(_P, "CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE),
     "free_concentration": Kind(
         _P, "UNBOUND_CONCENTRATION_IN_PLASMA", domain=NONNEGATIVE
@@ -1384,6 +1420,24 @@ KINDS: dict[str, Kind] = {
         requested="fraction of the oral dose absorbed from the intestinal lumen",
         # NONNEGATIVE: gross, the absorption flux is integrated and nothing drains
         # it, so drug which returns to the lumen and is absorbed again counts twice
+        domain=NONNEGATIVE,
+    ),
+    "dose_given": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="amount of the dose given by all routes up to a time",
+        domain=NONNEGATIVE,
+    ),
+    "dose_applied": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="amount of the dose applied from the dose states up to a time",
+        domain=NONNEGATIVE,
+    ),
+    "recovered_fraction": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        requested="fraction of the dose recovered in urine, feces or breath",
         domain=NONNEGATIVE,
     ),
     "oral_dose_applied": Kind(

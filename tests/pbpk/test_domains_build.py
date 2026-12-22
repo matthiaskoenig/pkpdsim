@@ -17,7 +17,7 @@ wide when no value ever approaches it. A green file is no proof of more.
 The check reads sample points (every 30 min of the course), not an envelope, so
 a brief excursion between two points is not seen; a monotone quantity like the
 fraction absorbed of pkpdsim#207 is caught either way. The sweep covers the
-individuals these 22 shapes build, so a domain can still be wrong for a
+individuals these 23 shapes build, so a domain can still be wrong for a
 covariate combination no shape instantiates.
 """
 
@@ -52,6 +52,7 @@ from pkpdsim.pbpk import (
     ModelParameter,
     Observer,
     Organ,
+    Organelle,
     Part,
     PBPKDefinition,
     PlasmaReaction,
@@ -59,11 +60,13 @@ from pkpdsim.pbpk import (
     PrescribedVolume,
     RateOf,
     RegionalAbsorption,
+    ReversibleMM,
     Route,
     Saturable,
     SegmentedIntestine,
     Sex,
     Species,
+    Subcellular,
     Substance,
     ThresholdReabsorption,
     Transport,
@@ -594,6 +597,76 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         )
         return d, [(_iv("vol") | _iv("trc"), DAY)]
 
+    def metabolic() -> Shape:
+        # a metabolite which enters the cells of the liver by a reversible
+        # carrier only, the mitochondria of the liver with a pool of their own,
+        # the elements of the liver which an observer reads and the given dose
+        cells = frozenset({Organ.LIVER})
+
+        def pool(sid: str, compartment: str) -> SpeciesSBML:
+            return SpeciesSBML(
+                sid,
+                compartment,
+                initialConcentration=0.1,
+                substanceUnit=U.mmole,
+                hasOnlySubstanceUnits=False,
+            )
+
+        d = PBPKDefinition(
+            sid="metabolic",
+            substances=[
+                Substance(
+                    "glc",
+                    name="glucose",
+                    mr=180.16,
+                    distribution=Kp(
+                        organs=cells,
+                        overrides=dict.fromkeys(cells, 0.8),
+                        carriers=cells,
+                    ),
+                    # mostly reabsorbed, so it is not gone within the day
+                    excretion=Excretion(urine=True, fraction_reabsorbed=0.99),
+                )
+            ],
+            chemistry=[
+                Transport(
+                    "GLUT2",
+                    Organ.LIVER,
+                    "glc",
+                    Direction.INFLUX,
+                    Membrane.BASOLATERAL,
+                    ReversibleMM(vmax=1.0, km=42.0),
+                    protein="SLC2A2",
+                ),
+                CustomReaction(
+                    "PYRTM",
+                    Organ.LIVER,
+                    Part.INTRACELLULAR,
+                    "pyr <=> pyr_mito",
+                    "PYRTM_k * Vmito * (pyr - pyr_mito)",
+                    parameters=[
+                        ModelParameter(
+                            "PYRTM_k",
+                            Value(0.05, U.per_min),
+                            U.per_min,
+                            domain=NONNEGATIVE,
+                        )
+                    ],
+                    species=[pool("pyr", "Vcyto"), pool("pyr_mito", "Vmito")],
+                    name="pyruvate transport (mitochondria)",
+                    organelle=Organelle.MITOCHONDRION,
+                ),
+            ],
+            subcellular=[Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)],
+            routes=[Route.iv("glc")],
+            readouts=(ids.dose_given("glc"), ids.recovered_fraction("urine", "glc")),
+            observers=[
+                Observer("Vmito", "LI__Vmito", U.litre, "mitochondria of the liver"),
+                Observer("k_pyr", "LI__PYRTM_k", U.per_min, "pyruvate carrier"),
+            ],
+        )
+        return d, [(_iv("glc"), DAY)]
+
     return {
         "reference": lambda: _reference(reference_definition),
         "chemistry": lambda: _reference(chemistry_reference_definition),
@@ -617,6 +690,7 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         "aged": aged,
         "amounts": amounts,
         "exhaled": exhaled,
+        "metabolic": metabolic,
     }
 
 

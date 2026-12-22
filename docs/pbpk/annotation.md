@@ -51,6 +51,7 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | tissue compartment (interstitial and intracellular space) | `COMPARTMENT` |
 | interstitial compartment | `COMPARTMENT` |
 | intracellular space compartment | `COMPARTMENT` |
+| subcellular compartment of the cells of an organ | `COMPARTMENT` |
 | intestinal mucosa compartment (enterocytes) | `COMPARTMENT` |
 | intestinal tissue compartment without the mucosa | `COMPARTMENT` |
 | fat-free mass | `PHYSIOLOGICAL_PARAMETER` |
@@ -104,9 +105,11 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | factor of the partition coefficients | `BIOCHEMICAL_PARAMETER` |
 | exchange rate constant of a slow tissue pool per tissue volume | `BIOCHEMICAL_PARAMETER` |
 | ratio of the capacity of a process to another process | `BIOCHEMICAL_PARAMETER` |
+| equilibrium constant of a reversible transporter | `BIOCHEMICAL_PARAMETER` |
 | fraction of a metabolism which forms a product | `BIOCHEMICAL_PARAMETER` |
 | renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |
 | sharpness of the renal threshold of a saturable reabsorption | `BIOCHEMICAL_PARAMETER` |
+| volume fraction of a subcellular compartment in the cells | `PHYSIOLOGICAL_PARAMETER` |
 | tissue composition (water, protein, lipid fractions) | `PHYSIOLOGICAL_PARAMETER` |
 | permeability surface area product (exchange flow) | `BIOCHEMICAL_PARAMETER` |
 | permeability of a solute through a membrane or a pore (a velocity) | `BIOCHEMICAL_PARAMETER` |
@@ -139,6 +142,11 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | weight of a tissue in the arm vein sampling site | `PHYSIOLOGICAL_PARAMETER` |
 | urinary excretion rate (amount of compound per time) | `OUTPUT_PARAMETER` |
 | rate of a reaction of an organ (amount of compound per time) | `OUTPUT_PARAMETER` |
+| value of a parameter of an organ, read outside of it | `OUTPUT_PARAMETER` |
+| amount of the dose given by all routes up to a time | `OUTPUT_PARAMETER` |
+| amount of the dose applied from the dose states up to a time | `OUTPUT_PARAMETER` |
+| fraction of the dose recovered in urine, feces or breath | `OUTPUT_PARAMETER` |
+| volume of a compartment of an organ, read outside of it | `OUTPUT_PARAMETER` |
 | amount given by an intravenous infusion up to a time | `OUTPUT_PARAMETER` |
 | intestinal absorption rate (amount of compound per time) | `OUTPUT_PARAMETER` |
 | intestinal efflux rate into the lumen (amount of compound per time) | `OUTPUT_PARAMETER` |

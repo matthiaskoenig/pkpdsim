@@ -108,7 +108,10 @@ from pkpdsim.pbpk.observers import (
     TIME,
     Observer,
     OrganOutput,
+    body_readout_ids,
+    body_readouts,
     definition_observer_objects,
+    dosed_substances,
     formula_symbols,
     intestine_readouts,
     observer_objects,
@@ -151,6 +154,7 @@ from pkpdsim.pbpk.stationary import (
     solved_baseline,
     steady_plan,
 )
+from pkpdsim.pbpk.subcellular import ORGANELLES, Organelle
 from pkpdsim.pbpk.substance import Exhalation, Kp, KpMethod, Substance
 from pkpdsim.pbpk.units import EXTRA_UNITS
 from pkpdsim.sbml.annotation import initial_assignment
@@ -323,6 +327,7 @@ def organ_context(
         routes=tuple(definition.routes),
         top=dict(top or {}),
         slow_pools=tuple(definition.slow_pools),
+        subcellular=tuple(s for s in definition.subcellular if s.organ is organ),
         steady=steady,
     )
 
@@ -576,7 +581,9 @@ def _observer_problems(
         | {str(md.sid) for md in model_definitions}
     )
     symbols_of = _observer_symbols(observers)
-    readouts = readout_ids(s.sid for s in top.definition.substances)
+    readouts = readout_ids(s.sid for s in top.definition.substances) | (
+        body_readout_ids(s.sid for s in top.definition.substances)
+    )
     problems: list[str] = []
     for sid, symbols in symbols_of.items():
         if sid in body:
@@ -671,10 +678,14 @@ def _body(
             top.add(component.body_objects(definition))
     top.routes()
 
-    if definition.readouts and gut is None:
+    sids = [s.sid for s in definition.substances]
+    of_intestine = [r for r in definition.readouts if r in readout_ids(sids)]
+    dosed = dosed_substances(definition.readouts, sids)
+    oral_applied: set[str] = set()
+    if of_intestine and gut is None:
         raise ValueError(
             f"Invalid PBPK definition '{definition.sid}': the readouts "
-            f"{list(definition.readouts)} need an intestine with a lumen (variant "
+            f"{of_intestine} need an intestine with a lumen (variant "
             "'segmented' or 'single_lumen'), the small intestine is a standard "
             "organ."
         )
@@ -699,20 +710,12 @@ def _body(
             md, boundary, organ, definition.starts, inputs
         )
         started |= applied
-        outputs = _expose(md, organ, reads.get(organ, {}), boundary.replacements)
-        _fluxes = {str(r.sid) for r in md.reactions or []}
-        top.exposed |= {
-            ids.flat(organ, local): (
-                ids.organ_flux(organ, local)
-                if local in _fluxes
-                else ids.organ_species(organ, local)
-            )
-            for local in reads.get(organ, {})
-        }
-        if organ is Organ.SMALL_INTESTINE and definition.readouts:
-            outputs |= intestine_readouts(
-                md, definition.readouts, (s.sid for s in definition.substances)
-            )
+        outputs, names = _expose(md, organ, reads.get(organ, {}), boundary.replacements)
+        top.exposed |= names
+        if organ is Organ.SMALL_INTESTINE and (of_intestine or dosed):
+            of_gut = intestine_readouts(md, of_intestine, sids, dosed)
+            oral_applied = {s for s in dosed if ids.oral_dose_applied(s) in of_gut}
+            outputs |= of_gut
         if ids.T_STOMACH in boundary.outputs.values():
             outputs[ids.T_STOMACH] = _STOMACH_TRANSIT
         if outputs:
@@ -743,6 +746,11 @@ def _body(
             "name no species of the model (a species of an organ by its flat id "
             "`<ORGAN>__<species>`, a species of the top model by its id)."
         )
+    top.add(
+        body_readouts(
+            definition.readouts, definition.routes, sids, top.objects, oral_applied
+        )
+    )
     top.add(observer_objects(definition))
     outputs: list[str] = []
     for pd in definition.pd:
@@ -1059,6 +1067,8 @@ _EXPOSED = {
     ),
     "organ_amount": ("amount", "The species", "Amount of a species"),
     "organ_flux": ("rate", "The reaction", "Rate of a reaction"),
+    "organ_parameter": ("value", "The parameter", "Value of a parameter"),
+    "organ_compartment": ("volume", "The compartment", "Volume of a compartment"),
 }
 """By the kind of an exposed element: the quantity in its names, the start of
 its notes in the organ and the start of its notes in the top model."""
@@ -1069,17 +1079,25 @@ def _expose(
     organ: Organ,
     reads: Mapping[str, list[str]],
     inputs: Mapping[str, str],
-) -> dict[str, OrganOutput]:
+) -> tuple[dict[str, OrganOutput], dict[str, str]]:
     """Expose the elements of an organ which PD components or observers read as outputs.
 
-    A read element is a species of the organ (a concentration `C<part>_<s>`
-    or an amount `A<x>`, `hasOnlySubstanceUnits`) or an unbound concentration
-    `Cu_<part>_<s>` of the organ. It gets a parameter of the organ with its
-    assignment rule and an output port, `C<o>_<part>_<s>`, `Cu_<o>_<part>_<s>`
-    or `A<o>_<x>` (`ids.organ_species`), which replaces the parameter of the
+    A read element is an element of the organ which holds a value: a species
+    (a concentration or an amount, `hasOnlySubstanceUnits`), the rate of a
+    reaction, a parameter (the variable of an assignment rule as the unbound
+    concentration `Cu_<part>_<s>` or a quantity of a custom reaction, or a
+    constant) or a compartment. It gets a parameter of the organ with its
+    assignment rule and an output port, which replaces the parameter of the
     same id in the top model (`_Top.connect`), which the component and the
-    observer read. The element keeps its id: the flat model has the species
-    `LI__Cic_<s>` and the parameter `Cli_ic_<s>` of its value.
+    observer read: `C<o>_<part>_<s>`, `Cu_<o>_<part>_<s>` or `A<o>_<x>` for
+    a species and an unbound concentration of the id scheme
+    (`ids.organ_species`), `J_<o>_<reaction>` for a reaction
+    (`ids.organ_flux`) and `<id>_<o>` for every other element
+    (`ids.organ_element`: a species which a custom reaction brings under an
+    id of its own, a parameter, a compartment). The element keeps its id:
+    the flat model has the species `LI__Cic_<s>` and the parameter
+    `Cli_ic_<s>` of its value. The output has the unit of its element, so
+    the units of what reads it are checked with the model.
 
     Args:
         md: the model definition of the organ, to which the outputs are added.
@@ -1090,55 +1108,54 @@ def _expose(
             of the body which it reads (local id -> id of the body).
 
     Raises:
-        ValueError: naming a reader of an id which is neither a species nor
-            an unbound concentration of the organ, an element of the body
-            which the organ reads (read it in the top model), or a species
-            whose id is no concentration `C...` (an amount no `A...`).
+        ValueError: naming a reader of an id which is no species, reaction,
+            parameter or compartment of the organ, or an element of the body
+            which the organ reads (read it in the top model).
 
     Returns:
-        The outputs by the id of the top model (the local id of the output).
+        The outputs by the id of the top model (the local id of the output),
+        and the id of the top model by the flat id of the read element.
     """
     species = {str(sp.sid): sp for sp in md.species or []}
     reactions = {str(r.sid) for r in md.reactions or []}
     ruled = {str(r.variable) for r in md.rules or []}
-    unbound = {
-        str(p.sid)
-        for p in md.parameters or []
-        if str(p.sid).startswith("Cu_") and str(p.sid) in ruled
+    parameters = {
+        str(p.sid): p
+        for p in (
+            *(md.parameters or []),
+            *(q for r in md.reactions or [] for q in r.pars or []),
+        )
     }
+    compartments = {str(c.sid): c for c in md.compartments or []}
 
     def problem(local: str) -> str | None:
         """Why a local id cannot be exposed, `None` if it can."""
         flat = ids.flat(organ, local)
-        sp = species.get(local)
-        if sp is None:
-            if local in unbound or local in reactions:
-                return None
-            return (
-                f"'{flat}', which is no species, no reaction of the organ "
-                f"'{organ.value}' and no unbound concentration `Cu_<part>_<s>` of "
-                "it (a PD component or an observer reads a species, the rate of a "
-                "reaction or an unbound concentration of an organ by its flat id)"
-            )
         if local in inputs:
             return (
                 f"'{flat}', an element of the body which the organ '{organ.value}' "
                 f"reads: read '{inputs[local]}' of the top model"
             )
-        if getattr(sp, "hasOnlySubstanceUnits", False):
-            if not local.startswith("A"):
-                return (
-                    f"'{flat}', an amount (hasOnlySubstanceUnits) of the organ "
-                    f"'{organ.value}' whose id is no amount of the id scheme "
-                    "`A<x>`: the organ exposes it as `A<o>_<x>` (ids.organ_species)"
-                )
-        elif not local.startswith("C"):
-            return (
-                f"'{flat}', a species of the organ '{organ.value}' whose id is no "
-                "concentration of the id scheme, `C<part>_<s>`: the organ exposes "
-                "it as `C<o>_<part>_<s>` (ids.organ_species)"
-            )
-        return None
+        if (
+            local in species
+            or local in reactions
+            or local in parameters
+            or local in compartments
+        ):
+            return None
+        return (
+            f"'{flat}', which is no species, reaction, parameter or compartment "
+            f"of the organ '{organ.value}' (a PD component or an observer reads "
+            "an element of an organ by its flat id)"
+        )
+
+    def scheme(local: str) -> bool:
+        """Whether a species or a parameter has an id of `ids.organ_species`."""
+        sp = species.get(local)
+        if sp is None:
+            return local.startswith("Cu_") and local in ruled
+        amount = bool(getattr(sp, "hasOnlySubstanceUnits", False))
+        return len(local) > 1 and local.startswith("A" if amount else "C")
 
     problems = [
         f"{what} reads {why}"
@@ -1149,23 +1166,36 @@ def _expose(
     if problems:
         raise ValueError("; ".join(problems) + ".")
     outputs: dict[str, OrganOutput] = {}
+    names: dict[str, str] = {}
     label = organ.name.lower()
     for local in sorted(reads):
         sp = species.get(local)
-        top_id = (
-            ids.organ_flux(organ, local)
-            if sp is None and local in reactions
-            else ids.organ_species(organ, local)
-        )
-        who, verb = _readers(reads[local])
-        if sp is None and local in reactions:
-            kind, unit = "organ_flux", U.mmole_per_min
-        elif sp is None:
+        unit: UnitType
+        if local in reactions:
+            top_id, kind, unit = (
+                ids.organ_flux(organ, local),
+                "organ_flux",
+                U.mmole_per_min,
+            )
+        elif sp is not None:
+            if getattr(sp, "hasOnlySubstanceUnits", False):
+                kind, unit = "organ_amount", sp.substanceUnits or U.mmole
+            else:
+                kind, unit = "organ_concentration", U.mM
+        elif local in compartments:
+            kind, unit = "organ_compartment", compartments[local].unit
+        elif scheme(local):
             kind, unit = "unbound_concentration", U.mM
-        elif getattr(sp, "hasOnlySubstanceUnits", False):
-            kind, unit = "organ_amount", sp.substanceUnits or U.mmole
         else:
-            kind, unit = "organ_concentration", U.mM
+            kind, unit = "organ_parameter", parameters[local].unit
+        if local not in reactions:
+            top_id = (
+                ids.organ_species(organ, local)
+                if scheme(local)
+                else ids.organ_element(organ, local)
+            )
+        names[ids.flat(organ, local)] = top_id
+        who, verb = _readers(reads[local])
         quantity, organ_text, top_text = _EXPOSED[kind]
         uid = getattr(unit, "sid", unit)
         output = OrganOutput(
@@ -1195,7 +1225,7 @@ def _expose(
         ]
         md.rules = [*(md.rules or []), AssignmentRule(top_id, local, unit)]
         outputs[top_id] = output
-    return outputs
+    return outputs, names
 
 
 def _formula_cycles(objects: Iterable[Sbase]) -> list[str]:
@@ -1588,6 +1618,31 @@ class _Top:
                 "definition_parameter",
             )
             for p in self.definition.parameters
+        )
+        self.add(
+            annotate(
+                (
+                    value_parameter(
+                        ids.organelle_fraction(Organ(sub.organ), organelle),
+                        sub.fraction,
+                        U.dimensionless,
+                        f"fraction of the {ORGANELLES[organelle][0]} in the cells "
+                        f"{Organ(sub.organ).name.lower().replace('_', ' ')}",
+                        _SBO_PARAMETER,
+                        f"Volume of the {ORGANELLES[organelle][0]} per volume of "
+                        "the cells of the organ, "
+                        f"`{ids.organelle_volume(organelle)} = "
+                        f"{ids.organelle_fraction(Organ(sub.organ), organelle)} * "
+                        f"{ids.compartment(Part.INTRACELLULAR)}`; the cytosol "
+                        f"`{ids.organelle_volume(Organelle.CYTOSOL)}` is the cell "
+                        "without its declared organelles.",
+                    )
+                ),
+                "organelle_fraction",
+                organ=Organ(sub.organ),
+            )
+            for sub in self.definition.subcellular
+            for organelle in (Organelle(sub.organelle),)
         )
 
     def inputs(self) -> dict[str, tuple[str, UnitType]]:
@@ -2696,7 +2751,8 @@ class _Top:
         """The organs whose exchange of a substance is a share of `ftissue_<s>`.
 
         The merged and the full form of an organ the substance enters, unless
-        the distribution gives the exchange of the organ (`ps`).
+        the distribution gives the exchange of the organ (`ps`) or the
+        substance passes its membrane by carriers only (`carriers`).
         """
         dist = s.distribution
         if dist is None:
@@ -2708,6 +2764,7 @@ class _Top:
             in {"merged", "full"}
             and kp_id(s, organ) is not None
             and organ not in dist.ps
+            and organ not in dist.carriers
         ]
 
     def _erythrocytes(self, s: Substance) -> None:

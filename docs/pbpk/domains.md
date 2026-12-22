@@ -64,15 +64,15 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 
 | domain | kinds |
 | --- | ---: |
-| `(-inf, inf)` | 6 |
+| `(-inf, inf)` | 7 |
 | `[0, 1] boolean` | 2 |
-| `[0, 1]` | 30 |
+| `[0, 1]` | 31 |
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 200 |
+| `[0, inf)` | 206 |
 | none | 47 |
-| all kinds | 288 |
+| all kinds | 296 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -89,6 +89,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `tissue` | `[0, inf)` | `COMPARTMENT` |
 | `interstitial` | `[0, inf)` | `COMPARTMENT` |
 | `intracellular` | `[0, inf)` | `COMPARTMENT` |
+| `organelle` | `[0, inf)` | `COMPARTMENT` |
 | `urine` | `[0, inf)` | `URINE_COMPARTMENT` |
 | `feces` | `[0, inf)` | `FECES_COMPARTMENT` |
 | `breath` | `[0, inf)` | `EXCRETA_COMPARTMENT` |
@@ -185,6 +186,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `kp_factor` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `partition` | `[0, inf)` | `PARTITION_COEFFICIENT` |
 | `slow_pool_exchange` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
+| `organelle_fraction` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `tissue_composition` | `[0, 1]` | `PHYSIOLOGICAL_PARAMETER` |
 | `concentration_ratio` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `permeability` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
@@ -211,6 +213,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `km_basolateral` | `[0, inf)` | `MICHAELIS_CONSTANT_BASO` |
 | `km_apical` | `[0, inf)` | `MICHAELIS_CONSTANT_APICAL` |
 | `hill` | `[0, inf)` | `HILL_COEFFICIENT` |
+| `keq` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `k_metabolism` | `[0, inf)` | `INTRINSIC_CLEARANCE_RATE` |
 | `k_influx` | `[0, inf)` | `CLEARANCE_RATE` |
 | `k_efflux` | `[0, inf)` | `CLEARANCE_RATE` |
@@ -251,6 +254,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `organ_amount` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `infused_amount` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `organ_flux` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
+| `organ_parameter` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
+| `organ_compartment` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `plasma_concentration` | `[0, inf)` | `CONCENTRATION_IN_PLASMA` |
 | `free_concentration` | `[0, inf)` | `UNBOUND_CONCENTRATION_IN_PLASMA` |
 | `blood_concentration` | `[0, inf)` | `CONCENTRATION_IN_BLOOD` |
@@ -263,6 +268,9 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `feces_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `absorbed_amount` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `absorbed_fraction` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `dose_given` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `dose_applied` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `recovered_fraction` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `oral_dose_applied` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `observer` | `(-inf, inf)` | `OUTPUT_PARAMETER` |
 | `concentration` | `[0, inf)` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |

@@ -718,6 +718,7 @@ _FRACTIONS = [
     "interstitial_fraction",
     "lobe_patency",
     "lobe_supply_fraction",
+    "organelle_fraction",
     "placement_weight",
     "pool_fraction",
     "product_fraction",
@@ -740,6 +741,8 @@ _REAL = [
     # a reaction of an organ which an observer reads may run in both
     # directions, an exchange of a tissue with its plasma
     "organ_flux",
+    # a quantity of a custom reaction of an organ has no sign the library knows
+    "organ_parameter",
     "steady_rate",
 ]
 

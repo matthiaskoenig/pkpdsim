@@ -341,12 +341,12 @@ def test_pd_without_an_organ_input_is_unchanged(tmp_path: Path) -> None:
     [
         (
             "MU__Cnothing_drg",
-            r"'MU__Cnothing_drg'.*no species, no reaction of the organ",
+            r"'MU__Cnothing_drg'.*no species, reaction, parameter or compartment",
         ),
-        ("MU__Vti", r"'MU__Vti'.*no species, no reaction of the organ"),
+        ("MU__Vmu", r"'MU__Vmu', an element of the body .* read 'Vmu'"),
         ("XX__Cti_drg", r"reads the unknown id 'XX__Cti_drg'"),
     ],
-    ids=["unknown species", "compartment", "unknown submodel"],
+    ids=["unknown species", "input compartment", "unknown submodel"],
 )
 def test_pd_input_of_an_organ_raises(organ_species: str, match: str) -> None:
     """An input which names no species of a built organ raises, naming the id."""
@@ -354,21 +354,16 @@ def test_pd_input_of_an_organ_raises(organ_species: str, match: str) -> None:
         compose(definition(pd=[_organ_reader(organ_species)]))
 
 
-@pytest.mark.parametrize(
-    ("local", "amount", "match"),
-    [
-        ("Xpool_drg", True, r"'MU__Xpool_drg', an amount .* no amount of the id"),
-        ("Xpool_drg", False, r"'MU__Xpool_drg', a species .* no concentration"),
-    ],
-    ids=["amount", "no concentration id"],
-)
-def test_pd_input_of_a_species_outside_the_id_scheme_raises(
-    local: str, amount: bool, match: str
+@pytest.mark.parametrize("amount", [True, False], ids=["amount", "concentration"])
+def test_pd_input_of_a_species_outside_the_id_scheme(
+    amount: bool, tmp_path: Path
 ) -> None:
-    """A species of a custom reaction whose id is no `A...` amount or `C...` concentration is named.
+    """A species of a custom reaction under an id of its own is exposed as `<id>_<o>`.
 
-    An amount `A<x>` is exposed in its unit (`test_observers_readouts`).
+    An amount `A<x>` and a concentration `C<x>` keep the ids of
+    `ids.organ_species` (`test_observers_readouts`).
     """
+    local = "Xpool_drg"
     pool = Species(
         local,
         "Vti",
@@ -386,7 +381,14 @@ def test_pd_input_of_a_species_outside_the_id_scheme_raises(
     )
     d = definition(pd=[_organ_reader(f"MU__{local}")])
     d = dataclasses.replace(d, chemistry=[*d.chemistry, reaction])
-    with pytest.raises(ValueError, match=match):
+    if not amount:
+        # the input of the component is a concentration, as the species
+        result = build(d, tmp_path)
+        top = ids.organ_element(Organ.MUSCLE, local)
+        assert top == "Xpool_drg_mu"
+        model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
+        assert model.getParameter(top).getUnits() == "mM"
+    else:
         compose(d)
 
 
