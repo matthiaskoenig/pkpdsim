@@ -133,6 +133,7 @@ if TYPE_CHECKING:
     from pkpdsim.pbpk.organ import OrganContext
 
 __all__ = [
+    "MEMBRANE_COMPARTMENTS",
     "ONE",
     "Apical",
     "Inhibitors",
@@ -152,6 +153,7 @@ __all__ = [
     "inhibitor_terms",
     "inhibitor_unbound",
     "kp_id",
+    "membrane_compartment",
     "metabolism_part",
     "place",
     "process_source",
@@ -749,6 +751,35 @@ def formula_problems(
     return problems
 
 
+MEMBRANE_COMPARTMENTS: dict[Membrane, str] = {
+    Membrane.BASOLATERAL: ids.VBASO,
+    Membrane.APICAL: ids.VAPICAL,
+}
+"""The compartments of the membranes of the hepatocytes, `Vbaso` and `Vapical`."""
+
+
+def membrane_compartment(organ: Organ, membrane: Membrane) -> str | None:
+    """Get the compartment of a membrane of the cells of an organ.
+
+    The liver has the two membranes of its hepatocytes as compartments
+    (areas), in which the reactions across them are located: the passive
+    exchange and the transport between the interstitium and the cells in
+    the basolateral (sinusoidal) membrane `Vbaso`, the transport between the
+    cells and the bile in the apical (canalicular) membrane `Vapical`. The
+    liver has one pair of them, which its zones and lobes share. The
+    compartment of a reaction enters no rate.
+
+    Args:
+        organ: the organ.
+        membrane: the membrane.
+
+    Returns:
+        The local id of the compartment, `None` for an organ without
+        membrane compartments (every organ but the liver).
+    """
+    return MEMBRANE_COMPARTMENTS[membrane] if organ is Organ.LIVER else None
+
+
 def place(
     process: Metabolism | Transport | CustomReaction,
     ctx: OrganContext,
@@ -1336,7 +1367,12 @@ def _transport(
     zone: str | None,
     apical: Apical | None = None,
 ) -> Reaction:
-    """The reaction of an active transport across the membrane of the cell."""
+    """The reaction of an active transport across the membrane of the cell.
+
+    The reaction is located in its membrane where the organ has the
+    membranes as compartments (`membrane_compartment`, the liver), else in
+    the intracellular space.
+    """
     substance = _substance(ctx, process.substance)
     s = substance.sid
     if parts[s].tissue != "full":
@@ -1408,7 +1444,8 @@ def _transport(
         equation=with_modifiers(equation, modifiers),
         formula=(rate, U.mmole_per_min),
         pars=pars,
-        compartment=ids.compartment(Part.INTRACELLULAR, zone),
+        compartment=membrane_compartment(ctx.organ, process.membrane)
+        or ids.compartment(Part.INTRACELLULAR, zone),
         sboTerm=SBO.TRANSPORT_REACTION,
         notes=in_zone(
             (

@@ -298,6 +298,8 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `t_lumen` | the transit time of the single intestinal lumen into the feces (local id) | `ids.T_LUMEN` |
 | `T_st_fed` | the transit time of the stomach in the fed state (local id) | `ids.T_STOMACH_FED` |
 | `T_st_eff` | the transit time of the stomach of the condition, `(T_st + FED*(T_st_fed - T_st))*fimp_t_stomach` (min), an output of the segmented intestine, an id of the top model | `ids.T_STOMACH` |
+| `Vapical` | the apical (canalicular) membrane of the hepatocytes (m2), the compartment of the transport between the cells of the liver and the bile (local id of the liver) | `ids.VAPICAL` |
+| `Vbaso` | the basolateral (sinusoidal) membrane of the hepatocytes (m2), the compartment of the passive exchange and the transport between the interstitium and the cells of the liver (local id of the liver) | `ids.VBASO` |
 | `Vbile` | the volume of the bile, the compartment of `Cbile_<s>` | `ids.VBILE` |
 | `Vbreath` | the compartment of the exhaled amounts `Abreath_<s>`, in a model with an exhaled substance | `ids.VBREATH` |
 | `Vfeces` | the compartment of the feces amounts `Afeces_<s>` | `ids.VFECES` |

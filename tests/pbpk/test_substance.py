@@ -533,9 +533,12 @@ def test_the_baseline_is_annotated(tmp_path: Path) -> None:
 # assignment of `f_functional`, which both models already had.
 # The factor of the user on the blood flow of an organ added 14 parameters
 # (`f_Q<o>` of every organ but the lung) to both.
+# The membranes of the hepatocytes added the compartments `LI__Vbaso` and
+# `LI__Vapical` of the liver, which has cells, to the flat model (the comp
+# counts are those of the top model).
 _PINNED = {
     "comp": (9, 268, 170, 12, 3, 9),
-    "flat": (65, 436, 287, 68, 108, 77),
+    "flat": (65, 436, 287, 68, 108, 79),
 }
 
 

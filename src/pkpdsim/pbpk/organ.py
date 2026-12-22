@@ -94,6 +94,7 @@ from pkpdsim.pbpk.placement import (
     built_parts,
     in_zone,
     kp_id,
+    membrane_compartment,
     place,
     unbound,
     with_modifiers,
@@ -519,7 +520,11 @@ class StandardBuilder(OrganBuilder):
         return f"The functional share `{ids.F_FUNCTIONAL}` of the tissue of the liver."
 
     def _compartments(self) -> None:
-        """The compartments of the parts which hold a species of any substance (in every zone)."""
+        """The compartments of the parts which hold a species of any substance (in every zone).
+
+        The liver with cells has the two membranes of its hepatocytes as
+        well (`_membranes`).
+        """
         built = {p for parts in self.ctx.parts.values() for p in built_parts(parts)}
         v, f_vas = self.v, self.f_vas
         volumes: list[tuple[Part, str, str, str]] = []
@@ -580,6 +585,8 @@ class StandardBuilder(OrganBuilder):
                     kind=COMPARTMENT_KINDS[part],
                 )
             self._subcellular(zone)
+        if self.organ is Organ.LIVER and Part.INTRACELLULAR in built:
+            self._membranes()
 
     def _subcellular(self, zone: str | None) -> None:
         """The compartments of the declared organelles of the cells (of a zone) and the cytosol.
@@ -1303,7 +1310,9 @@ class StandardBuilder(OrganBuilder):
         Schmitt 2008 and `K_cell_pls` such that the whole tissue has the Kp;
         a zone has the share `f_zone` of both exchanges. The exchange with
         the interstitium is `_ps_vas`, which a variant with a geometry of its
-        own replaces.
+        own replaces. The exchange with the cells is located in the
+        basolateral membrane of the hepatocytes where the organ has it
+        (`membrane_compartment`, the liver).
         """
         k_int, k_cell = self._cell_coefficients(s, fu)
         ps_vas = self._ps_vas(s, zone)
@@ -1325,6 +1334,7 @@ class StandardBuilder(OrganBuilder):
             f"* {cic})",
             in_zone(f"passive exchange {s.sid} interstitium and cells", zone),
             kind="exchange",
+            compartment=membrane_compartment(self.organ, Membrane.BASOLATERAL),
         )
 
     def _cell_coefficients(self, s: Substance, fu: str) -> tuple[str, str]:

@@ -59,12 +59,13 @@ from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
 from pkpdsim.pbpk.annotation import annotate
-from pkpdsim.pbpk.chemistry import CustomReaction, Saturable, Transport
+from pkpdsim.pbpk.chemistry import CustomReaction, Membrane, Saturable, Transport
 from pkpdsim.pbpk.data import cite
 from pkpdsim.pbpk.impairment import organ_activity
 from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.parts import Parts
 from pkpdsim.pbpk.placement import (
+    MEMBRANE_COMPARTMENTS,
     ONE,
     OrganFormulaParameter,
     formula_ids,
@@ -115,6 +116,9 @@ _INPUT = (
     "placeholder."
 )
 """The notes of an element of the body in the organ."""
+
+_MEMBRANE_SIDES = {Membrane.BASOLATERAL: "sinusoidal", Membrane.APICAL: "canalicular"}
+"""The sides of the hepatocyte the membranes face, in the notes."""
 
 _POOL_PART = {Part.PLASMA: "plasma", Part.BLOOD_CELLS: "blood cells"}
 
@@ -428,6 +432,36 @@ class OrganBuilder:
             )
         )
 
+    def _membranes(self) -> None:
+        """The two membranes of the hepatocytes, the places of the transports of the liver.
+
+        `Vbaso`, the basolateral (sinusoidal) membrane between the
+        interstitium and the cells, and `Vapical`, the apical (canalicular)
+        membrane between the cells and the bile: constant areas of 1 m2, one
+        pair for the liver, which its zones and lobes share. A reaction
+        across a membrane names it as its compartment (`membrane_compartment`
+        of `pkpdsim.pbpk.placement`), which enters no rate.
+        """
+        for membrane, cid in MEMBRANE_COMPARTMENTS.items():
+            if cid in self.compartments:
+                continue
+            side = _MEMBRANE_SIDES[membrane]
+            self.compartments[cid] = self._annotate(
+                Compartment(
+                    cid,
+                    1.0,
+                    U.m2,
+                    spatialDimensions=2,
+                    constant=True,
+                    name=f"{membrane.value} membrane",
+                    notes=f"{membrane.value.capitalize()} ({side}) membrane of the "
+                    "hepatocytes, a reference area: the rates of the transport do "
+                    "not scale with it.",
+                    port=True,
+                ),
+                f"{membrane.value}_membrane",
+            )
+
     def _species(
         self, part: Part, s: Substance, parts: Parts, zone: str | None = None
     ) -> None:
@@ -559,8 +593,13 @@ class OrganBuilder:
         kind: str,
         pool: Pool | None = None,
         segment: str | None = None,
+        compartment: str | None = None,
     ) -> None:
-        """A transport of the organ, the rate in mmole/min, annotated as `kind`."""
+        """A transport of the organ, the rate in mmole/min, annotated as `kind`.
+
+        `compartment` is the compartment the reaction is located in (a
+        membrane of the hepatocytes), none for a reaction without one.
+        """
         self.reactions.append(
             self._annotate(
                 Reaction(
@@ -568,6 +607,7 @@ class OrganBuilder:
                     equation=equation,
                     formula=(rate, U.mmole_per_min),
                     name=name,
+                    compartment=compartment,
                     sboTerm=SBO.TRANSPORT_REACTION,
                 ),
                 kind,

@@ -576,6 +576,20 @@ KINDS: dict[str, Kind] = {
         per_organ=False,
         domain=NONNEGATIVE,
     ),
+    "basolateral_membrane": Kind(
+        _C,
+        "COMPARTMENT",
+        terms=tuple(_compartments["basolateral"]),
+        requested="basolateral membrane compartment",
+        domain=NONNEGATIVE,
+    ),
+    "apical_membrane": Kind(
+        _C,
+        "COMPARTMENT",
+        terms=tuple(_compartments["apical"]),
+        requested="apical membrane compartment",
+        domain=NONNEGATIVE,
+    ),
     "urine": Kind(
         _C, "URINE_COMPARTMENT", terms=tuple(_compartments["urine"]), domain=NONNEGATIVE
     ),

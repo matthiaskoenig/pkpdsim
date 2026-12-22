@@ -90,6 +90,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `interstitial` | `[0, inf)` | `COMPARTMENT` |
 | `intracellular` | `[0, inf)` | `COMPARTMENT` |
 | `organelle` | `[0, inf)` | `COMPARTMENT` |
+| `basolateral_membrane` | `[0, inf)` | `COMPARTMENT` |
+| `apical_membrane` | `[0, inf)` | `COMPARTMENT` |
 | `urine` | `[0, inf)` | `URINE_COMPARTMENT` |
 | `feces` | `[0, inf)` | `FECES_COMPARTMENT` |
 | `breath` | `[0, inf)` | `EXCRETA_COMPARTMENT` |

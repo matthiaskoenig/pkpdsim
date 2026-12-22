@@ -5,7 +5,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from sbmlutils.factory import Model, ModelDefinition, Parameter, Reaction, create_model
+from sbmlutils.factory import (
+    Compartment,
+    Model,
+    ModelDefinition,
+    Parameter,
+    Reaction,
+    create_model,
+)
+from sbmlutils.metadata import BQB, SBO
 
 from pkpdsim.pbpk import (
     MM,
@@ -725,6 +733,140 @@ def test_custom_reaction_in_part() -> None:
     bad = dataclasses.replace(custom, part=Part.INTRACELLULAR)
     with pytest.raises(ValueError, match="CUSTOM"):
         _build(chemistry=[bad])
+
+
+# --- membranes of the hepatocytes ----------------------------------------------
+
+_FULL = Kp(2.0, mode=Mode.PERMEABILITY, ftissue=1.0)
+"""The distribution of the full form, with interstitial and intracellular species."""
+
+
+def _compartments(md: ModelDefinition) -> dict[str, Compartment]:
+    """The compartments of the organ by id."""
+    return {str(c.sid): c for c in md.compartments or []}
+
+
+def _resources(element: Compartment, qualifier: BQB) -> set[str]:
+    """The resources of the annotations of an element with a qualifier."""
+    terms = element.annotations
+    assert isinstance(terms, list)
+    return {str(t[1]) for t in terms if isinstance(t, tuple) and t[0] is qualifier}
+
+
+@pytest.mark.parametrize(
+    ("sid", "name", "side", "terms"),
+    [
+        (
+            "Vbaso",
+            "basolateral membrane",
+            "Basolateral (sinusoidal)",
+            {"fma/FMA:84669", "go/GO:0016323"},
+        ),
+        (
+            "Vapical",
+            "apical membrane",
+            "Apical (canalicular)",
+            {"fma/FMA:84666", "go/GO:0016324"},
+        ),
+    ],
+)
+def test_the_liver_with_cells_has_the_membranes_of_the_hepatocytes(
+    sid: str, name: str, side: str, terms: set[str]
+) -> None:
+    """`Vbaso` and `Vapical` are constant areas of 1 m2 with the terms of the membrane.
+
+    The definition of the membranes of the hand-written liver models of
+    pkdb_models: id, name, area, unit, SBO term and the terms of
+    `pkpdsim.annotations`; the library adds the liver they are part of.
+    """
+    md, boundary = _build(substances=[_drug(distribution=_FULL), _metabolite()])
+    membrane = _compartments(md)[sid]
+    assert membrane.name == name
+    assert (membrane.value, membrane.unit, membrane.spatialDimensions) == (1.0, U.m2, 2)
+    assert membrane.constant is True
+    assert membrane.sboTerm == SBO.PHYSICAL_COMPARTMENT
+    assert membrane.port is True
+    assert f"{side} membrane of the hepatocytes" in str(membrane.notes)
+    assert terms <= _resources(membrane, BQB.IS)
+    assert "uberon/UBERON:0002107" in _resources(membrane, BQB.IS_PART_OF)
+    assert sid not in boundary.replacements
+    assert sid not in {str(a.symbol) for a in md.assignments or []}
+    assert sid not in _species(md).values()
+
+
+@pytest.mark.parametrize(
+    "distribution", [Kp(2.0, ftissue=1.0), Kp(2.0, mode=Mode.PERFUSION), None]
+)
+def test_a_liver_without_cells_has_no_membranes(distribution: Kp | None) -> None:
+    """The merged tissue, the flow-limited and the vascular liver have no hepatocyte."""
+    md, _ = _build(substances=[_drug(distribution=distribution), _metabolite()])
+    assert not {"Vbaso", "Vapical"} & set(_compartments(md))
+    assert not {r.compartment for r in md.reactions or []} & {"Vbaso", "Vapical"}
+
+
+@pytest.mark.parametrize("organ", [Organ.KIDNEY, Organ.SMALL_INTESTINE, Organ.MUSCLE])
+def test_only_the_liver_has_membranes(organ: Organ) -> None:
+    """The transports of the other organs stay in the intracellular space."""
+    md, _ = _build(
+        organ,
+        substances=[_drug(distribution=_FULL), _metabolite()],
+        chemistry=[_transport(organ=organ)],
+    )
+    assert not {"Vbaso", "Vapical"} & set(_compartments(md))
+    assert _reaction(md, "DRGT").compartment == "Vic"
+    assert _reaction(md, "J_ic_drg").compartment is None
+
+
+@pytest.mark.parametrize(
+    ("direction", "membrane", "compartment"),
+    [
+        (Direction.INFLUX, Membrane.BASOLATERAL, "Vbaso"),
+        (Direction.EFFLUX, Membrane.BASOLATERAL, "Vbaso"),
+        (Direction.EFFLUX, Membrane.APICAL, "Vapical"),
+        (Direction.INFLUX, Membrane.APICAL, "Vapical"),
+    ],
+)
+def test_a_transport_of_the_liver_is_located_in_its_membrane(
+    direction: Direction, membrane: Membrane, compartment: str
+) -> None:
+    """Uptake and sinusoidal efflux are in `Vbaso`, the canalicular transport in `Vapical`.
+
+    A transport forces the full form, so the liver of a transported
+    substance has both membranes whatever its distribution; the membrane is
+    where the reaction is, it enters no rate.
+    """
+    md, _ = _build(chemistry=[_transport(direction, membrane)])
+    assert {"Vbaso", "Vapical"} <= set(_compartments(md))
+    reaction = _reaction(md, "DRGT")
+    assert reaction.compartment == compartment
+    assert "Vbaso" not in _formula(reaction)
+    assert "Vapical" not in _formula(reaction)
+
+
+def test_the_passive_exchange_with_the_cells_is_in_the_basolateral_membrane() -> None:
+    """`J_ic_<s>` crosses the sinusoidal membrane, `J_is_<s>` the endothelium."""
+    md, _ = _build(substances=[_drug(distribution=_FULL), _metabolite()])
+    assert _reaction(md, "J_ic_drg").compartment == "Vbaso"
+    assert _reaction(md, "J_is_drg").compartment is None
+
+
+def test_the_membranes_change_no_rate() -> None:
+    """The rate laws of the liver do not read the membranes."""
+    md, _ = _build(
+        substances=[_drug(distribution=_FULL), _metabolite()],
+        chemistry=[
+            _transport(),
+            dataclasses.replace(
+                _transport(Direction.EFFLUX, Membrane.APICAL), sid="DRGE"
+            ),
+        ],
+    )
+    assert _formula(_reaction(md, "J_ic_drg")) == (
+        "PS_drg * (fu_drg / K_int_pls_drg * Cis_drg - fu_drg / K_cell_pls_drg "
+        "* Cic_drg)"
+    )
+    for reaction in md.reactions or []:
+        assert not {"Vbaso", "Vapical"} & set(_formula(reaction).split())
 
 
 def test_place_rejects_other_organ() -> None:
