@@ -85,12 +85,13 @@ def gut_chemistry(
         chemistry: the processes of the definition.
 
     Returns:
-        The processes of the small intestine, placed into the mucosa, and
-        the processes of every other organ.
+        The metabolism and transport of the small intestine, placed into the
+        mucosa, and the other processes: those of every other organ and the
+        custom reactions of the small intestine, which the wall places.
 
     Raises:
-        ValueError: for a process of the large intestine, a custom reaction or
-            a basolateral transport of the intestine.
+        ValueError: for a process of the large intestine or a basolateral
+            transport of the intestine.
     """
     gut: list[Metabolism | Transport] = []
     rest = []
@@ -107,10 +108,10 @@ def gut_chemistry(
                 "expression data; the large intestine has no chemistry."
             )
         if isinstance(p, CustomReaction):
-            raise ValueError(
-                f"Custom reaction '{p.sid}' of the small intestine: the "
-                "intestine variants place metabolism and transport only."
-            )
+            # a custom reaction is one of the wall, which reads the lumen and
+            # the mucosa of the intestine as its own elements
+            rest.append(p)
+            continue
         if isinstance(p, Transport) and p.membrane is Membrane.BASOLATERAL:
             raise ValueError(
                 f"Transport '{p.sid}' is basolateral: the mucosa of the intestine "
@@ -975,7 +976,18 @@ class GutBuilder(LumenBuilder):
         return pid
 
     def _chemistry(self) -> None:
-        """The processes of the small intestine in the mucosa segments."""
+        """The processes of the small intestine: the mucosa segments and the wall.
+
+        Metabolism and transport are placed in the mucosa segments. A custom
+        reaction is placed once, in the part of the wall it names, as in the
+        standard organ; the lumen segments and the mucosa are elements of
+        the same model, so its rate law reads them by their local ids (the
+        luminal glucose of the duodenum `Clumen_du_<s>` with the volume
+        `Vlumen_du`, which drives the secretion of an incretin into the
+        plasma of the wall `Cpl_<s>`, the blood which drains into the portal
+        vein).
+        """
+        super()._chemistry()
         for p in self.processes:
             if p.protein is not None:
                 self._activity(p.protein)

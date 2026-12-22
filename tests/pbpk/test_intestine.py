@@ -28,6 +28,7 @@ from pkpdsim.pbpk import (
     Inhibition,
     Kp,
     Metabolism,
+    ModelParameter,
     Organ,
     Part,
     PBPKDefinition,
@@ -50,6 +51,7 @@ from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING, SI_TRANSIT
 from pkpdsim.pbpk.routes import WEIBULL_ONSET
 from pkpdsim.pbpk.variants import lookup, names
 from pkpdsim.pbpk.variants.intestine import PerSubstance
+from pkpdsim.sbml.domains import NONNEGATIVE
 
 from .conftest import (
     definition,
@@ -1663,3 +1665,101 @@ def test_the_single_lumen_does_not_warn_of_an_accepted_or_small_loss(
     unknown = SingleLumen(transit_loss={"other": "reason"})
     with pytest.raises(ValueError, match="transit_loss: 'other' is no substance"):
         _single("unknown", slow, unknown, tmp_path / "unknown")
+
+
+# --- custom reactions of the intestine ----------------------------------------
+
+_LUMINAL = {
+    "segmented": (SegmentedIntestine(), ids.lumen(S, "du"), ids.lumen_volume("du")),
+    "single": (
+        SingleLumen(transit_loss={S: "a test of the chemistry, not of the absorption"}),
+        ids.lumen(S),
+        ids.lumen_volume(),
+    ),
+}
+"""The intestine with a lumen, a lumen species of the drug and its volume, by variant."""
+
+
+def _luminal(variant: str, equation: str, tmp_path: Path) -> CoreRunner:
+    """The drug with a custom reaction of the intestine, first order in the luminal amount."""
+    intestine, lumen, volume = _LUMINAL[variant]
+    reaction = CustomReaction(
+        "SEC",
+        Organ.SMALL_INTESTINE,
+        Part.PLASMA,
+        equation.format(lumen=lumen),
+        f"SEC_k * {lumen} * {volume}",
+        parameters=[
+            ModelParameter(
+                "SEC_k", Value(0.01, U.per_min), U.per_min, domain=NONNEGATIVE
+            )
+        ],
+        name="secretion",
+    )
+    d = _definition(
+        f"luminal_{variant}",
+        chemistry=[reaction],
+        routes=[Route.oral_solution(S)],
+        variants=Variants(organs={Organ.SMALL_INTESTINE: intestine}),
+    )
+    return _build(tmp_path, d)
+
+
+@pytest.mark.parametrize("variant", list(_LUMINAL))
+def test_a_custom_reaction_of_the_intestine_reads_the_lumen(
+    variant: str, tmp_path: Path
+) -> None:
+    """A secretion into the plasma of the wall is driven by the luminal content.
+
+    The custom reaction of the small intestine is one of the wall, which
+    reads the lumen species and its volume as elements of the intestine (the
+    luminal glucose which drives the secretion of an incretin): its rate is
+    the rate law over the lumen at every time, the secreted substance
+    reaches the arm vein, and the drug which it reads only is conserved.
+    """
+    _, lumen, volume = _LUMINAL[variant]
+    r = _luminal(variant, "-> Cpl_drg_m [{lumen}]", tmp_path)
+    r[ids.sol_dose(S)] = 100.0
+    start = total_amount(r, S) + dose_amount(r, S)
+    s = r.simulate(
+        times=np.linspace(0.0, 600.0, 121),
+        selections=[
+            "time",
+            _gu("SEC"),
+            f"[{_gu(lumen)}]",
+            _gu(volume),
+            ids.arm(M),
+        ],
+    )
+    assert s[:, 1].max() > 0
+    np.testing.assert_allclose(s[:, 1], 0.01 * s[:, 2] * s[:, 3], rtol=1e-9, atol=1e-15)
+    assert s[-1, 4] > 0
+    assert total_amount(r, M) > 0
+    assert total_amount(r, S) + dose_amount(r, S) == pytest.approx(start, rel=1e-7)
+
+
+@pytest.mark.parametrize("variant", list(_LUMINAL))
+def test_a_custom_reaction_of_the_intestine_conserves_the_mass(
+    variant: str, tmp_path: Path
+) -> None:
+    """A custom reaction which takes its substrate from the lumen keeps the mass balance."""
+    r = _luminal(variant, "{lumen} -> Cpl_drg_m", tmp_path)
+    r[ids.sol_dose(S)] = 100.0
+    start = sum(total_amount(r, s) + dose_amount(r, s) for s in (S, M))
+    r.simulate(times=np.linspace(0.0, 600.0, 61), selections=["time"])
+    assert total_amount(r, M) > 0
+    total = sum(total_amount(r, s) + dose_amount(r, s) for s in (S, M))
+    assert total == pytest.approx(start, rel=1e-7)
+
+
+def test_a_custom_reaction_of_the_large_intestine_is_refused() -> None:
+    """The intestine with a lumen has the chemistry of the small intestine only."""
+    reaction = CustomReaction(
+        "SEC",
+        Organ.LARGE_INTESTINE,
+        Part.PLASMA,
+        "-> Cpl_drg_m",
+        "0.001 mmole_per_min",
+    )
+    with pytest.raises(ValueError, match="Process 'SEC' is of the large intestine"):
+        compose(_definition("luminal_large", chemistry=[reaction]))
