@@ -23,6 +23,7 @@ __all__ = [
     "Binding",
     "Erythrocytes",
     "Excretion",
+    "Exhalation",
     "Kp",
     "KpMethod",
     "Mode",
@@ -241,6 +242,46 @@ class ThresholdReabsorption:
 
 
 @dataclass(frozen=True)
+class Exhalation:
+    """The exhalation of a substance with the breath, in the lung.
+
+    The plasma leaving the lung loses the substance into the exhaled air with
+    the clearance `CLexh_<s>` (l/min), `J_exh_<s> = CLexh_<s> * Cpl_<s>` into
+    the amount `Abreath_<s>`: the lung is one well-stirred compartment, so at
+    its steady state the plasma leaving it is `Q*C_in/(Q + CLexh)` of the
+    plasma entering it (per carrier of the blood flow), the equation of the
+    gas exchange of the inhalation models. Exactly one of the two states the
+    clearance:
+
+    - `partition`, a volatile substance: the alveolar air is in equilibrium
+      with the blood leaving the lung and the alveolar ventilation `Qalv`
+      carries it out, a clearance of the blood of `Qalv/Kba_<s>` and of the
+      plasma of `CLexh_<s> = Qalv * BP / Kba_<s>` with the blood to plasma
+      ratio of the substance (`BP_<s>` with erythrocytes in equilibrium,
+      `1 - HCT` without erythrocytes).
+    - `clearance`, the clearance of the plasma itself: of a tracer of an
+      endogenous gas, which is exhaled with the production of the gas at the
+      enrichment of the gas in the plasma, the production over the
+      concentration of the unlabelled gas, e.g. of 13C-CO2
+      `Formula("P_CO2 / CO2_pl", U.l_per_min)` with the CO2 production
+      `P_CO2` of the library and the total CO2 of the plasma of the model.
+
+    The two are one law: the production of an endogenous gas is the alveolar
+    ventilation times its alveolar concentration, so `P/C = Qalv/Kba` with
+    the blood to air ratio of the gas.
+
+    Attributes:
+        partition: the blood to air partition coefficient (dimensionless),
+            `Kba_<s>`.
+        clearance: the clearance of the plasma of the lung by the exhalation
+            (l/min), `CLexh_<s>`.
+    """
+
+    partition: Q | None = None
+    clearance: Q | None = None
+
+
+@dataclass(frozen=True)
 class Excretion:
     """The excretion which is not a process of the chemistry.
 
@@ -252,11 +293,14 @@ class Excretion:
             concentration instead of the constant fraction (`ThresholdReabsorption`), `None`
             for the constant fraction; with it `fraction_reabsorbed` stays 0
             and the substance has no `f_reabsorbed_<s>`.
+        exhalation: the exhalation with the breath in the lung
+            (`Exhalation`), `None` for a substance which is not exhaled.
     """
 
     urine: bool = False
     fraction_reabsorbed: Q = 0.0
     reabsorption: ThresholdReabsorption | None = None
+    exhalation: Exhalation | None = None
 
 
 @dataclass(frozen=True)

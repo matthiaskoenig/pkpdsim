@@ -60,7 +60,7 @@ def vein_of(species: str) -> str:
 SKINS: Mapping[str, str] = MappingProxyType({"pig": "#f4c2c2"})
 """The skin of an animal, `palette.SKIN` by default."""
 
-LEFT = ("br", "lu", "he", "li", "ki", "la", "sk", "mu", "blood")
+LEFT = ("breath", "br", "lu", "he", "li", "ki", "la", "sk", "mu", "blood")
 """The labels of the left column."""
 
 RIGHT = ("st", "sp", "pa", "si", "iv", "lumen", "ad", "bo", "go", "urine")
@@ -151,7 +151,14 @@ class AnimalBody:
 
     def drawn(self, key: str) -> bool:
         """Whether the drawing has the organ (or the route or sample of the key)."""
-        return key in self.organs or key in ("blood", "iv", "urine", "lumen", "sk")
+        return key in self.organs or key in (
+            "blood",
+            "iv",
+            "urine",
+            "breath",
+            "lumen",
+            "sk",
+        )
 
     def anchor(self, key: str, side: int) -> np.ndarray:
         """The point a label of a key points to."""
@@ -171,6 +178,8 @@ class AnimalBody:
                 if "bladder" in self.organs
                 else self.tail
             )
+        if key == "breath":
+            return self.snout
         if key == "lumen":
             return self.centroid("la") if "la" in self.organs else self.mid
         if key == "sk":
@@ -201,7 +210,7 @@ class AnimalBody:
         return "".join(o)
 
     def overlays(self, content: ModelContent, icon_scale: float) -> str:
-        """The portal vein, the ureters, the oral route and the circled icons [drawing units]."""
+        """The portal vein, the ureters, the breath, the oral route and the circled icons [drawing units]."""
         o = []
         if "li" in self.organs:
             liver = self.centroid("li")
@@ -216,6 +225,22 @@ class AnimalBody:
             bladder = self.centroid("bladder")
             for s in self.organs["ki"][:2]:
                 o.append(_curve(s.mean(0), bladder, palette.URINE, 0.35, bend=0.8))
+        if content.breath and "lu" in self.organs:
+            # out of the lung and past the snout, where the label points
+            lung = self.centroid("lu")
+            out = self.snout - lung
+            out = out / (float(np.hypot(*out)) + 1e-9)
+            o.append(
+                _curve(
+                    lung,
+                    self.snout + 3.5 * out,
+                    palette.BREATH,
+                    0.4,
+                    bend=1.5,
+                    dash="0.8,0.6",
+                    arrow=True,
+                )
+            )
         k = icon_scale
         if content.has_route("oral"):
             target = self.centroid("st") if "st" in self.organs else self.mid
@@ -411,9 +436,12 @@ class AnimalFigure(AnatomyFigure):
         """The key of the lines, chips and icons (the animals have no layers)."""
         k = []
         kx = 6.0
+        # the breath only in the key of a model with an exhaled substance
+        breath = ((palette.BREATH, "breath", "4,3"),) if self.c.breath else ()
         for color, label, dash in (
             (palette.PORTAL, "portal vein", ""),
             (palette.URINE, "urine", ""),
+            *breath,
             (palette.ORAL, "oral route", "4,3"),
         ):
             da = f' stroke-dasharray="{dash}"' if dash else ""

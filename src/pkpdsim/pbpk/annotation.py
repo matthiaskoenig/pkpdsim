@@ -573,6 +573,14 @@ KINDS: dict[str, Kind] = {
     "feces": Kind(
         _C, "FECES_COMPARTMENT", terms=tuple(_compartments["feces"]), domain=NONNEGATIVE
     ),
+    # the exhaled air which left the body, not the alveolar air of PBPKO
+    "breath": Kind(
+        _C,
+        "EXCRETA_COMPARTMENT",
+        terms=tuple(_compartments["breath"]),
+        requested="exhaled air compartment",
+        domain=NONNEGATIVE,
+    ),
     "remodelled_tissue": Kind(
         SBO.IMPLICIT_COMPARTMENT,
         "COMPARTMENT",
@@ -778,6 +786,21 @@ KINDS: dict[str, Kind] = {
     "portal_flow": Kind(_P, "BLOOD_FLOW_RATE_TO_PORTAL_VEIN", domain=NONNEGATIVE),
     "hepatic_flow": Kind(_P, "HEPATIC_VEIN_BLOOD_FLOW", domain=NONNEGATIVE),
     "gfr": Kind(_P, "GLOMERULAR_FILTRATION_RATE", domain=NONNEGATIVE),
+    # the respiration of a model with an exhaled substance
+    "alveolar_ventilation": Kind(
+        _P,
+        _PHYS,
+        terms=((BQB.IS_PROPERTY_OF, "go/GO:0007585"),),  # respiratory gaseous exchange
+        requested="alveolar ventilation rate",
+        domain=NONNEGATIVE,
+    ),
+    "co2_production": Kind(
+        _P,
+        _PHYS,
+        terms=((BQB.IS_PROPERTY_OF, "chebi/CHEBI:16526"),),  # carbon dioxide
+        requested="carbon dioxide production rate",
+        domain=NONNEGATIVE,
+    ),
     # the GFR at renal function 1 is not the GFR of the individual (a CKD
     # model has another): the broader term with a version of the GFR
     "gfr_base": Kind(
@@ -933,6 +956,20 @@ KINDS: dict[str, Kind] = {
     ),
     "fu": Kind(_P, "FRACTION_UNBOUND_PLASMA", domain=FRACTION),
     "fraction_reabsorbed": Kind(_P, "RESORPTION", domain=FRACTION),
+    # PBPKO has the air to blood coefficient, the inverse
+    "blood_air_partition": Kind(
+        _P,
+        "PARTITION_COEFFICIENT",
+        requested="blood air partition coefficient (blood to air)",
+        domain=NONNEGATIVE,
+    ),
+    "exhalation_clearance": Kind(
+        _P,
+        "CLEARANCE_RATE",
+        terms=((BQB.IS_PROPERTY_OF, pbpko("EXHALATION")),),
+        requested="clearance rate by exhalation",
+        domain=NONNEGATIVE,
+    ),
     "reabsorption_threshold": Kind(
         _P,
         _BIOCHEM,
@@ -1299,6 +1336,15 @@ KINDS: dict[str, Kind] = {
         requested="urinary excretion rate (amount of compound per time)",
         domain=NONNEGATIVE,
     ),
+    # the amount per time into the breath, a result of the model as the
+    # urinary rate: a version of the process
+    "breath_rate": Kind(
+        _P,
+        "OUTPUT_PARAMETER",
+        terms=((BQB.IS_VERSION_OF, pbpko("EXHALATION")),),
+        requested="exhalation rate (amount of compound per time)",
+        domain=NONNEGATIVE,
+    ),
     # the readouts of the intestine (`PBPKDefinition.readouts`): the dissolved
     # amount in the lumen and the summed fluxes, results of the model (the
     # rates are versions of their processes, as the urinary rate)
@@ -1373,6 +1419,12 @@ KINDS: dict[str, Kind] = {
     ),
     "amount_urine": Kind(_SPECIES, "CUMULATIVE_AMOUNT_IN_URINE", domain=NONNEGATIVE),
     "amount_feces": Kind(_SPECIES, "CUMULATIVE_AMOUNT_IN_FECES", domain=NONNEGATIVE),
+    "amount_breath": Kind(
+        _SPECIES,
+        "AMOUNT_OF_COMPOUND_IN_COMPARTMENT",
+        requested="cumulative amount in exhaled air",
+        domain=NONNEGATIVE,
+    ),
     "amount_undissolved": Kind(
         _SPECIES,
         "AMOUNT_IN_LUMEN",
@@ -1480,6 +1532,9 @@ KINDS: dict[str, Kind] = {
         requested="gastrointestinal transit process",
     ),
     "fecal_excretion": Kind(_T, "FECAL_EXCRETION", terms=((BQB.IS, "go/GO:0007588"),)),
+    "exhalation": Kind(
+        _T, "EXHALATION", terms=((BQB.IS_PART_OF, "go/GO:0007585"),)
+    ),  # respiratory gaseous exchange by respiratory system
     # a chemical or bacterial conversion of a substance in the lumen, not in the
     # tissue: a version of the gut metabolism of PBPKO
     "lumen_conversion": Kind(

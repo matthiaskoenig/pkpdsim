@@ -189,6 +189,9 @@ compartments: dict[str, list[tuple[BQB, str]]] = {
         (BQB.IS, "uberon/UBERON:0001264"),  # pancreas
         (BQB.IS, "bto/BTO:0000988"),  # pancreas
     ],
+    "breath": [
+        (BQB.IS, "ncit/C78741"),  # expired air
+    ],
     "feces": [
         (BQB.IS, "fma/FMA:64183"),  # feces
         (BQB.IS, "ncit/C13234"),  # feces

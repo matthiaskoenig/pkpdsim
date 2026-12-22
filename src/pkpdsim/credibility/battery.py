@@ -148,7 +148,12 @@ LEGACY_DOSE_STATES: Final = {
 }
 #: the prefixes of the sinks of a substance, by the name of their part of a
 #: fate; the bile of the library is no sink, it transits into the lumen
-_SINKS: Final = {"urine": "Aurine_", "feces": "Afeces_", "loss": "Aloss_"}
+_SINKS: Final = {
+    "urine": "Aurine_",
+    "feces": "Afeces_",
+    "breath": "Abreath_",
+    "loss": "Aloss_",
+}
 #: the prefix of the parameters which integrate the flows of the reactions
 _FLOW: Final = "battery_flow_"
 #: why a check of the PK battery or the steady state does not apply to a model
@@ -265,7 +270,7 @@ class Fate:
         substance: the dosed substance.
         amount: the dose (mmole).
         parts: the parts of the dose (mmole) by name: `body` (the species
-            which are no sink), `urine`, `feces` and `loss` (the sinks:
+            which are no sink), `urine`, `feces`, `breath` and `loss` (the sinks:
             `feces` holds the unabsorbed part of a rectal dose as well,
             `loss` what an injected depot does not absorb), `dose` (not yet
             applied) and a reaction which does not read a dose by its id

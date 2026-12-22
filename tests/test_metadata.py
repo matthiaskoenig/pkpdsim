@@ -115,7 +115,7 @@ def test_other_values_are_their_strings() -> None:
         (
             Tissue,
             "PLASMA SERUM BLOOD ARTERIAL_BLOOD ARTERIAL_PLASMA SALIVA URINE FECES "
-            "FECES_URINE BILE PERFUSATE NONE",
+            "FECES_URINE BILE BREATH PERFUSATE NONE",
         ),
         (
             Route,
@@ -246,7 +246,14 @@ def test_sampling_site_default_arm_vein() -> None:
 
 @pytest.mark.parametrize(
     "tissue",
-    [Tissue.URINE, Tissue.FECES, Tissue.FECES_URINE, Tissue.BILE, Tissue.NONE],
+    [
+        Tissue.URINE,
+        Tissue.FECES,
+        Tissue.FECES_URINE,
+        Tissue.BILE,
+        Tissue.BREATH,
+        Tissue.NONE,
+    ],
 )
 def test_urine_without_a_site_is_not_applicable(tissue: Tissue) -> None:
     md = ModelMappingMetaData(
@@ -268,6 +275,7 @@ NO_BLOOD = (
     Tissue.FECES,
     Tissue.FECES_URINE,
     Tissue.BILE,
+    Tissue.BREATH,
     Tissue.NONE,
 )
 PERFUSATE = (Tissue.PERFUSATE,)

@@ -18,6 +18,7 @@ from sbmlutils.factory import (
 from sbmlutils.factory import Uncertainty as SbmlUncertainty
 
 from pkpdsim.database.tables import Source, Uncertainty, cite, entry, load, sources
+from pkpdsim.pbpk.units import L_PER_MIN_M2, MMOLE_PER_HR_M2
 from pkpdsim.sbml.units import U
 from pkpdsim.sbml.values import Value
 
@@ -30,6 +31,8 @@ _UNITS: dict[str, UnitDefinition] = {
     "min": U.min,
     "1/min": U.per_min,
     "1/hr": U.per_hr,
+    "l/min/m2": L_PER_MIN_M2,
+    "mmole/hr/m2": MMOLE_PER_HR_M2,
 }
 """The units of the model for the units of the tables read by `value`."""
 

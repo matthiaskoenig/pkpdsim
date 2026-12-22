@@ -17,7 +17,7 @@ wide when no value ever approaches it. A green file is no proof of more.
 The check reads sample points (every 30 min of the course), not an envelope, so
 a brief excursion between two points is not seen; a monotone quantity like the
 fraction absorbed of pkpdsim#207 is caught either way. The sweep covers the
-individuals these 20 shapes build, so a domain can still be wrong for a
+individuals these 22 shapes build, so a domain can still be wrong for a
 covariate combination no shape instantiates.
 """
 
@@ -40,6 +40,7 @@ from pkpdsim.pbpk import (
     CustomReaction,
     Direction,
     Excretion,
+    Exhalation,
     FirstOrder,
     Formula,
     Hill,
@@ -563,6 +564,36 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         )
         return d, [(_iv("drg"), DAY)]
 
+    def exhaled() -> Shape:
+        # a volatile drug by its partition coefficient (the respiration of the
+        # library) and a tracer of CO2 with the clearance of the model
+        d = PBPKDefinition(
+            sid="exhaled",
+            substances=[
+                Substance(
+                    "vol",
+                    name="volatile drug",
+                    mr=120.0,
+                    distribution=Kp(2.0, ftissue=5.0),
+                    excretion=Excretion(exhalation=Exhalation(partition=8.0)),
+                ),
+                Substance(
+                    "trc",
+                    name="13C-CO2",
+                    mr=45.0,
+                    distribution=Kp(0.6, ftissue=5.0),
+                    excretion=Excretion(
+                        exhalation=Exhalation(
+                            clearance=Formula(f"{ids.P_CO2} / CO2_pl", U.l_per_min)
+                        )
+                    ),
+                ),
+            ],
+            parameters=[ModelParameter("CO2_pl", 25.0, U.mM, domain=NONNEGATIVE)],
+            routes=[Route.iv("vol"), Route.iv("trc")],
+        )
+        return d, [(_iv("vol") | _iv("trc"), DAY)]
+
     return {
         "reference": lambda: _reference(reference_definition),
         "chemistry": lambda: _reference(chemistry_reference_definition),
@@ -585,6 +616,7 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
         "prescribed": prescribed,
         "aged": aged,
         "amounts": amounts,
+        "exhaled": exhaled,
     }
 
 

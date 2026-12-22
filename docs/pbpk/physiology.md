@@ -177,6 +177,31 @@ GFR = GFR_base * f_renal_function
 
 The factors `fimp_<id>` are those of the [impairment](impairment.md), 1 for the healthy individual; `f_cardiac_function` and `f_renal_function` are the factors of organ function of the hand-written models, with the same ids. All of these are initial assignments on constant parameters: a covariate changed before the simulation (a change of an experiment) changes every organ, a change during the simulation does not, unless the definition names it in `PBPKDefinition.dynamic`. The kidney mass carries the CKD factor of the kidney volume (`fimp_Mki`, 1 until its source is read, see [Impairment](impairment.md#limitations)).
 
+## Respiration
+
+A model with an exhaled substance (`Excretion(exhalation=...)`, see [Substances](substances.md#excretion)) has the respiration at rest in its physiology, and only such a model: the alveolar ventilation `Qalv`, which carries a volatile substance out of the blood of the [lung](organ.md#lung), and the CO2 production `P_CO2`, with which a tracer of CO2 is exhaled and which the readouts of a breath test relate the exhalation rate to. Both are values per m2 body surface area and scale with the body surface area of the individual, as the GFR does.
+
+```equations title="respiration"
+Qalv = QalvBSA * BSA
+P_CO2 = P_CO2BSA * BSA / 60
+```
+
+<!-- generated: respiration (scripts/pbpk_tables.py), do not edit -->
+*Generated from `database/tables/respiration_human.toml` by `scripts/pbpk_tables.py`; the notes of every number are in the database.*
+
+| quantity | unit | male | female |
+| --- | --- | ---: | ---: |
+| alveolar ventilation at rest `QalvBSA` | l/min/m2 | 3.032 | 2.313 |
+| CO2 production at rest `P_CO2BSA` | mmole/hr/m2 | 300 | 300 |
+
+??? note "Sources"
+
+    - `Amarri1998`: Amarri S, Coward WA, Harding M, Weaver LT. Importance of measuring CO2-production rate when using 13C-breath tests to measure fat digestion. Br J Nutr 79(6):541-545, 1998. [doi:10.1079/BJN19980093](https://doi.org/10.1079/BJN19980093)
+    - `ICRP89`: Valentin J (ed). Basic anatomical and physiological data for use in radiological protection: reference values. ICRP Publication 89. Ann ICRP 32(3-4), 2002. [doi:10.1016/S0146-6453(03)00002-2](https://doi.org/10.1016/S0146-6453(03)00002-2)
+<!-- end generated -->
+
+The alveolar ventilation is the ventilation of the resting (sleeping) adult of ICRP 89 less the ventilation of the anatomical dead space, 5.76 l/min in the reference man and 3.84 l/min in the reference woman; the physiological dead space is larger, so it is an upper estimate. The CO2 production is the 300 mmol/h per m2 body surface area which the 13C breath tests assume, 9.5 mmole/min in the reference man; a study which measured the CO2 output sets `P_CO2BSA`. With both proportional to the body surface area the alveolar CO2 `P_CO2/Qalv` is the same in every individual of a sex. The values are those of the adults: the build over age has no curve of the ventilation, and the scaling with the body surface area alone is up to 25 % below the ventilation of a small child of ICRP 89. The respiration is that of the human; a laboratory animal has none, and its exhaled substance states the clearance.
+
 ## Physiology over age
 
 The physiology over age is a choice of the build, as the sex and the species: `PBPKDefinition(age=True, ...)` makes every reference value a function of the covariate `AGE`, from the newborn to 100 years. Without it (the default) the model is the reference individual of 35 years, it has no `AGE` and every factor of the age is a constant 1, so a model of adults pays nothing for the curves (see [Limitations](#limitations) for its size).

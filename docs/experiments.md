@@ -284,7 +284,7 @@ site with `resolved_sampling_site()`. Without a stated site it follows the tissu
 plasma, serum and blood are typically drawn from an arm vein, so they are
 `ARM_VEIN`; arterial blood and plasma are `ARTERIAL`; the perfusate of a machine
 perfusion is `RESERVOIR` (or the stated `INFLOW` or `OUTFLOW` of its circuit);
-saliva, urine, feces, feces and urine, bile and no tissue have no blood sample and
+saliva, urine, feces, feces and urine, bile, breath and no tissue have no blood sample and
 are `NOT_APPLICABLE`; a blood site on such a tissue, `NOT_APPLICABLE` on a blood
 tissue, a site other than `ARTERIAL` on arterial blood or plasma, a site of the
 circuit on another tissue and another site on the perfusate are a `ValueError`). All fields

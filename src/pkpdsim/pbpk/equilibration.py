@@ -299,6 +299,7 @@ def equilibrated_simulation(
             (
                 ids.urine(""),
                 ids.feces(""),
+                ids.breath(""),
                 ids.depot_loss("im", ""),
                 ids.depot_loss("sc", ""),
             )

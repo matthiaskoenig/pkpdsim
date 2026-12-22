@@ -157,6 +157,13 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | application time of a depot dose | `PARAMETER` |
 | cumulative amount of a depot dose which is not absorbed | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | loss of a depot dose at the site of the injection | none, the terms of other ontologies only |
+| exhaled air compartment | `EXCRETA_COMPARTMENT` |
+| cumulative amount in exhaled air | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
+| exhalation rate (amount of compound per time) | `OUTPUT_PARAMETER` (`BQB.IS_VERSION_OF` `EXHALATION`) |
+| clearance rate by exhalation | `CLEARANCE_RATE` |
+| blood air partition coefficient (blood to air) | `PARTITION_COEFFICIENT` (PBPKO has the inverse, `AIR_BLOOD_PARTITION_COEFFICIENT`) |
+| alveolar ventilation rate | `PHYSIOLOGICAL_PARAMETER` |
+| carbon dioxide production rate | `PHYSIOLOGICAL_PARAMETER` |
 | fraction of the absorbed rectal dose into the portal vein | `PHYSIOLOGICAL_PARAMETER` |
 | `CONCENTRATION_IN_HEART` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |
 | `CONCENTRATION_IN_PANCREAS` | `CONCENTRATION_OF_COMPOUND_IN_COMPARTMENT` |

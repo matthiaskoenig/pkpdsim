@@ -70,9 +70,9 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 193 |
-| none | 46 |
-| all kinds | 280 |
+| `[0, inf)` | 200 |
+| none | 47 |
+| all kinds | 288 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -91,6 +91,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `intracellular` | `[0, inf)` | `COMPARTMENT` |
 | `urine` | `[0, inf)` | `URINE_COMPARTMENT` |
 | `feces` | `[0, inf)` | `FECES_COMPARTMENT` |
+| `breath` | `[0, inf)` | `EXCRETA_COMPARTMENT` |
 | `remodelled_tissue` | `[0, inf)` | `COMPARTMENT` |
 | `bile` | `[0, inf)` | `BILE_COMPARTMENT` |
 | `lumen` | `[0, inf)` | `GUT_LUMEN_COMPARTMENT` |
@@ -136,6 +137,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `portal_flow` | `[0, inf)` | `BLOOD_FLOW_RATE_TO_PORTAL_VEIN` |
 | `hepatic_flow` | `[0, inf)` | `HEPATIC_VEIN_BLOOD_FLOW` |
 | `gfr` | `[0, inf)` | `GLOMERULAR_FILTRATION_RATE` |
+| `alveolar_ventilation` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
+| `co2_production` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `gfr_base` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
 | `egfr` | `[0, inf)` | `GLOMERULAR_FILTRATION_RATE` |
 | `organ_function` | `[0, inf)` | `PHYSIOLOGICAL_PARAMETER` |
@@ -167,6 +170,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `molecular_weight` | `[0, inf)` | `MOLECULAR_WEIGHT` |
 | `fu` | `[0, 1]` | `FRACTION_UNBOUND_PLASMA` |
 | `fraction_reabsorbed` | `[0, 1]` | `RESORPTION` |
+| `blood_air_partition` | `[0, inf)` | `PARTITION_COEFFICIENT` |
+| `exhalation_clearance` | `[0, inf)` | `CLEARANCE_RATE` |
 | `reabsorption_threshold` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `reabsorption_n` | `[0, inf)` | `BIOCHEMICAL_PARAMETER` |
 | `baseline` | `[0, inf)` | `CONCENTRATION_IN_PLASMA` |
@@ -251,6 +256,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `blood_concentration` | `[0, inf)` | `CONCENTRATION_IN_BLOOD` |
 | `unbound_concentration` | `[0, inf)` | `UNBOUND_CONCENTRATION_OF_COMPUND_IN_COMPARTMENT` |
 | `urine_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
+| `breath_rate` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `lumen_amount` | `[0, inf)` | `AMOUNT_IN_LUMEN` |
 | `intestine_absorption` | `[0, inf)` | `OUTPUT_PARAMETER` |
 | `intestine_efflux` | `[0, inf)` | `OUTPUT_PARAMETER` |
@@ -268,6 +274,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `concentration_tubule` | `[0, inf)` | `CONCENTRATION_IN_FILTRATE` |
 | `amount_urine` | `[0, inf)` | `CUMULATIVE_AMOUNT_IN_URINE` |
 | `amount_feces` | `[0, inf)` | `CUMULATIVE_AMOUNT_IN_FECES` |
+| `amount_breath` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `amount_undissolved` | `[0, inf)` | `AMOUNT_IN_LUMEN` |
 | `amount_remodelled` | `[0, inf)` | `AMOUNT_OF_COMPOUND_IN_COMPARTMENT` |
 | `blood_flow` | none | `DISTRIBUTION_PROCESS` |
@@ -291,6 +298,7 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `dissolution_reaction` | none |  |
 | `transit` | none |  |
 | `fecal_excretion` | none | `FECAL_EXCRETION` |
+| `exhalation` | none | `EXHALATION` |
 | `lumen_conversion` | none |  |
 | `bile_flow` | none |  |
 | `iv_application` | none |  |
@@ -497,8 +505,8 @@ the interval [0.2, 0.8] holds no integer, so no integer domain has a value
 
 ## What is checked and what is not
 
-The table is a classification by hand, read off the meaning of each quantity (a fraction is [0, 1] because it is a fraction), never fitted to the values which happen to be in the reference models. `tests/pbpk/test_domains_build.py` is the evidence for it. It builds 20 shapes of a model, reads every quantity which has a domain at t=0 and every 30 minutes along a time course, and requires it inside its domain; it found no wrong domain and no wrong value. The shapes reach 204 of the 207 kinds which state a domain. The three it does not reach are `buffer_response`, `lobe_pressure` and `lobe_resistance`, all of the `PressureFlow` network of the lobes, whose algebraic rules roadrunner cannot simulate, so no shape can read their values.
+The table is a classification by hand, read off the meaning of each quantity (a fraction is [0, 1] because it is a fraction), never fitted to the values which happen to be in the reference models. `tests/pbpk/test_domains_build.py` is the evidence for it. It builds 22 shapes of a model, reads every quantity which has a domain at t=0 and every 30 minutes along a time course, and requires it inside its domain; it found no wrong domain and no wrong value. The shapes reach 238 of the 241 kinds which state a domain. The three it does not reach are `buffer_response`, `lobe_pressure` and `lobe_resistance`, all of the `PressureFlow` network of the lobes, whose algebraic rules roadrunner cannot simulate, so no shape can read their values.
 
-The check has two limits, and a green test is no proof of more. The sweep shows that no domain is too narrow for the values these models actually reach; it cannot show that an upper bound is too wide when no value ever approaches it. And it reads sample points and not an envelope, so a brief excursion between two points is not seen; a monotone quantity like the fraction absorbed of pkpdsim#207 is caught either way. The sweep covers the individuals these 20 shapes build, so a domain can still be wrong for a covariate combination no shape instantiates.
+The check has two limits, and a green test is no proof of more. The sweep shows that no domain is too narrow for the values these models actually reach; it cannot show that an upper bound is too wide when no value ever approaches it. And it reads sample points and not an envelope, so a brief excursion between two points is not seen; a monotone quantity like the fraction absorbed of pkpdsim#207 is caught either way. The sweep covers the individuals these 22 shapes build, so a domain can still be wrong for a covariate combination no shape instantiates.
 
 The domain is also not enforced while a model runs: the engine core of sbmlsim ignores SBML constraints, and nothing in the stack stops a simulation whose concentration goes negative. The domain says what the model accepts, it does not police a simulation.

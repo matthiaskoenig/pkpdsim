@@ -667,6 +667,12 @@ def _substance_problems(s: Substance, collector: _Collector) -> list[str]:
             f"{s.sid}: kinetic erythrocytes exchange with the plasma of every organ, "
             "no closed steady state (erythrocytes in equilibrium have one)"
         )
+    if s.excretion.exhalation is not None:
+        problems.append(
+            f"{s.sid}: an exhalation clears the plasma of the lung, which the "
+            "generated steady state does not include; start the substance from "
+            "an equilibration (`PBPKSimulationExperiment.equilibrated`)"
+        )
     if (
         s.excretion.reabsorption is not None
         and (Organ.KIDNEY, s.sid) in collector.touched

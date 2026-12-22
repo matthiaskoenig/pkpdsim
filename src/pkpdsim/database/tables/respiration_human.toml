@@ -1,0 +1,27 @@
+# The respiration of the human at rest: the alveolar ventilation, which carries
+# a volatile substance out of the blood of the lung, and the CO2 production of
+# the body, with which a tracer of CO2 is exhaled (`pkpdsim.pbpk.respiration`).
+#
+# Both are given per m2 body surface area and scale with the body surface area
+# of the individual (`BSA`, Du Bois), as the GFR of the library does: the CO2
+# production is the metabolic rate, which the breath tests relate to the body
+# surface area, and the ventilation at rest follows the CO2 production (the
+# arterial CO2 is regulated), so the alveolar CO2 `P_CO2/Qalv` is the same in
+# every individual of a sex. The values are those of the adults; ICRP 89 Table
+# 2.32 with the dead space of Table 2.31 and the body surface area of Table
+# 2.26 gives 3.8 (1 year), 3.7 (5 years), 3.4 (10 years) and 3.2 and 2.9
+# l/min/m2 (15 years, male and female) for the children, so the scaling with
+# the body surface area alone is up to 25 % low in a small child (the
+# physiology over age has no curve of the ventilation).
+#
+# The ventilation at rest: the cardiac output of the library is that at rest
+# as well, and a breath test is done at rest.
+
+[male]
+alveolar_ventilation = { value = 3.032, unit = "l/min/m2", source = "ICRP89", notes = "derived: Table 2.32, resting (sleeping) adult male, tidal volume 0.63 l at 12 breaths/min (ventilation 0.45 m3/h), less the dead space 0.15 l of Table 2.31, (0.63 - 0.15)*12 = 5.76 l/min, over the body surface area 1.90 m2 of Table 2.26; sitting awake (0.75 l, 12/min) 7.2 l/min = 3.79 l/min/m2. The dead space is the anatomical one, the physiological dead space is larger (Section 5.4.1 para 170), so the value is an upper estimate of the ventilation of the gas exchange" }
+
+[female]
+alveolar_ventilation = { value = 2.313, unit = "l/min/m2", source = "ICRP89", notes = "derived: Table 2.32, resting (sleeping) adult female, tidal volume 0.44 l at 12 breaths/min (ventilation 0.32 m3/h), less the dead space 0.12 l of Table 2.31, (0.44 - 0.12)*12 = 3.84 l/min, over the body surface area 1.66 m2 of Table 2.26; sitting awake (0.46 l, 14/min) 4.76 l/min = 2.87 l/min/m2. The dead space is the anatomical one, the physiological dead space is larger (Section 5.4.1 para 170), so the value is an upper estimate of the ventilation of the gas exchange" }
+
+[co2]
+production = { value = 300.0, unit = "mmole/hr/m2", source = "Amarri1998", notes = "the CO2 production at rest per body surface area which the 13C breath tests assume to turn the enrichment of the breath into a recovery of the dose, 5 mmol/m2 per min (Amarri 1998, Methods, quoting Shreeve 1970, Acta Endocrinol 65:155-169, not read); the same for both sexes by the convention. Amarri 1998 measured it and found the assumed value to underestimate the CO2 production of children, so a study which measured the CO2 output sets it" }

@@ -48,6 +48,12 @@ def legend(content: ModelContent) -> list[tuple[str, str]]:
         f"PD component {sid}: reads {', '.join(reads) or 'nothing'}; sets {', '.join(sets) or 'nothing'}."
         for sid, reads, sets in content.pd
     )
+    # the breath only in the legend of a model with an exhaled substance
+    breath_line = ", breath (teal)" if content.breath else ""
+    breath_sink = (
+        ", urine, feces and the breath" if content.breath else ", urine and feces"
+    )
+    breath_badge = ", EXH exhalation" if content.breath else ""
     return [
         ("b", f"The PBPK model {content.name}."),
         (
@@ -56,7 +62,8 @@ def legend(content: ModelContent) -> list[tuple[str, str]]:
             f"{man.bw:.0f} kg) and woman ({woman.height:.0f} cm, {woman.bw:.0f} kg). The organs keep their "
             "anatomical forms and are sized by their volumes in the model; subcutaneous and visceral adipose "
             "tissue, muscle, bones and arteries are layers of the body. On the body: portal vein (purple), bile "
-            "(green), urine (yellow), feces (brown, dashed), oral route (orange, dashed); circled symbols mark the "
+            f"(green), urine (yellow), feces (brown, dashed){breath_line}, oral route (orange, dashed); circled "
+            "symbols mark the "
             "oral dose (tablet), the intravenous dose (syringe) and the blood sample at the arm vein (drop). "
             "Labels: the substances of an organ (filled: enters the tissue; dashed: plasma only); organs with "
             "processes show their submodel with a row per substance and the compartments plasma, interstitium, "
@@ -67,9 +74,9 @@ def legend(content: ModelContent) -> list[tuple[str, str]]:
             "",
             "(B) Model structure (the substances and the key of chips and badges at the top): venous and "
             "arterial blood and the portal vein with the circulating substances, the lung, the systemic organs, "
-            "the liver, the portal organs and the intestinal lumen in its segments, urine and feces as "
+            f"the liver, the portal organs and the intestinal lumen in its segments{breath_sink} as "
             "compartments; per organ the substances and the processes: MET metabolism, TRA transport, URI urinary "
-            "excretion, ORL oral dose, ABS absorption, BIL biliary excretion, FEC fecal excretion.",
+            f"excretion{breath_badge}, ORL oral dose, ABS absorption, BIL biliary excretion, FEC fecal excretion.",
         ),
         ("", f"Substances: {substances}. {routes}. {pd}".strip()),
         (

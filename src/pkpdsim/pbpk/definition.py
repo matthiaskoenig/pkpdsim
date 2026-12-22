@@ -32,6 +32,7 @@ from pkpdsim.pbpk.plasma import PlasmaReaction, check_plasma_reactions
 from pkpdsim.pbpk.populations import POPULATIONS
 from pkpdsim.pbpk.pregnancy import Pregnancy
 from pkpdsim.pbpk.proteins import PROTEINS
+from pkpdsim.pbpk.respiration import RESPIRATION_SPECIES
 from pkpdsim.pbpk.routes import Route, inhaled_split
 from pkpdsim.pbpk.slow_pool import SlowPool, check_slow_pools
 from pkpdsim.pbpk.substance import Erythrocytes, Kp, KpMethod, Mode, Substance
@@ -757,6 +758,7 @@ class PBPKDefinition:
             s.sid, "fraction_reabsorbed", s.excretion.fraction_reabsorbed
         )
         problems += _check_reabsorption(s)
+        problems += _check_exhalation(s, self.species)
         if s.baseline is not None:
             problems += check_positive(s.sid, "baseline", s.baseline)
             problems += check_unit(s.sid, "baseline", s.baseline, U.mM)
@@ -1173,6 +1175,49 @@ def _check_reabsorption(s: Substance) -> list[str]:
     ):
         problems += check_positive(where, name, q)
         problems += check_unit(where, name, q, unit)
+    return problems
+
+
+def _check_exhalation(s: Substance, species: Species) -> list[str]:
+    """Check an exhalation: one of partition and clearance, positive, in its unit.
+
+    A partition coefficient needs the alveolar ventilation of the library,
+    which is the human one, and a constant blood to plasma ratio (no kinetic
+    erythrocytes).
+    """
+    exhalation = s.excretion.exhalation
+    if exhalation is None:
+        return []
+    where = f"{s.sid} (exhalation)"
+    if (exhalation.partition is None) is (exhalation.clearance is None):
+        return [
+            f"{where}: exactly one of partition (the blood to air partition "
+            "coefficient of a volatile substance) and clearance (the clearance "
+            "of the plasma of the lung) states the exhalation"
+        ]
+    problems: list[str] = []
+    for name, q, unit in (
+        ("partition", exhalation.partition, U.dimensionless),
+        ("clearance", exhalation.clearance, U.l_per_min),
+    ):
+        problems += check_positive(where, name, q)
+        problems += check_unit(where, name, q, unit)
+    if exhalation.partition is None:
+        return problems
+    if species not in RESPIRATION_SPECIES:
+        problems.append(
+            f"{where}: a partition coefficient needs the alveolar ventilation of "
+            f"the library, which the {species.value} does not have (the "
+            "respiration of "
+            f"{', '.join(sp.value for sp in RESPIRATION_SPECIES)}); state the "
+            "clearance"
+        )
+    if s.erythrocytes is not None and s.erythrocytes.mode == "kinetic":
+        problems.append(
+            f"{where}: a partition coefficient needs a constant blood to plasma "
+            "ratio, which kinetic erythrocytes do not have; give the substance "
+            "erythrocytes in equilibrium or state the clearance"
+        )
     return problems
 
 

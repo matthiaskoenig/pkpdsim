@@ -251,7 +251,7 @@ def total_amount(r: CoreRunner, sid: str) -> float:
     multiplied with the volume of its compartment. The species of the id
     scheme (`ids.species_of`: organs, pools, intestinal lumen, undissolved
     drug, mucosa, the depots of the depot routes) and the sinks: the urine
-    and feces amounts, the bile, what an injected depot does not absorb and
+    and feces amounts, the exhaled amount, the bile, what an injected depot does not absorb and
     what an inhaled dose loses; the dose states are not counted
     (`dose_amount`).
     """
@@ -263,6 +263,7 @@ def total_amount(r: CoreRunner, sid: str) -> float:
     sinks = {
         ids.urine(sid),
         ids.feces(sid),
+        ids.breath(sid),
         ids.bile(sid),
         ids.depot_loss("im", sid),
         ids.depot_loss("sc", sid),
