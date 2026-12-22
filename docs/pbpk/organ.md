@@ -17,6 +17,8 @@ Every organ is a comp submodel built from the standard organ, unless the definit
 | tissue | `Vti` | `V<o>*(1 - f_vas)` | `Cti_<s>` | in the merged tissue (interstitial and intracellular) |
 | organ | `Vor` | `V<o>` | `Cor_<s>` | in the flow-limited organ (vascular and tissue) |
 
+The liver with cells (a substance in the full form) has the two membranes of its hepatocytes as compartments as well, areas and not volumes: `Vbaso`, the basolateral (sinusoidal) membrane between the interstitium and the cells, and `Vapical`, the apical (canalicular) membrane between the cells and the bile. They hold no species. A reaction across a membrane is located in it (the `compartment` of the reaction): the passive exchange between interstitium and cells and a basolateral transport in `Vbaso`, an apical transport into the bile in `Vapical`, so that a model which is composed into a tissue (a voxel with a sinusoidal and a canalicular side) knows the side of every transport. Each is a constant reference area of 1 m2 which enters no rate, one pair for the liver, which the zones of the [zonated liver](variants.md#zonated-liver) and the lobes share. The transports of the other organs stay in the intracellular space.
+
 Every species is a concentration (mmole/l), every reaction an amount per time (mmole/min). The ids are local to the organ and prefixed by its submodel in the flat model (`MU__Cpl_api`); the inputs of the body keep the ids of the body (`Qmu`, `HCT`, `fu_api`, `Car_api`). The equations below are those of the muscle `mu` (`<o>`) for a substance `<s>`, copied from the generator; `tests/docs/test_pbpk_equations.py` builds toy models and checks every equation of this page against them.
 
 ```equations title="volumes of the parts"

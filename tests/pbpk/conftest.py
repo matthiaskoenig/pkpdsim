@@ -656,7 +656,16 @@ def assert_reference_sbml(result: BuildResult) -> None:
     which an infusion has given (`Ainfused_<s>` [mg], the integral of the
     infusion rate `Ri_<s>`, which a study of an infusion reads): additions
     only, the parameter with its domain and port and its rate rule, no value
-    changed, and the flat models order their elements anew around them.
+    changed, and the flat models order their elements anew around them. The
+    references with cells in the liver (`baseline_reference`, both
+    `chemistry_reference` and `endogenous_reference`, eight of the twelve)
+    were rebuilt with the two membranes of the hepatocytes: the compartments
+    `Vbaso` and `Vapical` of the liver with their ports (additions only), and
+    the attribute `compartment` of the reactions across the basolateral
+    membrane, `Vbaso` on the passive exchange `J_ic_<s>` of the liver, which
+    had none, and on the basolateral transport in place of `Vic`; no rate
+    law and no value changed, and the former and the rebuilt flat models
+    simulate the same numbers.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

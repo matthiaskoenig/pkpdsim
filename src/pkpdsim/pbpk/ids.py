@@ -86,7 +86,9 @@ __all__ = [
     "T_LUMEN",
     "T_STOMACH",
     "T_STOMACH_FED",
+    "VAPICAL",
     "VAT",
+    "VBASO",
     "VBILE",
     "VBLOOD",
     "VBREATH",
@@ -455,6 +457,19 @@ F_RESECTION = "f_resection"
 """The share of the liver which a resection removed: 0 intact, 0.5 a hemihepatectomy."""
 VBILE = "Vbile"
 """The volume of the bile, the compartment of `Cbile_<s>`."""
+VBASO = "Vbaso"
+"""The local id of the basolateral (sinusoidal) membrane of the hepatocytes.
+
+A compartment of the liver with cells, an area (m2): the place of the
+reactions between the interstitium and the cells, the passive exchange and
+the basolateral transport.
+"""
+VAPICAL = "Vapical"
+"""The local id of the apical (canalicular) membrane of the hepatocytes.
+
+A compartment of the liver with cells, an area (m2): the place of the apical
+transport between the cells and the bile.
+"""
 VURINE = "Vurine"
 """The compartment of the urine amounts `Aurine_<s>`."""
 VBREATH = "Vbreath"

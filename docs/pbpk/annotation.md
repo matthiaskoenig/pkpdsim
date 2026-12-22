@@ -52,6 +52,8 @@ PBPKO has no term for some of the quantities, compartments and processes of the 
 | interstitial compartment | `COMPARTMENT` |
 | intracellular space compartment | `COMPARTMENT` |
 | subcellular compartment of the cells of an organ | `COMPARTMENT` |
+| basolateral membrane compartment | `COMPARTMENT` |
+| apical membrane compartment | `COMPARTMENT` |
 | intestinal mucosa compartment (enterocytes) | `COMPARTMENT` |
 | intestinal tissue compartment without the mucosa | `COMPARTMENT` |
 | fat-free mass | `PHYSIOLOGICAL_PARAMETER` |

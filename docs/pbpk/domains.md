@@ -70,9 +70,9 @@ A positive and a non-negative quantity have the same domain, because `distrib` c
 | `[0, 24]` | 1 |
 | `[0, 3]` | 1 |
 | `[0, 4]` | 1 |
-| `[0, inf)` | 206 |
+| `[0, inf)` | 208 |
 | none | 47 |
-| all kinds | 296 |
+| all kinds | 298 |
 <!-- end generated -->
 
 The full list follows, one row per kind. Most kinds are `[0, inf)`, because most quantities of a physiological model are a volume, a flow, a rate or a concentration; the rows worth looking at are the fractions, the few which may be negative and the switches.
@@ -90,6 +90,8 @@ The full list follows, one row per kind. Most kinds are `[0, inf)`, because most
 | `interstitial` | `[0, inf)` | `COMPARTMENT` |
 | `intracellular` | `[0, inf)` | `COMPARTMENT` |
 | `organelle` | `[0, inf)` | `COMPARTMENT` |
+| `basolateral_membrane` | `[0, inf)` | `COMPARTMENT` |
+| `apical_membrane` | `[0, inf)` | `COMPARTMENT` |
 | `urine` | `[0, inf)` | `URINE_COMPARTMENT` |
 | `feces` | `[0, inf)` | `FECES_COMPARTMENT` |
 | `breath` | `[0, inf)` | `EXCRETA_COMPARTMENT` |

@@ -888,6 +888,12 @@ class PBPKDefinition:
                     p, custom.setdefault(p.organ, set())
                 )
                 problems += check_stationary(p)
+                if p.membrane is not None and p.organ is not Organ.LIVER:
+                    problems.append(
+                        f"{p.sid}: located in the {p.membrane.value} membrane of "
+                        f"organ '{p.organ.value}', only the liver has its "
+                        "membranes as compartments"
+                    )
             if isinstance(p, Metabolism | Transport):
                 problems += check_kinetics(p.sid, p.kinetics)
                 problems += check_rate_of(p, by_sid)

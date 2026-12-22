@@ -1196,6 +1196,46 @@ def test_a_custom_reaction_is_placed_per_zone() -> None:
     assert "no elements of the organ" in str(error.value)
 
 
+def test_the_zones_share_the_membranes_of_the_hepatocytes() -> None:
+    """The zonated liver has one `Vbaso` and one `Vapical`, in which every zone transports.
+
+    The membranes are reference areas which enter no rate, so the liver has
+    one pair and no zone has its own: the transport and the passive exchange
+    with the cells of every zone are located in them.
+    """
+    uptake = Transport(
+        sid="DRGT",
+        organ=Organ.LIVER,
+        substance="drg",
+        direction=Direction.INFLUX,
+        membrane=Membrane.BASOLATERAL,
+        kinetics=MM(vmax=1e-3, km=0.01),
+        protein="OATP1B1",
+    )
+    export = dataclasses.replace(
+        uptake, sid="DRGE", direction=Direction.EFFLUX, membrane=Membrane.APICAL
+    )
+    ctx = organ_context(
+        definition(
+            substances=[_permeable_drug(), _METABOLITE], chemistry=[uptake, export]
+        ),
+        Organ.LIVER,
+    )
+    for liver in (
+        ZonatedLiver(n_zones=3),
+        ZonatedLiver(n_zones=3, geometry=Geometry.SINUSOID),
+    ):
+        model, _ = liver.build(ctx)
+        membranes = [str(c.sid) for c in model.compartments if c.spatialDimensions == 2]
+        assert membranes == ["Vbaso", "Vapical"]
+        by_sid = {str(r.sid): r for r in model.reactions}
+        for zone in _zones(3):
+            assert by_sid[f"DRGT_{zone}"].compartment == "Vbaso"
+            assert by_sid[f"DRGE_{zone}"].compartment == "Vapical"
+            assert by_sid[f"J_ic_{zone}_drg"].compartment == "Vbaso"
+            assert by_sid[f"J_is_{zone}_drg"].compartment is None
+
+
 def _inextensive_reaction(formula: str) -> CustomReaction:
     """A custom reaction whose rate law reads no id of its zone.
 
