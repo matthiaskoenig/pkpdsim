@@ -73,3 +73,28 @@ def test_a_model_without_adopted_fits(
     with pytest.raises(SystemExit):
         report_command(MODEL, ["--adopted", "--output_dir", str(tmp_path)])
     assert "no adopted fits" in capsys.readouterr().out
+
+
+def test_combined_model_report(adopted: PKPDModel, tmp_path: Path) -> None:
+    """Publish a complete report and keep the last good edition on bad inputs."""
+    import json
+
+    args = ["--model", "-o", str(tmp_path)]
+    directory = report_command(adopted, args)
+    assert directory == tmp_path / "model"
+    assert (directory / "report.pdf").read_bytes().startswith(b"%PDF")
+    record = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+    assert record["sources"]
+    assert record["scores"][0]["fit"] == adopted.adopted_ids[0]
+    assert "Parameter identification" in (directory / "report.typ").read_text(
+        encoding="utf-8"
+    )
+    assert "Parameter identification" in (directory / "index.html").read_text(
+        encoding="utf-8"
+    )
+    report_command(adopted, [*args, "--no-pdf"])
+    assert not (directory / "report.pdf").exists()
+    previous = (directory / "index.html").read_bytes()
+    with pytest.raises(ValueError, match="No native experiment records"):
+        report_command(adopted, [*args, "--simulations", str(tmp_path / "unknown")])
+    assert (directory / "index.html").read_bytes() == previous

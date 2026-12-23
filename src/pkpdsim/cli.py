@@ -2042,7 +2042,7 @@ def report_parser(
         description=(
             "Report of a fit for stored parameters. `--adopted` instead "
             "writes the report of every adopted fit of the model, without "
-            "a parameters file."
+            "a parameters file. Use --model for a combined model report."
         ),
     )
     p.add_argument(
@@ -2117,6 +2117,59 @@ def _adopted_reports(model: PKPDModel, args: Sequence[str]) -> Path:
     return options.output_dir
 
 
+def _model_report(model: PKPDModel, arguments: Sequence[str]) -> Path:
+    """Build the combined study and fit report in a staged directory."""
+    from tempfile import TemporaryDirectory
+
+    from pkpdsim.report import collect, interactions, write_report
+
+    parser = argparse.ArgumentParser(
+        prog=f"run_report {model.package} --model",
+        description="Combine the model, simulations, fit records and paired interactions.",
+    )
+    parser.add_argument("--model", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("-o", "--output_dir", type=Path, default=model.report_dir)
+    parser.add_argument("--name", default="model")
+    parser.add_argument(
+        "--simulations", type=Path, help="Directory of a completed simulation report"
+    )
+    parser.add_argument(
+        "--fit",
+        type=Path,
+        action="append",
+        help="Completed fit record, repeatable. Defaults to adopted fits.",
+    )
+    parser.add_argument(
+        "--ddi",
+        type=Path,
+        action="append",
+        default=[],
+        help="Paired interaction result directory, repeatable",
+    )
+    parser.add_argument(
+        "--no-pdf",
+        action="store_true",
+        help="Write Typst and HTML without compiling PDF",
+    )
+    options = parser.parse_args(arguments)
+    out = options.output_dir / _plain_name(parser, options.name, "--name")
+    inputs = [
+        options.simulations or model.simulation_dir,
+        *(options.fit or []),
+        *options.ddi,
+    ]
+    _check_out(parser, model, out, inputs)
+
+    def build(target: Path) -> None:
+        evidence = collect(model, options.simulations, options.fit)
+        with TemporaryDirectory() as charts:
+            interactions(evidence, options.ddi, Path(charts))
+            write_report(evidence, target, pdf=not options.no_pdf)
+
+    _staged(out, build, kind="model-report")
+    return out
+
+
 def report_command(model: PKPDModel, args: Sequence[str] | None = None) -> Path:
     """Report stored parameter sets of a model.
 
@@ -2138,6 +2191,8 @@ def report_command(model: PKPDModel, args: Sequence[str] | None = None) -> Path:
         reports.
     """
     arguments = sys.argv[1:] if args is None else list(args)
+    if "--model" in arguments:
+        return _model_report(model, arguments)
     if "--adopted" in arguments:
         return _adopted_reports(model, arguments)
     definitions = model.load_fit_definitions()
