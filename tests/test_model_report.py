@@ -1,0 +1,74 @@
+"""Cross-model evidence, provenance, downloads and review filters."""
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+from sbmlsim.report.document import Section
+
+from pkpdsim.report import Evidence, Score, Task, table, write_index, write_report
+from pkpdsim.report.evidence import tasks
+
+
+def test_open_items(tmp_path: Path) -> None:
+    path = tmp_path / "TODO.md"
+    path.write_text(
+        "## P1\n- [x] old\n- [ ] open\n  continued\n~~~\n- [ ] sample\n~~~\n## Open questions\n- why?\n"
+    )
+    assert tasks(path) == [
+        Task("open continued", "TODO.md L3", "P1"),
+        Task("why?", "TODO.md L9"),
+    ]
+
+
+def test_index(tmp_path: Path) -> None:
+    e = Evidence("A&B", "Review <script>alert(1)</script>", "Exploratory")
+    e.scores = [
+        Score("training", "training", 140, 9),
+        Score("best", "validation", 20, 1),
+        Score("worst", "test", 9, 2.2, 0),
+        Score("empty", "test", 0, 6),
+    ]
+    e.todos = [Task("<a>\tdata", "check", "P1")]
+    a = write_report(e, tmp_path / "a", library=True, pdf=False)
+    assert "<script>alert(1)" not in (a / "index.html").read_text()
+    b = write_report(
+        Evidence("B", "Second", "Library"), tmp_path / "b", library=True, pdf=False
+    )
+    section = Section(
+        "Comparison",
+        (table("Results", ("Pair", "n"), [("A and B", 1)], "pairs"),),
+        label="compare",
+    )
+    path = write_index(tmp_path, [b, a], appendix=[section])
+    assert (tmp_path / "library.pdf").read_bytes().startswith(b"%PDF")
+    assert "1 above 2 · 1 unscored" in path.read_text()
+    assert "0.0%" in path.read_text()
+    assert "A&amp;B" in path.read_text()
+    assert "<a>\tdata" not in path.read_text()
+    assert [
+        i["selected"]
+        for i in json.loads((tmp_path / "library.json").read_text())["models"]
+    ] == ["worst", None]
+    with (tmp_path / "todos.tsv").open() as file:
+        assert list(csv.reader(file, delimiter="\t"))[1] == [
+            "A&B",
+            "check",
+            "P1",
+            "<a>\tdata",
+        ]
+    write_index(tmp_path, [a, b], pdf=False, appendix=[section])
+    assert (tmp_path / "tables/pairs.tsv").read_text().endswith("A and B\t1\n")
+    assert 'href="library.pdf"' not in path.read_text()
+
+
+def test_refuse_invalid_data(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="fraction"):
+        Score("a", "validation", 4, 1.3, 25.0)
+    with pytest.raises(ValueError, match="GMFE"):
+        Score("a", "validation", 3, float("nan"))
+    e = Evidence("test", "test", "test", files={"../bad": Path(__file__)})
+    with pytest.raises(ValueError, match="attachment"):
+        write_report(e, tmp_path / "a", pdf=False)
+    assert not (tmp_path / "bad").exists()

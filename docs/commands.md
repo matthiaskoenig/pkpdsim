@@ -151,6 +151,10 @@ The fit runs the kind `fit` (`--strategy ALL`, the default) into `results/fit/<f
 
 ## run_report and run_identifiability
 
+For the combined [model report](reports.md), use `run_report PACKAGE --model`.
+This mode combines SBML, experiment records, fits and optional interaction
+studies. Run `run_report PACKAGE --model --help` for its inputs.
+
 Both work on the `parameters.json` of an earlier fit, the kinds `report` and `identifiability` with the records of the fit next to it as the input `fit` (several parameter files of `run_report`, or a file of another name, with `sbmlsim.fit.cli.report_cli` and `identifiability_cli`):
 
 ```bash
