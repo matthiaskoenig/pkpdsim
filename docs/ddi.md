@@ -11,19 +11,27 @@ from pathlib import Path
 from pkpdsim import pbpk as pb
 from pkpdsim.ddi import Protocol, couple, evaluate
 
+
 def drug(sid, ka, protein=None):
     return pb.PBPKDefinition(
         sid + "_body",
         [pb.Substance(sid, sid, 250, distribution=pb.Kp(value=1, ftissue=20))],
-        chemistry=[pb.Metabolism(
-            "MET" + sid.upper(), pb.Organ.LIVER, sid, {},
-            pb.FirstOrder(0.1), protein=protein,
-        )],
+        chemistry=[
+            pb.Metabolism(
+                "MET" + sid.upper(),
+                pb.Organ.LIVER,
+                sid,
+                {},
+                pb.FirstOrder(0.1),
+                protein=protein,
+            )
+        ],
         routes=[pb.Route.oral(sid), pb.Route.iv(sid)],
         variants=pb.Variants(
             organs={pb.Organ.SMALL_INTESTINE: pb.SegmentedIntestine(ka=ka)}
         ),
     )
+
 
 models = {"probe": drug("vic", 1.3, "CYP3A4"), "inhibitor": drug("per", 2.4)}
 effect = pb.Inhibition("CYP3A4", "competitive", ki=0.00001)
@@ -40,28 +48,34 @@ Interaction terms act on protein-labelled reactions wherever present, including 
 A version 1 protocol is a JSON object. The registry maps short model names to the definitions you trust. Files do not contain executable imports or formulas. A protocol retains study and parameter references, optional annotations and the exact clocks of each administration. This example uses a one-hour lead-in for the perpetrator.
 
 ```python
-study = Protocol.parse({
-    "version": 1,
-    "id": "probe_study",
-    "reference": "Hypothetical experiment",
-    "victim": "probe",
-    "victim_sid": "vic",
-    "perpetrator": "inhibitor",
-    "perpetrator_sid": "per",
-    "weight_kg": 70,
-    "window_min": [0, 480],
-    "victim_doses": [{"route": "po", "times_min": [0, 240], "mg": 10}],
-    "perpetrator_doses": [
-        {"route": "iv", "times_min": [-60, 180], "mg": 80, "duration_min": 30}
-    ],
-    "effects": [{
-        "kind": "competitive", "protein": "CYP3A4",
-        "ki_umol_l": 0.01, "source": "Illustrative parameter",
-    }],
-    "reported": {"auc": 2.0},
-    "observations": {"control": [[30, 2.0]], "treatment": [[30, 3.0]]},
-    "unit": "ng/ml",
-})
+study = Protocol.parse(
+    {
+        "version": 1,
+        "id": "probe_study",
+        "reference": "Hypothetical experiment",
+        "victim": "probe",
+        "victim_sid": "vic",
+        "perpetrator": "inhibitor",
+        "perpetrator_sid": "per",
+        "weight_kg": 70,
+        "window_min": [0, 480],
+        "victim_doses": [{"route": "po", "times_min": [0, 240], "mg": 10}],
+        "perpetrator_doses": [
+            {"route": "iv", "times_min": [-60, 180], "mg": 80, "duration_min": 30}
+        ],
+        "effects": [
+            {
+                "kind": "competitive",
+                "protein": "CYP3A4",
+                "ki_umol_l": 0.01,
+                "source": "Illustrative parameter",
+            }
+        ],
+        "reported": {"auc": 2.0},
+        "observations": {"control": [[30, 2.0]], "treatment": [[30, 3.0]]},
+        "unit": "ng/ml",
+    }
+)
 study.save(Path("probe.json"))
 result = evaluate(Protocol.load(Path("probe.json")), models, Path("results/probe"))
 assert result["ratios"][0]["predicted"] > 1
