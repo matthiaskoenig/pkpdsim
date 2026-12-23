@@ -9,6 +9,8 @@ Keep the entire folder together when moving a report.
 ## Report one model
 
 Run these commands in an environment containing the model package.
+Install `pkpdsim[pdf]` for PDF compilation. With the base package, use
+`--no-pdf` for HTML and Typst, or pass `pdf=False` to both Python writers.
 
 ```bash
 run_simulation pkdb_models.models.hctz -a all

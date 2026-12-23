@@ -2,6 +2,8 @@
 
 import csv
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,25 @@ from sbmlsim.report.document import Section
 
 from pkpdsim.report import Evidence, Score, Task, table, write_index, write_report
 from pkpdsim.report.evidence import tasks
+
+
+def test_base_install(tmp_path: Path) -> None:
+    """Import both APIs and report a model without optional build or PDF tools."""
+    model = Path(__file__).parent / "pkpdsim_toy" / "models" / "toy.xml"
+    code = """
+import sys
+from pathlib import Path
+sys.modules['libsbml'] = sys.modules['typst'] = None
+from pkpdsim.ddi import Protocol, couple, evaluate
+from pkpdsim.report import Evidence, write_report
+e = Evidence('toy', 'Test', 'Library')
+e.model(Path(sys.argv[1]))
+write_report(e, Path(sys.argv[2]), pdf=False)
+"""
+    subprocess.run([sys.executable, "-c", code, str(model), str(tmp_path)], check=True)
+    page = (tmp_path / "index.html").read_text()
+    assert "k * A * Vc" in page and "rate of the decay" in page
+    assert (tmp_path / "report.typ").is_file()
 
 
 def test_open_items(tmp_path: Path) -> None:

@@ -11,8 +11,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-import libsbml
 from sbmlsim.report.document import Block, Section, Table, Text, p
+from sbmlsim_core import sbml
 
 from pkpdsim.model import PKPDModel
 
@@ -170,14 +170,12 @@ class Evidence:
 
     def model(self, path: Path) -> None:
         """Read an SBML model and preserve its hash, equations and inputs."""
-        doc = libsbml.readSBMLFromFile(str(path))
-        model = doc.getModel()
-        if model is None or doc.getNumErrors(libsbml.LIBSBML_SEV_ERROR):
-            raise ValueError(f"Cannot read SBML model {path}")
-        digest = sha256(path.read_bytes()).hexdigest()
+        source = path.read_bytes()
+        model = sbml.inspect(source.decode("utf-8-sig"))
+        digest = sha256(source).hexdigest()
         self.files[path.name] = path
         self.sources[path.name] = digest
-        notes = model.getNotesString()
+        notes = model.get("notes")
         paragraphs = (
             []
             if not notes
@@ -197,19 +195,20 @@ class Evidence:
                 blocks.append(p(paragraph))
         blocks.append(
             p(
-                f"SBML L{doc.getLevel()}V{doc.getVersion()} / {model.id} · {model.getNumCompartments()} compartments · {model.getNumSpecies()} species · {model.getNumReactions()} reactions · {model.getNumRules()} rules."
+                f"SBML L{model['level']}V{model['version']} / {model['id']} · "
+                f"{len(model['compartments'])} compartments · {len(model['species'])} species · "
+                f"{len(model['reactions'])} reactions · {len(model['rules'])} rules."
             )
         )
         self.section("Model structure and assumptions", *blocks)
         inputs = []
-        for param in model.getListOfParameters():
-            if (
-                param.isSetValue()
-                and model.getInitialAssignmentBySymbol(param.id) is None
-                and model.getRuleByVariable(param.id) is None
-            ):
+        computed = {a["symbol"] for a in model["assignments"]}
+        computed.update(r.get("variable") for r in model["rules"])
+        for param in model["parameters"]:
+            key = param["id"]
+            if param.get("value") is not None and key not in computed:
                 inputs.append(
-                    (param.id, param.name or param.id, param.value, param.units)
+                    (key, param.get("name") or key, param["value"], param.get("units"))
                 )
         if inputs:
             self.section(
@@ -223,12 +222,11 @@ class Evidence:
                 ),
             )
         reactions = []
-        for r in model.getListOfReactions():
-            if r.isSetKineticLaw() and not re.search(
-                r"(?:^|__)J_(?:in|out|ti|shunt|is|ic)_", r.id
+        for r in model["reactions"]:
+            if r.get("math") and not re.search(
+                r"(?:^|__)J_(?:in|out|ti|shunt|is|ic)_", r["id"]
             ):
-                law = libsbml.formulaToL3String(r.getKineticLaw().getMath())
-                reactions.append((r.id, r.name, law))
+                reactions.append((r["id"], r.get("name"), r["math"]))
         if reactions:
             self.section(
                 "Kinetic equations",
