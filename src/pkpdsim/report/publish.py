@@ -90,7 +90,8 @@ def _document(e: Evidence, folder: Path) -> Document:
             if (
                 target.suffix == ".svg"
                 and spec.is_file()
-                and json.loads(spec.read_text()).get("contract") == "figure/1"
+                and json.loads(spec.read_text(encoding="utf-8")).get("contract")
+                == "figure/1"
             ):
                 shutil.copyfile(spec, target.with_suffix(".json"))
             plots.append(
@@ -128,7 +129,7 @@ def _paper(block: Block) -> Block:
 def _head(title: str) -> str:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)}</title><style>{(ASSETS / "style.css").read_text()}</style></head>"""
+<title>{esc(title)}</title><style>{(ASSETS / "style.css").read_text(encoding="utf-8")}</style></head>"""
 
 
 def _save(folder: Path, name: str, data: dict) -> None:
@@ -165,7 +166,7 @@ def _print(doc: Document, typ: Path, pdf: bool) -> None:
         replace(doc, blocks=tuple(_paper(s) for s in doc.blocks))
     )
     source = source.replace(
-        "#set text(size: 10pt)", (ASSETS / "paper.typ").read_text(), 1
+        "#set text(size: 10pt)", (ASSETS / "paper.typ").read_text(encoding="utf-8"), 1
     )
     typ.write_text(source, encoding="utf-8")
     if pdf:
@@ -219,7 +220,7 @@ def write_report(
 <div class="layout"><aside><nav>{nav}<a href="#files">Downloads</a></nav></aside>
 <main><h1>{esc(doc.title)}</h1>{body}
 <section id="files"><h2>Downloads</h2><div class="downloads"><a href="summary.json">Report summary</a>{"".join(links)}</div></section></main></div>
-<script>{(ASSETS / "report.js").read_text()}</script><script src="{script.name}"></script></body></html>"""
+<script>{(ASSETS / "report.js").read_text(encoding="utf-8")}</script><script src="{script.name}"></script></body></html>"""
     )
     (folder / "index.html").write_text(page, encoding="utf-8")
     _save(
@@ -272,7 +273,7 @@ def write_index(
     for folder in sorted(reports):
         if folder.parent.resolve() != root.resolve():
             raise ValueError("Reports must be immediate children of the index")
-        item = json.loads((folder / "summary.json").read_text())
+        item = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
         if item["schema"] != 1:
             raise ValueError("Unsupported report schema")
         url = quote(folder.name)
@@ -377,7 +378,7 @@ def write_index(
 <select name="priority" aria-label="Task priority"><option value="">All priorities</option>{priorities}</select>
 <output aria-live="polite"></output></div><div class="scroll"><table><thead><tr>
 <th>Model</th><th>GMFE</th><th>n</th><th>Within 2×</th><th>OSP</th><th>DDI</th><th>Review</th><th>Report</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>{more}</main>
-<script>{(ASSETS / "index.js").read_text()}</script><script>{(ASSETS / "report.js").read_text()}</script></body></html>"""
+<script>{(ASSETS / "index.js").read_text(encoding="utf-8")}</script><script>{(ASSETS / "report.js").read_text(encoding="utf-8")}</script></body></html>"""
     )
     (root / "index.html").write_text(page, encoding="utf-8")
     return root / "index.html"

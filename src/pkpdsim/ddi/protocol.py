@@ -188,6 +188,7 @@ class Protocol:
             "control_victim_doses",
             "reported",
             "observations",
+            "errors",
             "unit",
             "notes",
             "metadata",
@@ -273,6 +274,8 @@ class Protocol:
                 _number(value, endpoint)
         observations = d.get("observations", {})
         _keys(observations, set(), set(ARMS), "observations")
+        errors = d.get("errors", {})
+        _keys(errors, set(), set(observations), "errors")
         for arm, points in observations.items():
             if not isinstance(points, list):
                 raise ValueError(f"Expected observations array for {arm}.")
@@ -282,6 +285,23 @@ class Protocol:
                 _number(point[0], "time_min", positive=False)
                 if _number(point[1], "concentration", positive=False) < 0:
                     raise ValueError("Negative concentration.")
+            if arm in errors:
+                record = errors[arm]
+                _keys(record, {"kind", "distances"}, set(), "errors")
+                _text(record, "kind")
+                distances = record["distances"]
+                if not isinstance(distances, list) or len(distances) != len(points):
+                    raise ValueError(
+                        f"Expected one uncertainty entry per observation for {arm}."
+                    )
+                for interval in distances:
+                    if interval is None:
+                        continue
+                    if not isinstance(interval, list) or len(interval) != 2:
+                        raise ValueError("Expected error distances [lower, upper].")
+                    for side in interval:
+                        if _number(side, "error distance", positive=False) < 0:
+                            raise ValueError("Negative error distance.")
         return cls(
             d,
             victim,

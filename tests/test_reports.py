@@ -83,11 +83,15 @@ def test_combined_model_report(adopted: PKPDModel, tmp_path: Path) -> None:
     directory = report_command(adopted, args)
     assert directory == tmp_path / "model"
     assert (directory / "report.pdf").read_bytes().startswith(b"%PDF")
-    record = json.loads((directory / "summary.json").read_text())
+    record = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
     assert record["sources"]
     assert record["scores"][0]["fit"] == adopted.adopted_ids[0]
-    assert "Parameter identification" in (directory / "report.typ").read_text()
-    assert "Parameter identification" in (directory / "index.html").read_text()
+    assert "Parameter identification" in (directory / "report.typ").read_text(
+        encoding="utf-8"
+    )
+    assert "Parameter identification" in (directory / "index.html").read_text(
+        encoding="utf-8"
+    )
     report_command(adopted, [*args, "--no-pdf"])
     assert not (directory / "report.pdf").exists()
     previous = (directory / "index.html").read_bytes()

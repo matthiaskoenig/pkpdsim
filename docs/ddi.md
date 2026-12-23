@@ -1,5 +1,13 @@
 # Coupling models and evaluating drug interactions
 
+An optional protocol field `errors` records measured uncertainty by arm.
+For example, `{"control":{"kind":"95% CI","distances":[[0.1,0.2],null]}}`
+describes two control observations. The first interval extends 0.1 below
+and 0.2 above the observation in the concentration unit. The second lacks
+an interval. For SD or SE use the same distance twice. These values appear
+in `profiles.tsv` and the report figures. They do not change the simulation
+or weight the exposure ratios.
+
 A victim is the drug whose exposure is measured. A perpetrator changes a process determining that exposure. Start with a validated definition of each drug, including its dosing routes, and identify the actual target protein and tissue in the victim. The strength of an interaction needs a source independent of the test observations.
 
 ## Build a joint model

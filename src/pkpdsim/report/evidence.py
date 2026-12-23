@@ -55,7 +55,7 @@ def tasks(path: Path) -> list[Task]:
     questions = False
     item = None
     fence = ""
-    for i, line in enumerate([*path.read_text().splitlines(), ""], 1):
+    for i, line in enumerate([*path.read_text(encoding="utf-8").splitlines(), ""], 1):
         if line.lstrip().startswith(("\x60\x60\x60", "~~~")):
             marker = line.lstrip()[:3]
             fence = "" if fence == marker else marker
@@ -246,7 +246,7 @@ class Evidence:
         for exp in sorted(folder.glob("*/*.json")):
             if exp.stem != exp.parent.name or exp.parent.name.startswith("_"):
                 continue
-            record = json.loads(exp.read_text())
+            record = json.loads(exp.read_text(encoding="utf-8"))
             if "experiment_id" not in record:
                 continue
             name = record["experiment_id"]
@@ -281,7 +281,7 @@ class Evidence:
             for figure in figures:
                 companion = figure.with_suffix(".json")
                 title = (
-                    json.loads(companion.read_text()).get("title")
+                    json.loads(companion.read_text(encoding="utf-8")).get("title")
                     if companion.is_file()
                     else ""
                 )
@@ -320,8 +320,12 @@ class Evidence:
         """Add an adopted or supplied sbmlsim fit record, including uncertainty."""
         fid = folder.name
         prefix = f"fit-{len(self.sections)}"
-        raw = json.loads((folder / "optimization_result.json").read_text())
-        sets = json.loads((folder / "parameters.json").read_text())["sets"]
+        raw = json.loads(
+            (folder / "optimization_result.json").read_text(encoding="utf-8")
+        )
+        sets = json.loads((folder / "parameters.json").read_text(encoding="utf-8"))[
+            "sets"
+        ]
         best = sets[0]
         settings = raw.get("settings", {})
         args = (raw.get("provenance") or {}).get("arguments") or {}
@@ -386,7 +390,7 @@ class Evidence:
         ci = read_rows(folder / "identifiability.tsv")
         fisher = folder / "fisher.json"
         if fisher.is_file():
-            record = json.loads(fisher.read_text())
+            record = json.loads(fisher.read_text(encoding="utf-8"))
             spectrum = record.get("spectrum")
             if spectrum:
                 tol = record["rank_tolerance"]
@@ -490,7 +494,7 @@ def collect(
     root = model.root
     records = []
     for path in sorted((root / "data").glob("**/.*_study.json")):
-        rec = json.loads(path.read_text())
+        rec = json.loads(path.read_text(encoding="utf-8"))
         records.append(
             (
                 rec["study"],

@@ -263,13 +263,18 @@ class Evaluator:
                     }
                 )
             )
-            for t, y in d.get("observations", {}).get(arm, []):
+            errors = d.get("errors", {}).get(arm)
+            for i, (t, y) in enumerate(d.get("observations", {}).get(arm, [])):
+                interval = errors["distances"][i] if errors else None
                 points.append(
                     {
                         "id": d["id"],
                         "arm": arm,
                         "time_min": t,
                         "observed": y,
+                        "error_kind": errors["kind"] if interval else None,
+                        "error_low": interval[0] if interval else None,
+                        "error_high": interval[1] if interval else None,
                         "predicted": float(np.interp(t, grid, curve)),
                         "unit": unit,
                     }
@@ -292,7 +297,18 @@ class Evaluator:
         p.save(destination / "protocol.json")
         pd.concat(frames).to_csv(destination / "curves.tsv", sep="\t", index=False)
         pd.DataFrame(
-            points, columns=["id", "arm", "time_min", "observed", "predicted", "unit"]
+            points,
+            columns=[
+                "id",
+                "arm",
+                "time_min",
+                "observed",
+                "predicted",
+                "unit",
+                "error_kind",
+                "error_low",
+                "error_high",
+            ],
         ).to_csv(destination / "profiles.tsv", sep="\t", index=False)
         pd.DataFrame(ratios).to_csv(destination / "ratios.tsv", sep="\t", index=False)
         (destination / "summary.json").write_text(

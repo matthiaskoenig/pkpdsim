@@ -74,6 +74,11 @@ def protocol() -> dict:
 
 
 def test_compiled_pair(protocol: dict, models: dict, tmp_path: Path) -> None:
+    from pkpdsim.report import Evidence, interactions
+
+    protocol["errors"] = {
+        "treatment": {"kind": "95% CI", "distances": [[0.2, 0.5], None]}
+    }
     runner = Evaluator(models, tmp_path / "build")
     output = tmp_path / "report"
     summary = runner.evaluate(protocol, output)
@@ -85,6 +90,12 @@ def test_compiled_pair(protocol: dict, models: dict, tmp_path: Path) -> None:
     profiles = pd.read_csv(output / "profiles.tsv", sep="\t")
     assert set(profiles.time_min) == {20, 30, 540}
     assert (profiles.predicted > 0).all()
+    assert profiles.loc[profiles.time_min == 20, "error_high"].item() == 0.5
+    assert profiles.error_low.isna().sum() == 2
+    evidence = Evidence(protocol["victim"], "Test", "Test")
+    interactions(evidence, [output], tmp_path / "plots")
+    spec = evidence.figures[0][1].with_suffix(".json").read_text(encoding="utf-8")
+    assert "95% CI" in spec and "yerr" in spec
     curves = pd.read_csv(output / "curves.tsv", sep="\t")
     assert curves.time_min.min() == -60
     assert (curves.loc[curves.time_min < 0, "predicted"] == 0).all()
@@ -157,6 +168,8 @@ def test_coupling_multiple_models(models: dict) -> None:
         ({"window_min": [50, 50]}, "window_min"),
         ({"reported": {"auc": -1}}, "auc"),
         ({"observations": {"treatment": [[0, -5]]}}, "Negative"),
+        ({"errors": {"control": {"kind": "SD", "distances": []}}}, "one uncertainty"),
+        ({"errors": {"control": {"kind": "SD", "distances": [[-1, 1]]}}}, "Negative"),
         (
             {"victim_doses": [{"route": "po", "mg": 1.0, "times_min": [1, 1]}]},
             "Duplicate",

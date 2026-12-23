@@ -25,7 +25,7 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
     sources = []
     seen = set()
     for folder in results:
-        protocol = json.loads((folder / "protocol.json").read_text())
+        protocol = json.loads((folder / "protocol.json").read_text(encoding="utf-8"))
         key = protocol["id"]
         if key in seen:
             raise ValueError(f"Duplicate interaction {key}")
@@ -118,11 +118,26 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
                 if not points:
                     continue
                 column = "observed" if data is observed else "predicted"
+                kinds = sorted({r["error_kind"] for r in points if r.get("error_kind")})
+                suffix = " (" + ", ".join(kinds) + ")" if kinds else ""
+                distances = None
+                if kinds:
+                    distances = {
+                        side: [
+                            float(r["error_" + side])
+                            if r.get("error_" + side)
+                            else float("nan")
+                            for r in points
+                        ]
+                        for side in ("low", "high")
+                    }
                 plot.curve(
                     [(float(r["time_min"]) - start) / 60 for r in points],
                     [float(r[column]) for r in points],
                     color=color,
-                    label=f"{arm.capitalize()} {label.lower()}",
+                    label=f"{arm.capitalize()} {label.lower()}{suffix}",
+                    yerr=distances,
+                    error_cap=3 if distances else 0,
                     marker="circle" if data is observed else "none",
                     line="none" if data is observed else "solid",
                 )

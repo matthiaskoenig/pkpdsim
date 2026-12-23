@@ -27,7 +27,7 @@ e.model(Path(sys.argv[1]))
 write_report(e, Path(sys.argv[2]), pdf=False)
 """
     subprocess.run([sys.executable, "-c", code, str(model), str(tmp_path)], check=True)
-    page = (tmp_path / "index.html").read_text()
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "k * A * Vc" in page and "rate of the decay" in page
     assert (tmp_path / "report.typ").is_file()
 
@@ -53,7 +53,7 @@ def test_index(tmp_path: Path) -> None:
     ]
     e.todos = [Task("<a>\tdata", "check", "P1")]
     a = write_report(e, tmp_path / "a", library=True, pdf=False)
-    assert "<script>alert(1)" not in (a / "index.html").read_text()
+    assert "<script>alert(1)" not in (a / "index.html").read_text(encoding="utf-8")
     b = write_report(
         Evidence("B", "Second", "Library"), tmp_path / "b", library=True, pdf=False
     )
@@ -64,13 +64,15 @@ def test_index(tmp_path: Path) -> None:
     )
     path = write_index(tmp_path, [b, a], appendix=[section])
     assert (tmp_path / "library.pdf").read_bytes().startswith(b"%PDF")
-    assert "1 above 2 · 1 unscored" in path.read_text()
-    assert "0.0%" in path.read_text()
-    assert "A&amp;B" in path.read_text()
-    assert "<a>\tdata" not in path.read_text()
+    assert "1 above 2 · 1 unscored" in path.read_text(encoding="utf-8")
+    assert "0.0%" in path.read_text(encoding="utf-8")
+    assert "A&amp;B" in path.read_text(encoding="utf-8")
+    assert "<a>\tdata" not in path.read_text(encoding="utf-8")
     assert [
         i["selected"]
-        for i in json.loads((tmp_path / "library.json").read_text())["models"]
+        for i in json.loads((tmp_path / "library.json").read_text(encoding="utf-8"))[
+            "models"
+        ]
     ] == ["worst", None]
     with (tmp_path / "todos.tsv").open() as file:
         assert list(csv.reader(file, delimiter="\t"))[1] == [
@@ -80,8 +82,12 @@ def test_index(tmp_path: Path) -> None:
             "<a>\tdata",
         ]
     write_index(tmp_path, [a, b], pdf=False, appendix=[section])
-    assert (tmp_path / "tables/pairs.tsv").read_text().endswith("A and B\t1\n")
-    assert 'href="library.pdf"' not in path.read_text()
+    assert (
+        (tmp_path / "tables/pairs.tsv")
+        .read_text(encoding="utf-8")
+        .endswith("A and B\t1\n")
+    )
+    assert 'href="library.pdf"' not in path.read_text(encoding="utf-8")
 
 
 def test_refuse_invalid_data(tmp_path: Path) -> None:
