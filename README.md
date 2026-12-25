@@ -1,6 +1,11 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/matthiaskoenig/pkpdsim/develop/docs/images/brand/logo-dark.svg">
+  <img src="https://raw.githubusercontent.com/matthiaskoenig/pkpdsim/develop/docs/images/brand/logo.svg" width="304" height="96" alt="pkpdsim">
+</picture>
+
 # pkpdsim: PBPK/PD models in SBML using python
 [![GitHub Actions CI/CD Status](https://github.com/matthiaskoenig/pkpdsim/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matthiaskoenig/pkpdsim/actions/workflows/ci-cd.yml)
-[![Documentation](https://img.shields.io/badge/docs-pkpdsim-3f51b5.svg)](https://matthiaskoenig.github.io/pkpdsim)
+[![Documentation](https://img.shields.io/badge/docs-pkpdsim-1d2024.svg)](https://matthiaskoenig.github.io/pkpdsim)
 [![Version](https://img.shields.io/pypi/v/pkpdsim.svg)](https://pypi.org/project/pkpdsim/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/pkpdsim.svg)](https://pypi.org/project/pkpdsim/)
 [![MIT License](https://img.shields.io/pypi/l/pkpdsim.svg)](https://opensource.org/licenses/MIT)
