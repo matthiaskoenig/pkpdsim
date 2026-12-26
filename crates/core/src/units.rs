@@ -1,6 +1,6 @@
 //! Consolidate copies of the same unit after organ submodels have been flattened.
 
-use crate::{BuildError, MAX_BYTES, model, parse};
+use crate::{BuildError, MAX_BYTES, definition::is_sid, model, parse};
 use roxmltree::Node;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -58,11 +58,6 @@ fn signature<'a>(
     }
     units.sort_unstable();
     Ok((definition.attribute("name").unwrap_or_default(), units))
-}
-
-fn is_sid(id: &str) -> bool {
-    id.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// Merge equivalent top-level definitions, keeping the original XML outside

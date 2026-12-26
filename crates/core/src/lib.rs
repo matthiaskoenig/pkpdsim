@@ -6,6 +6,7 @@ use thiserror::Error;
 mod template;
 mod units;
 pub use template::ModelTemplate;
+pub mod definition;
 pub mod kp;
 pub use units::merge_unit_definitions;
 

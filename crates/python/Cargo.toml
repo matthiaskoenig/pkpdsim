@@ -11,4 +11,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pkpdsim-core.workspace = true
-pyo3 = { version = "0.30.1", features = ["abi3-py314"] }
+pyo3 = { version = "0.30.1", features = ["abi3-py314", "multiple-pymethods"] }

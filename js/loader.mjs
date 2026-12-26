@@ -31,7 +31,20 @@ export async function createBuilder(source = new URL("./pkpdsim_wasm.wasm", impo
     return result;
   }
 
+  function definitionRequest(request) {
+    const json = JSON.stringify(request, (_, value) => {
+      if (typeof value === "number" && !Number.isFinite(value)) {
+        throw new TypeError("expected finite definition values");
+      }
+      return value;
+    });
+    return JSON.parse(call(wasm.pkpdsim_definition, json));
+  }
+
   return {
+    normalizeDefinition: definition => definitionRequest({ op: "normalize", definition }),
+    combineDefinitions: (sid, definitions) => definitionRequest({ op: "combine", sid, definitions }),
+    parameterValue: (definition, sid) => definitionRequest({ op: "parameter", definition, sid }),
     build: xml => call(wasm.pkpdsim_build, xml),
     prepare: xml => JSON.parse(call(wasm.pkpdsim_prepare, xml)),
     render(values = {}) {

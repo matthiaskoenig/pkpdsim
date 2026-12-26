@@ -1,5 +1,6 @@
 //! Stable-ABI Python host of the pkpdsim model kernel.
 use pyo3::{exceptions::PyValueError, prelude::*};
+mod definition;
 mod kp;
 
 #[pyfunction]
@@ -20,6 +21,7 @@ fn pkpdsim_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MAX_BYTES", ::pkpdsim_core::MAX_BYTES)?;
     kp::register(m)?;
     m.add_class::<ModelTemplate>()?;
+    definition::register(m)?;
     m.add_function(wrap_pyfunction!(build_model, m)?)?;
     m.add_function(wrap_pyfunction!(merge_unit_definitions, m)?)?;
     Ok(())

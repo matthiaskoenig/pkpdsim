@@ -9,7 +9,6 @@ the initial assignment of its parameter. A constant which no field of a
 definition holds is a `ModelParameter` with such a value.
 """
 
-import dataclasses
 import functools
 import re
 import typing
@@ -17,6 +16,14 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from pkpdsim_core import (
+    check_domain,
+    check_positive,
+    check_unit,
+    equal_by_value,
+    number,
+    unit_text,
+)
 from sbmlsim.domains import Domain
 from sbmlutils.factory import Uncertainty, UnitDefinition, UnitType
 
@@ -30,6 +37,7 @@ __all__ = [
     "Q",
     "Value",
     "as_value",
+    "check_domain",
     "check_literals",
     "check_positive",
     "check_unit",
@@ -230,51 +238,6 @@ def fitted(
     )
 
 
-def equal_by_value(a: object, b: object) -> bool:
-    """Compare two parts of a definition by their values.
-
-    The objects of sbmlutils which a definition holds (the `Uncertainty` of a
-    fitted value, a `Parameter` or `Species` of a custom reaction) have no
-    equality of their own and compare by identity, so two definitions which
-    take the same fitted value from a fit record (`fitted(FITS.parameter(...))`
-    creates new uncertainties at every call) would differ. Here a dataclass
-    is equal by its equality (`PDComponent` by the id of its model, its
-    inputs and outputs) or by its fields, a mapping by its items, a list or
-    tuple by its elements, and an object which compares by identity by the
-    fields of its `__dict__`, each by value; every other object (numbers,
-    strings, enum members, a `Creator`) by `==`.
-
-    Args:
-        a: the one object.
-        b: the other object.
-
-    Returns:
-        Whether they are equal by value.
-    """
-    if a is b:
-        return True
-    if isinstance(a, Mapping) and isinstance(b, Mapping):
-        return a.keys() == b.keys() and all(equal_by_value(a[k], b[k]) for k in a)
-    if isinstance(a, list | tuple) and isinstance(b, list | tuple):
-        return (
-            type(a) is type(b)
-            and len(a) == len(b)
-            and all(equal_by_value(x, y) for x, y in zip(a, b, strict=True))
-        )
-    if dataclasses.is_dataclass(a) and not isinstance(a, type):
-        return a == b or (
-            type(a) is type(b)
-            and all(
-                equal_by_value(getattr(a, f.name), getattr(b, f.name))
-                for f in dataclasses.fields(a)
-                if f.compare
-            )
-        )
-    if type(a).__eq__ is object.__eq__ and hasattr(a, "__dict__"):
-        return type(a) is type(b) and equal_by_value(vars(a), vars(b))
-    return a == b
-
-
 def as_value(x: Q, unit: UnitType) -> Value | Formula:
     """Get a value of a number, a value or a formula.
 
@@ -289,70 +252,6 @@ def as_value(x: Q, unit: UnitType) -> Value | Formula:
     if isinstance(x, Value | Formula):
         return x
     return Value(x, unit)
-
-
-def number(q: Q | None) -> float | None:
-    """Get the number of a plain float or a `Value`, `None` for none or a `Formula`."""
-    if isinstance(q, Formula):
-        return None
-    return q.value if isinstance(q, Value) else q
-
-
-def check_positive(where: str, name: str, q: Q | None) -> list[str]:
-    """Check that a number is positive."""
-    x = number(q)
-    if x is not None and not x > 0:
-        return [f"{where}: {name} must be positive, got {x}"]
-    return []
-
-
-def check_unit(where: str, name: str, q: Q | None, unit: UnitType) -> list[str]:
-    """Check that a `Value` is given in the unit of its parameter.
-
-    The numbers of a definition are in the units of the model; a `Value` in
-    another unit (an exchange in l/min where one per litre of organ is meant)
-    would be taken as it is.
-    """
-    if not isinstance(q, Value | Formula) or q.unit is None:
-        return []
-    given, expected = unit_text(q.unit), unit_text(unit)
-    if given != expected:
-        return [f"{where}: {name} must be in {expected}, got {given}"]
-    return []
-
-
-def check_domain(
-    where: str, name: str, q: Q | None, domain: Domain | None
-) -> list[str]:
-    """Check that a number lies in the domain its parameter states.
-
-    Args:
-        where: what the number belongs to, e.g. `parameter 'k'`.
-        name: the name of the number, e.g. `value`.
-        q: the number, a `Value` or a `Formula`; a `Formula` has no number to
-            check.
-        domain: the domain the parameter states, `None` when it states none.
-
-    Returns:
-        The problems: no domain, or a number it does not admit.
-    """
-    if domain is None:
-        return [
-            f"{where}: states no domain, set `ModelParameter(domain=...)`, "
-            "`NONNEGATIVE` of `pkpdsim.sbml.domains` is the ordinary choice"
-        ]
-    x = number(q)
-    if x is not None and not domain.contains(x):
-        return [f"{where}: {name} {x} is not admitted by its domain {domain}"]
-    return []
-
-
-def unit_text(unit: UnitType) -> str:
-    """The definition of a unit, e.g. `1/min`, the id of a unit of a kind (`dimensionless`)."""
-    definition = getattr(unit, "definition", unit)
-    if isinstance(definition, str):
-        return definition
-    return str(getattr(unit, "sid", definition))
 
 
 DIFFUSION_UNITS: Mapping[str, float] = {

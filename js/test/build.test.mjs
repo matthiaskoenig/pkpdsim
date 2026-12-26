@@ -48,3 +48,33 @@ test("the raw host refuses oversized input and invalid UTF-8", async () => {
   const bytes = new Uint8Array(wasm.memory.buffer, wasm.pkpdsim_output_ptr(), wasm.pkpdsim_output_len());
   assert.match(new TextDecoder().decode(bytes), /UTF-8/);
 });
+
+test("native definition records normalize, combine and resolve constant values", async () => {
+  const builder = await createBuilder(module);
+  const a = builder.normalizeDefinition({
+    sid: "parent", bile_transit: 0.025, species: "Human", sex: "FEMALE", substances: [{ sid: "drug", mr: 320 }],
+    parameters: [{ sid: "scale", value: { value: 0.75, source: "study" } }],
+    routes: [{ substance: "drug", kind: "oral" }], dynamic: ["BW"],
+  });
+  assert.equal(a.sex, "female");
+  assert.equal(a.species, "human");
+  assert.equal(a.population, "european_icrp");
+  assert.deepEqual(a.starts, {});
+  const b = { sid: "inhibitor", substances: [{ sid: "met", mr: 310 }], sex: "female", dynamic: ["BW", "HCT"] };
+  const both = builder.combineDefinitions("coupled", [a, b, a]);
+  assert.deepEqual(both.substances.map(s => s.sid), ["drug", "met"]);
+  const infusion = segment => ({ ...a, routes: [{ kind: "lumen", substance: "drug", segment }] });
+  const lumen = builder.combineDefinitions("gut", [infusion("du"), infusion("jej1"), infusion("du")]);
+  assert.deepEqual(lumen.routes.map(r => r.segment), ["du", "jej1"]);
+  assert.equal(both.bile_transit, 0.025);
+  assert.throws(() => builder.combineDefinitions("bad", [a, { ...b, bile_transit: 0.1 }]), /bile_transit/);
+  assert.throws(() => builder.combineDefinitions("bad", Array(1025).fill({})), /at most 1024/);
+  assert.deepEqual(both.dynamic, ["BW", "HCT"]);
+  assert.equal(builder.parameterValue(both, "scale"), 0.75);
+  assert.throws(() => builder.parameterValue(both, "absent"), /no parameter/);
+  assert.throws(() => builder.combineDefinitions("bad", [a, { ...b, sex: "male" }]), /sex/);
+  assert.throws(() => builder.combineDefinitions("bad", [a, { ...a, substances: [{ sid: "drug", mr: 310 }] }]), /differently/);
+  assert.throws(() => builder.normalizeDefinition({ ...a, routes: [{ substance: "met", kind: "iv" }] }), /unknown substance/);
+  assert.throws(() => builder.normalizeDefinition({ ...a, wrong: true }), /unknown field/);
+  assert.throws(() => builder.normalizeDefinition({ ...a, starts: { x: Infinity } }), /finite/);
+});

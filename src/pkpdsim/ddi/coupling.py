@@ -93,25 +93,7 @@ def _pair(
 ) -> PBPKDefinition:
     """Combine two packages, preserving route segments and substance settings."""
     left, right = _intestine(left, right, source)
-    # pkpdsim keys routes by kind and substance. A direct lumen dose also
-    # has a segment, so retain these separately (e.g. talinolol perfusions).
-    lumen = {}
-    for route in (*left.routes, *right.routes):
-        if route.kind == "lumen":
-            key = (route.substance, route.segment)
-            lumen[key] = _shared(f"lumen route {key}", lumen.get(key), route)
-    model = PBPKDefinition.combine(
-        *(
-            replace(d, routes=tuple(r for r in d.routes if r.kind != "lumen"))
-            for d in (left, right)
-        ),
-        sid=name,
-    )
-    return replace(
-        model,
-        routes=(*model.routes, *lumen.values()),
-        bile_transit=_shared("bile_transit", left.bile_transit, right.bile_transit),
-    )
+    return PBPKDefinition.combine(left, right, sid=name)
 
 
 def couple(

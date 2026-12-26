@@ -125,19 +125,28 @@ node --test js/test/*.test.mjs
 
 Use `uv sync --extra dev --reinstall-package pkpdsim-core` for a forced rebuild. To try the checkout in a pkdb_models environment before a core release, install the two local wheels together in an isolated environment.
 
-The PBPK, perfusion and zonation builders share the Rust flattener for self-contained compositions. Python still constructs the composition, validates the documents, resolves external sources and preserves the archive's XML formatting. The browser starts with a composed model. Its [loader and worker example](https://github.com/matthiaskoenig/pkpdsim/blob/develop/js/README.md) show how to build variants. The same operations in Python use the native wheel directly.
+The Rust `PBPKDefinition` owns the 28 fields of a definition. The Python declaration supplies the field types, documentation and dataclass metadata so that `dataclasses.replace` and existing pkdb_models factories keep their interface. The bindings preserve the original nested objects, including custom organs and fitted uncertainties. Rust handles construction, coupling, parameter lookup, and definition checks. It calls the specialist Python modules for checks that need the database, organ implementations or symbol resolution.
+
+The builder still constructs composed SBML in Python and validates and formats the archive. Rust flattens self-contained compositions and merges units. A [browser worker](https://github.com/matthiaskoenig/pkpdsim/blob/develop/js/README.md) can use the composed XML directly. In Python the following example builds a composition and reuses a native template for three body weights.
 
 ```python
 from pathlib import Path
+from pkpdsim.pbpk import PBPKDefinition, Route, Substance, build
 from pkpdsim_core import ModelTemplate
 
-model = ModelTemplate(Path("torasemide_body.xml").read_text(encoding="utf-8"))
+definition = PBPKDefinition(
+    sid="example",
+    substances=[Substance("drug", "Example substance", 300.0)],
+    routes=[Route.iv("drug")],
+)
+result = build(definition, Path("models"))
+model = ModelTemplate(result.comp_path.read_text(encoding="utf-8"))
 for weight in (60, 75, 90):
     xml = model.render({"BW": weight})
-    Path(f"torasemide_{weight}.xml").write_text(xml, encoding="utf-8")
+    Path(f"example_{weight}.xml").write_text(xml, encoding="utf-8")
 ```
 
-Keep the numerical algorithms in the kernel. The bindings translate host values and errors. The test suite compares the archive writer's output against the stored PBPK references, including element order and annotations.
+Keep numerical algorithms and definition rules in the kernel. Use the bindings for host values and errors. The test suite compares the archive writer's output against stored PBPK references, including element order and annotations.
 
 ## Testing
 

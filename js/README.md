@@ -48,3 +48,21 @@ worker.onmessage = ({ data }) => {
 - `rodgersRowland(request)` computes partition coefficients in tissue order. A [complete request](./kp.json) supplies the compound, reference blood data, constants and tissue composition.
 
 The kernel rejects external definitions, DTD entities, documents larger than 32 MiB and XML trees exceeding one million nodes. Composition expansion has a 128 MiB work budget. Requests for parameter variants and tissue coefficients are limited to 1 MiB of JSON. These bounds apply to model data. Validate models before distribution and treat returned SBML as XML data. Use the Python archive writer for canonical formatting.
+
+## Portable PBPK definitions
+
+The Rust definition record can also be used before loading XML. Use plain JSON components with the same field names as the Python records. The browser validates the structure, identifiers, dynamic inputs and route relationships. It treats nested custom components as data. It cannot run Python organ factories, look up the physiological database or validate all reaction and observer semantics.
+
+```js
+const parent = builder.normalizeDefinition({
+  sid: "parent",
+  substances: [{ sid: "drug", mr: 300 }],
+  routes: [{ kind: "oral", substance: "drug" }],
+  parameters: [{ sid: "scale", value: { value: 0.75, source: "study" } }],
+});
+const coadministered = { sid: "second", substances: [{ sid: "other", mr: 210 }] };
+const coupled = builder.combineDefinitions("coupled", [parent, coadministered]);
+const scale = builder.parameterValue(coupled, "scale");
+```
+
+Coupling preserves component order and rejects conflicting records with the same identity. A parameter can be a number, a value with provenance, or a formula with an `expression` field. Only a model can evaluate a formula. JSON definition requests are limited to 4 MiB and 1024 definitions per request. To create flat SBML, pass the matching composed XML to `build` or `prepare`.

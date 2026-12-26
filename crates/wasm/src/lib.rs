@@ -87,3 +87,9 @@ pub extern "C" fn pkpdsim_output_ptr() -> *const u8 {
 pub extern "C" fn pkpdsim_output_len() -> usize {
     HOST.with_borrow(|host| host.output.len())
 }
+
+/// Normalize, couple or query a portable PBPK definition.
+#[unsafe(no_mangle)]
+pub extern "C" fn pkpdsim_definition() -> u32 {
+    execute(|json, _| pkpdsim_core::definition::json::execute(json))
+}
