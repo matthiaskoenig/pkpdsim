@@ -110,7 +110,7 @@ tox takes the interpreters of uv only (`uv_python_preference = only-managed` in 
 
 ## Native model construction
 
-The Cargo workspace contains the portable kernel in `crates/core`, the PyO3 module in `crates/python` and the import-free browser module in `crates/wasm`. Maturin builds the PyO3 extension `pkpdsim_core` into every `pkpdsim` wheel. The Python and Rust code travel together, including in the source distribution. A source build needs the Rust toolchain from `rust-toolchain.toml`.
+The Cargo workspace contains the portable kernel in `crates/core`, the PyO3 module in `crates/python` and the import-free browser module in `crates/wasm`. Maturin builds the PyO3 extension `pkpdsim_core` as the separate `pkpdsim-core` distribution. The local uv source builds it from this checkout. The release workflow publishes the native wheels and their source archive before the dependent `pkpdsim` wheel. When changing the core, bump the Cargo workspace version and the Python dependency floor, then regenerate both locks. A source build needs the Rust toolchain from `rust-toolchain.toml`.
 
 ```bash
 uv sync --locked --extra dev
@@ -118,12 +118,13 @@ export PYO3_PYTHON="$(uv python find 3.14)"
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+uv build crates/python
 uv build
 node js/build.mjs
 node --test js/test/*.test.mjs
 ```
 
-Use `uv sync --extra dev --reinstall-package pkpdsim` for a forced rebuild. To try the checkout in a pkdb_models environment before a release, install the local wheel in an isolated environment.
+Use `uv sync --extra dev --reinstall-package pkpdsim-core` for a forced rebuild. To try the checkout in a pkdb_models environment before a release, install both local wheels together in an isolated environment.
 
 The Rust `PBPKDefinition` owns the 28 fields of a definition. The Python declaration supplies the field types, documentation and dataclass metadata so that `dataclasses.replace` and existing pkdb_models factories keep their interface. The bindings preserve the original nested objects, including custom organs and fitted uncertainties. Rust handles construction, coupling, parameter lookup, and definition checks. It calls the specialist Python modules for checks that need the database, organ implementations or symbol resolution.
 

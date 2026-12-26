@@ -13,11 +13,11 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
 
+from pkpdsim_core import MAX_BYTES
+from pkpdsim_core import __version__ as core_version
 from sbmlutils.validation import ValidationOptions
 
 from pkpdsim import __version__
-from pkpdsim_core import MAX_BYTES
-from pkpdsim_core import __version__ as core_version
 
 # Increment when the flattening or cache protocol changes.
 _SCHEMA = 3
