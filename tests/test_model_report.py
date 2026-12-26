@@ -2,6 +2,8 @@
 
 import csv
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -103,6 +105,23 @@ def test_index_rejects_invalid_ddi_count(tmp_path: Path, ddi: object) -> None:
     assert not (tmp_path / "index.html").exists()
 
 
+@pytest.mark.parametrize(
+    ("section", "key"), [("credibility", "passed"), ("sensitivity", "reliable")]
+)
+def test_index_rejects_invalid_quality_counts(
+    tmp_path: Path, section: str, key: str
+) -> None:
+    report = tmp_path / "model"
+    report.mkdir()
+    summary = Evidence("A", "Review", "Library").summary()
+    summary["quality"] = {section: {key: "<b>invalid</b>"}}
+    (report / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=f"{key} count"):
+        write_index(tmp_path, [report], pdf=False)
+    assert not (tmp_path / "index.html").exists()
+
+
 def test_refuse_invalid_data(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="fraction"):
         Score("a", "validation", 4, 1.3, 25.0)
@@ -112,3 +131,182 @@ def test_refuse_invalid_data(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="attachment"):
         write_report(e, tmp_path / "a", pdf=False)
     assert not (tmp_path / "bad").exists()
+
+
+def test_overview_and_environment(tmp_path: Path) -> None:
+    """A flat model with archive diagrams starts with the same pair in both editions."""
+    toy = Path(__file__).parent / "pkpdsim_toy" / "models" / "toy.xml"
+    xml = tmp_path / "example_flat.xml"
+    xml.write_bytes(toy.read_bytes())
+    for name in ("example_body", "example"):
+        (tmp_path / f"{name}.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90">'
+            f'<text x="0" y="12">{name}</text></svg>',
+            encoding="utf-8",
+        )
+    evidence = Evidence("example", "Sample", "Library")
+    evidence.model(xml, include_notes=False)
+    evidence.figures.append(("Study", tmp_path / "example.svg"))
+    evidence.fit_figures.append(("Calibration", tmp_path / "example_body.svg"))
+    folder = write_report(evidence, tmp_path / "example", library=True)
+    for name in ("index.html", "report.typ"):
+        page = (folder / name).read_text(encoding="utf-8")
+        assert (
+            page.index("overview-1.svg")
+            < page.index("overview-2.svg")
+            < page.index("chart-0001.svg")
+            < page.index("fit-0001.svg")
+            < page.index("<h2>Assessment" if name.endswith(".html") else "= Assessment")
+            < page.index(
+                "<h2>Methods and software"
+                if name.endswith(".html")
+                else "= Methods and software"
+            )
+        )
+        if name.endswith(".html"):
+            assert page.index('<section id="files">') < page.index(
+                '<section id="methods">'
+            )
+        assert "Methods and software" in page and "sbmlsim-core" in page
+        assert "rate of the decay" in page
+    assert "example_body" in (folder / "figures/overview-1.svg").read_text(
+        encoding="utf-8"
+    )
+    assert (folder / "report.pdf").read_bytes().startswith(b"%PDF")
+    data = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert len(data["overviews"]) == 2 and data["software"]["pkpdsim"]
+    assert (
+        data["software"]
+        == json.loads((folder / "run.json").read_text(encoding="utf-8"))["software"]
+    )
+    for file in ("logo.svg", "logo-dark.svg", "favicon.svg"):
+        assert (folder / file).read_bytes() == (
+            Path(__file__).parents[1] / "docs/images/brand" / file
+        ).read_bytes()
+    index = write_index(tmp_path, [folder], pdf=False)
+    assert "Identifiable" in index.read_text(encoding="utf-8")
+    for directory, stem in [(tmp_path, "library"), (folder, "report")]:
+        for filename in ["index.html", f"{stem}.typ"]:
+            text = (directory / filename).read_text(encoding="utf-8")
+            assert not re.search(r"\bOSP\b|Open-Systems-Pharmacology", text, re.I)
+    assert (folder / "tables/software.tsv").is_file()
+    assert not (tmp_path / "tables/software.tsv").exists()
+    assert "Report environment" not in index.read_text(encoding="utf-8")
+    assert "\u200b" not in (folder / "report.typ").read_text(encoding="utf-8")
+
+
+def test_atlas_and_domain_scores(tmp_path: Path) -> None:
+    e = Evidence("parent", "Parent", "Human")
+    e.scores = [
+        Score("pk", "training", 22, 1.24),
+        Score("other", "training", 33, 1.56),
+        Score("other", "held_out", 8, 2.71, 0.375),
+        Score("pd", "training", 44, 1.78),
+        Score("pd", "validation", 18, 3.19),
+        Score("candidate", "candidate validation", 120, 6),
+    ]
+    e.quality = {"pd_fits": ["pd"], "pd": "Blood pressure", "pd_status": "Fitted"}
+    folder = write_report(e, tmp_path / "parent", pdf=False)
+    svg = tmp_path / "atlas.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><a href="parent/index.html"><text>parent</text></a></svg>'
+    )
+    landing = write_index(tmp_path, [folder], atlas=svg, pdf=False)
+    assert svg.read_text(encoding="utf-8") in landing.read_text(encoding="utf-8")
+    html = landing.read_text(encoding="utf-8")
+    assert html.index("<svg") < html.index('id="model-table"')
+    assert 'href="#models"' in html
+    assert "width:37.50%" in html and "37.5%" in html
+    assert 'class="badge fitted"' in html
+    page = (tmp_path / "comparison.html").read_text(encoding="utf-8")
+    assert "Report environment" not in page
+    assert "Blood pressure" in page
+    assert "1.56" in page and "training · 33" in page and "training · 22" not in page
+    assert "held out · 8" in page and "validation · 18" in page
+    assert "candidate validation" not in page
+    record = json.loads((tmp_path / "library.json").read_text(encoding="utf-8"))
+    assert record["models"][0]["selected"] == "other"
+    assert "software" not in record and "software" not in record["models"][0]
+    with pytest.raises(ValueError, match="trusted SVG"):
+        write_index(tmp_path, [folder], atlas=tmp_path / "missing.svg", pdf=False)
+
+
+def test_verification_limits_and_offline_app(tmp_path: Path) -> None:
+    from pkpdsim.report import credibility
+
+    e = Evidence("toy", "Toy", "Library")
+    check = {
+        "check": "balance",
+        "status": "failed",
+        "cases": 2,
+        "label": "Mass balance",
+        "statement": "Conservation",
+        "problems": ["Missing mass"],
+    }
+    skip = dict(check, check="oral", status="not_applicable", label="Oral")
+    verification = {"battery": {"results": [check, skip]}}
+    with pytest.raises(ValueError, match="different model"):
+        credibility(e, verification, {"provenance": {"model": "other"}, "contexts": []})
+    with pytest.raises(ValueError, match="repeated"):
+        credibility(e, {"battery": {"results": [check, check]}})
+    credibility(e, verification)
+    assert e.quality["credibility"] == {
+        "passed": 0,
+        "failed": 1,
+        "applicable": 1,
+        "contexts": 0,
+        "supported": 0,
+    }
+    app = tmp_path / "offline.html"
+    app.write_text("<html>Test application</html>")
+    e.files["app.html"] = app
+    diagram = tmp_path / "diagram.svg"
+    diagram.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>'
+    )
+    e.overviews.append(("Anatomy", diagram))
+    e.figures.append(("Observation", diagram))
+    folder = write_report(e, tmp_path / "toy", library=True, pdf=False)
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    assert "Missing mass" in page and "No context-specific verdict" in page
+    assert 'href="records/app.html"' in page
+    assert (
+        page.index('<section id="overview">')
+        < page.index('<section id="app">')
+        < page.index('<section id="plots">')
+    )
+    assert '<iframe src="records/app.html"' in page
+    assert 'href="#app">Interactive app' in page
+    assert "label.textContent='Interactive'" not in page
+    assert "decorateTable(table,rows)" in page
+    index = write_index(tmp_path, [folder], pdf=False)
+    assert "toy/index.html#credibility" in index.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(
+    not shutil.which("node"),
+    reason="Node.js is needed to exercise the offline table logic",
+)
+def test_table_cues_preserve_outcome_meaning() -> None:
+    from pkpdsim.report.publish import ASSETS
+
+    checks = """
+const assert = require('node:assert/strict');
+assert.equal(tableCue('criteria','Met','No'), 'fail');
+assert.equal(tableCue('numerical-checks','Decision changed','No'), 'stable');
+assert.equal(tableCue('verification','Status','passed'), 'pass');
+assert.equal(tableCue('verification','Status','not applicable'), 'na');
+assert.equal(tableCue('contexts','Verdict','not verified'), 'review');
+assert.equal(tableCue('contexts','Verdict','not supported'), 'fail');
+assert.equal(tableCue('contexts','Verdict','supported'), 'pass');
+assert.equal(tableCue('study-profiles','Conclusion','Inconclusive'), 'review');
+assert.equal(tableCue('ddi-ratios','Status','compared · unequal dose'), 'review');
+assert.equal(tableCue('fit-2-ci','Assessment','non_identifiable_upper'), 'limit');
+assert.equal(tableCue('protocols','Simulation','failed'), null);
+assert.equal(tableCue('scores','Set','held_out'), 'validation');
+assert.equal(metricCue(0.5)[0], 'inside');
+assert.equal(metricCue(2)[0], 'inside');
+assert.equal(metricCue(2.01)[0], 'outside');
+"""
+    script = (ASSETS / "tables.js").read_text(encoding="utf-8")
+    subprocess.run(["node", "-e", script + checks], check=True)

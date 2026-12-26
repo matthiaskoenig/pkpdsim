@@ -86,6 +86,19 @@ def test_combined_model_report(adopted: PKPDModel, tmp_path: Path) -> None:
     record = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
     assert record["sources"]
     assert record["scores"][0]["fit"] == adopted.adopted_ids[0]
+    charts = list((directory / "figures").glob("fit-*.svg"))
+    assert charts
+    for chart in charts:
+        assert chart.with_suffix(".spec.js").is_file()
+        assert (
+            json.loads(chart.with_suffix(".json").read_text(encoding="utf-8"))[
+                "contract"
+            ]
+            == "figure/1"
+        )
+    page = (directory / "index.html").read_text(encoding="utf-8")
+    assert page.count("data-figure=") >= len(charts)
+    assert 'id="fit-vectors"' not in page
     assert "Parameter identification" in (directory / "report.typ").read_text(
         encoding="utf-8"
     )

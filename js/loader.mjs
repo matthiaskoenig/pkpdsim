@@ -54,6 +54,7 @@ export async function createBuilder(source = new URL("./pkpdsim_wasm.wasm", impo
       }
       return call(wasm.pkpdsim_render, JSON.stringify(values));
     },
+    berezhkovskiy: request => JSON.parse(call(wasm.pkpdsim_berezhkovskiy, JSON.stringify(request))),
     rodgersRowland: request => JSON.parse(call(wasm.pkpdsim_rodgers_rowland, JSON.stringify(request))),
   };
 }

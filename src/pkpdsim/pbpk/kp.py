@@ -6,6 +6,14 @@ substance). The builder writes one `Kp_<o>_<s>` per organ, an initial
 assignment `fKp_<s> * value` with the factor `fKp_<s>` of the method, so that a
 fit scales every coefficient at once.
 
+Berezhkovskiy (2004), modifying Poulin and Theil, predicts whole-tissue
+Kp as a ratio of tissue and plasma capacities (Utsey 2020, Eqs. 2a and 2b).
+Each capacity is `P * (f_nl + 0.3*f_ph) + 0.7*f_ph + f_water/fu`.
+The unbound fraction scales the water term alone. The published comparison
+uses octanol P for lean tissues and the oil distribution coefficient at pH
+7.4 for adipose. The two methods have separate tissue composition tables.
+Both use the same ionisation convention for multiple pKa values.
+
 Rodgers & Rowland (Rodgers, Leahy & Rowland 2005 for moderate-to-strong bases,
 Rodgers & Rowland 2006 for acids, very weak bases, neutrals and zwitterions)
 predict the tissue to unbound plasma coefficient `Kpu` (`Kp = Kpu * fu`) in the
@@ -36,6 +44,14 @@ acid (pKa ascending) and `1 + 10^(pKa1 - pH) + 10^(pKa1 + pKa2 - 2*pH)` for a
 base (pKa descending); a zwitterion (`pka = (acidic, basic)`) has `1 + 10^(pH -
 pKa_acid) + 10^(pKa_base - pH)` and binds to the acidic phospholipids if its
 basic pKa is >= 7, to albumin otherwise.
+
+For an ordinary ampholyte (acidic pKa > basic pKa), the two pKa values
+describe the cation, neutral species and anion in order of increasing pH.
+The ratios to the neutral species are `10^(pKa_basic - pH)`, 1 and
+`10^(pH - pKa_acidic)`. The neutral species is the reference for logP.
+See the sildenafil example in PMID 18068319. Applying the same binding
+threshold to this class is an extrapolation. In the strong-base branch,
+only the cation binds to acidic phospholipids.
 
 The method applies the rat tissue composition to human tissues (Rodgers &
 Rowland 2007, Coutinho 2024; the acidic phospholipids and the erythrocytes
@@ -72,6 +88,7 @@ from pkpdsim.species import Species
 __all__ = [
     "AP_PKA",
     "Composition",
+    "berezhkovskiy",
     "binds_phospholipids",
     "blood_to_plasma",
     "check_kp_method",
@@ -83,10 +100,6 @@ __all__ = [
 
 AP_PKA = pkpdsim_core.AP_PKA
 """A base with a pKa at or above it binds to the acidic phospholipids (Yau 2020)."""
-
-_ZWITTERION = (
-    "a zwitterion needs two pKa values (acidic, basic) with acidic < basic, got {pka}"
-)
 
 _KEYS = ("f_ew", "f_iw", "f_nl", "f_np", "albumin", "lipoprotein", "ap")
 _UNITS = {"dimensionless", "mg/g"}
@@ -166,16 +179,24 @@ def composition(organ: Organ) -> Composition:
     return _compositions()[_data()["organs"][organ.value]["tissue"]]
 
 
-def kp_sources(organ: Organ) -> tuple[str, ...]:
-    """Get the keys of the sources of the Rodgers & Rowland Kp of an organ.
+def kp_sources(organ: Organ, method: KpMethod | None = None) -> tuple[str, ...]:
+    """Get the source keys of a predicted Kp.
 
     Args:
         organ: the organ.
+        method: the Kp method, Rodgers and Rowland by default.
 
     Returns:
-        The equations (Yau 2020), the composition of the tissue, the choice of
-        the tissue, plasma and erythrocytes.
+        Sources for the equations, composition and tissue mapping.
     """
+    choices = ["ModelChoice"] if method and method.compound == "ampholyte" else []
+    if method is not None and method.method == "berezhkovskiy":
+        keys = ["Berezhkovskiy2004", "Utsey2020"]
+        if organ == Organ.ADIPOSE:
+            keys.append("Yau2020")
+        if organ == Organ.GONADS:
+            keys.append("ModelChoice")
+        return tuple(dict.fromkeys(keys + choices))
     data = _data()
     keys = [
         "Yau2020",
@@ -184,7 +205,7 @@ def kp_sources(organ: Organ) -> tuple[str, ...]:
     ]
     for section in ("plasma", "intracellular", "erythrocytes", "adipose"):
         keys += [e["source"] for e in data[section].values()]
-    return tuple(dict.fromkeys(keys))
+    return tuple(dict.fromkeys(keys + choices))
 
 
 def _coefficients(
@@ -215,13 +236,66 @@ def binds_phospholipids(method: KpMethod) -> bool:
         method: the Kp method of the substance.
 
     Returns:
-        True for a base with a pKa >= 7 and a zwitterion with a basic pKa >= 7.
+        True in the Rodgers and Rowland method for a base, zwitterion
+        or ordinary ampholyte with a basic pKa of at least 7.
     """
-    if method.compound == "base":
-        return bool(method.pka) and max(method.pka) >= AP_PKA
-    if method.compound == "zwitterion":
-        return len(method.pka) == 2 and method.pka[1] >= AP_PKA
-    return False
+    return pkpdsim_core.binds_phospholipids(method.compound, method.logp, method.pka)
+
+
+@cache
+def _berezhkovskiy_data() -> dict[str, Any]:
+    """The tissue and plasma fractions from the comparison in Utsey 2020."""
+    return load("berezhkovskiy")
+
+
+def _tissue_key(organ: Organ) -> str:
+    """Use muscle for gonads, the same surrogate as for Rodgers and Rowland."""
+    return Organ.MUSCLE.value if organ == Organ.GONADS else organ.value
+
+
+def _berezhkovskiy_coefficients(
+    method: KpMethod, organs: list[Organ], fu: float
+) -> list[float]:
+    """Evaluate the requested tissues together against the same reference plasma."""
+    data = _berezhkovskiy_data()
+    fractions = data["fractions"]
+    tissues = [
+        (organ == Organ.ADIPOSE, fractions[_tissue_key(organ)]["value"])
+        for organ in organs
+    ]
+    reference = _data()
+    constants = {
+        "plasma_ph": _number(reference["plasma"], "ph"),
+        "vo_slope": _number(reference["adipose"], "vo_slope"),
+        "vo_intercept": _number(reference["adipose"], "vo_intercept"),
+        "binding_ratio": _number(data["reference"], "binding_ratio"),
+    }
+    return pkpdsim_core.berezhkovskiy(
+        method.compound,
+        method.logp,
+        method.pka,
+        fu,
+        tissues,
+        fractions["plasma"]["value"],
+        constants,
+    )
+
+
+def berezhkovskiy(method: KpMethod, organ: Organ, fu: float) -> float:
+    """Predict whole-tissue to plasma Kp by the modified Poulin and Theil method.
+
+    Args:
+        method: the compound type, octanol logP and pKa values.
+        organ: the organ for the fractions in `berezhkovskiy.toml`.
+        fu: the reference fraction unbound to plasma proteins.
+
+    Returns:
+        The coefficient before multiplication by the fitted factor.
+
+    Raises:
+        ValueError: for an invalid unbound fraction or chemical input.
+    """
+    return _berezhkovskiy_coefficients(method, [organ], fu)[0]
 
 
 def rodgers_rowland(
@@ -248,8 +322,8 @@ def rodgers_rowland(
         `Kp = Kpu * fu`, without the factor of the method.
 
     Raises:
-        ValueError: if a substance which binds to the acidic phospholipids has
-            no blood to plasma ratio.
+        ValueError: for invalid chemical inputs or a missing blood to plasma
+            ratio when the substance binds to acidic phospholipids.
     """
     return _coefficients(substance, [tissue or composition(organ)], fu, bp, hct)[0]
 
@@ -308,9 +382,32 @@ def kp_values(
     if not isinstance(method, KpMethod):
         raise ValueError(f"{substance.sid}: the distribution is no Kp method.")
     fu = _number_of(substance.binding.fu) if substance.binding is not None else 1.0
+    organs = [o for o in Organ if method.organs is None or o in method.organs]
+    assumption = (
+        " Ordinary ampholyte with a neutral reference species (PMID 18068319)."
+        " Tissue binding is an extrapolation."
+        if method.compound == "ampholyte"
+        else ""
+    )
+    if method.method == "berezhkovskiy":
+        coefficients = _berezhkovskiy_coefficients(method, organs, fu)
+        return {
+            organ: Value(
+                kp,
+                U.dimensionless,
+                "Berezhkovskiy2004",
+                f"Berezhkovskiy Kp of {organ.name.lower()} (Utsey 2020, "
+                f"Eq. 2{'b' if organ == Organ.ADIPOSE else 'a'}, "
+                f"PKSim_tissue_comp_PT_Berez.csv, row "
+                f"{_berezhkovskiy_data()['fractions'][_tissue_key(organ)]['notes']}). "
+                f"{method.compound}, logP {method.logp}, pKa {list(method.pka)}, "
+                f"reference fu {fu}. Changes in fu during simulation do not "
+                f"recompute this coefficient.{assumption}",
+            )
+            for organ, kp in zip(organs, coefficients, strict=True)
+        }
     hct = reference_hematocrit(sex, species=species)
     bp = blood_to_plasma(substance, hct)
-    organs = [o for o in Organ if method.organs is None or o in method.organs]
     binding = (
         "acidic phospholipids"
         if binds_phospholipids(method)
@@ -328,7 +425,7 @@ def kp_values(
             f"binding to {binding}): logP {method.logp}, pKa {list(method.pka)}, "
             f"fu {fu}, BP {bp}, HCT {hct} ({sex.value} reference individual). "
             "The reference fu: an impairment which changes fu or HCT does not "
-            "recompute the coefficient.",
+            f"recompute the coefficient.{assumption}",
         )
     return values
 
@@ -347,9 +444,9 @@ def check_kp_method(substance: Substance) -> list[str]:
     method = substance.distribution
     if not isinstance(method, KpMethod):
         return []
-    sid, n = substance.sid, len(method.pka)
+    sid = substance.sid
     problems: list[str] = []
-    ery = substance.erythrocytes
+    ery = substance.erythrocytes if method.method == "rodgers_rowland" else None
     numbers = {
         "fu": substance.binding.fu if substance.binding is not None else None,
         "bp": ery.bp if ery is not None else None,
@@ -361,17 +458,15 @@ def check_kp_method(substance: Substance) -> list[str]:
             f"{sid}: the Kp method computes with {formulas}, they must be numbers, "
             "not formulas"
         )
-    if method.compound == "neutral" and n:
-        problems.append(f"{sid}: a neutral compound has no pKa, got {list(method.pka)}")
-    if method.compound in ("acid", "base") and not n:
-        problems.append(f"{sid}: an acid or a base needs at least one pKa")
-    if method.compound == "zwitterion" and (
-        n != 2 or not method.pka[0] < method.pka[1]
-    ):
-        problems.append(f"{sid}: " + _ZWITTERION.format(pka=list(method.pka)))
+    try:
+        binds = binds_phospholipids(method)
+    except ValueError as exc:
+        problems.append(f"{sid}: {exc}")
+        return problems
     if (
         not problems
-        and binds_phospholipids(method)
+        and method.method == "rodgers_rowland"
+        and binds
         and (ery is None or (ery.bp is None and ery.kbc is None))
     ):
         problems.append(

@@ -1392,6 +1392,7 @@ def test_a_transporter_carries_the_absorption(tmp_path: Path) -> None:
     for seg in SMALL:
         reaction = model.getReaction(_gu(ids.absorption_reaction(S, seg)))
         assert reaction is not None
+        assert reaction.getCompartment() == _gu(f"Vapical_{seg}")
         formula = libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
         assert activity in formula
 
@@ -1408,6 +1409,8 @@ def test_an_absorption_without_a_transporter_has_no_activity_factor(
     assert reaction is not None
     formula = libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
     assert "f_" not in formula.replace(ids.area_factor("du"), "")
+    assert not reaction.isSetCompartment()
+    assert model.getCompartment(_gu("Vapical_du")) is None
 
 
 def test_the_transporter_of_the_absorption_is_a_known_protein(tmp_path: Path) -> None:

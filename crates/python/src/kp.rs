@@ -56,7 +56,44 @@ fn rodgers_rowland(
     .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+#[pyfunction]
+fn binds_phospholipids(compound: &str, logp: f64, pka: Vec<f64>) -> PyResult<bool> {
+    kp::binds_phospholipids(compound, logp, pka).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn berezhkovskiy(
+    compound: String,
+    logp: f64,
+    pka: Vec<f64>,
+    fu: f64,
+    tissues: Vec<(bool, kp::Fractions)>,
+    plasma: kp::Fractions,
+    constants: &Bound<'_, PyAny>,
+) -> PyResult<Vec<f64>> {
+    let get = |key: &str| constants.get_item(key)?.extract::<f64>();
+    let tissues = tissues
+        .into_iter()
+        .map(|(adipose, fractions)| kp::BerezhkovskiyTissue { adipose, fractions })
+        .collect();
+    kp::berezhkovskiy(kp::BerezhkovskiyRequest {
+        compound,
+        logp,
+        pka,
+        fu,
+        tissues,
+        plasma,
+        plasma_ph: get("plasma_ph")?,
+        vo_slope: get("vo_slope")?,
+        vo_intercept: get("vo_intercept")?,
+        binding_ratio: get("binding_ratio")?,
+    })
+    .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("AP_PKA", kp::AP_PKA)?;
+    m.add_function(wrap_pyfunction!(binds_phospholipids, m)?)?;
+    m.add_function(wrap_pyfunction!(berezhkovskiy, m)?)?;
     m.add_function(wrap_pyfunction!(rodgers_rowland, m)?)
 }

@@ -20,6 +20,7 @@ from sbmlutils.factory import Port as _Port
 from sbmlutils.metadata import SBO
 
 from pkpdsim.pbpk import ids
+from pkpdsim.pbpk.chemistry import Membrane
 from pkpdsim.pbpk.circadian import circadian_factor
 from pkpdsim.pbpk.data import cite, load, value
 from pkpdsim.pbpk.impairment import GASTRIC_EMPTYING, SI_TRANSIT
@@ -522,6 +523,10 @@ class LumenBuilder(StandardBuilder):
             f"absorption {sid}{label}",
             kind="absorption",
             segment=seg.token,
+            compartment=self._membrane(Membrane.APICAL, segment=seg.token)
+            if protein is not None
+            else None,
+            protein=protein,
         )
         if fabs is not None:
             self._reaction(

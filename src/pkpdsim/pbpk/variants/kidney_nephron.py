@@ -84,7 +84,7 @@ from pkpdsim.pbpk.organ import Boundary, OrganContext, StandardBuilder
 from pkpdsim.pbpk.organ_builder import ONE
 from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.parts import Parts
-from pkpdsim.pbpk.placement import Apical, place, with_modifiers
+from pkpdsim.pbpk.placement import Apical, with_modifiers
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.units import U
 
@@ -417,6 +417,4 @@ class NephronBuilder(StandardBuilder):
                 self._activity(p.protein)
         capacity = self._tubular_capacity() if self.processes else None
         for p in self.processes:
-            self.reactions += place(
-                p, self.ctx, self.ctx.parts, capacity, apical=_APICAL
-            )
+            self.reactions += self._place_process(p, capacity, apical=_APICAL)

@@ -212,17 +212,20 @@ class KpMethod(_Exchange):
     """The tissue to plasma coefficients from a calculation method.
 
     Attributes:
-        method: the method.
+        method: `rodgers_rowland` or `berezhkovskiy` (the Poulin and Theil
+            method with the correction for protein binding in water).
         logp: the log10 of the octanol:water partition coefficient.
-        pka: the pKa values.
-        compound: the type of the compound.
+        pka: the pKa values. Use (acidic, basic) for an ordinary ampholyte
+            (acidic > basic) or a zwitterion (acidic < basic).
+        compound: the type of the compound. An `ampholyte` has a neutral
+            reference species and a cation and anion.
         factor: a factor on all coefficients.
     """
 
-    method: Literal["rodgers_rowland"]
+    method: Literal["rodgers_rowland", "berezhkovskiy"]
     logp: float
     pka: tuple[float, ...]
-    compound: Literal["neutral", "acid", "base", "zwitterion"]
+    compound: Literal["neutral", "acid", "base", "zwitterion", "ampholyte"]
     factor: Q = 1.0
 
     def __post_init__(self) -> None:

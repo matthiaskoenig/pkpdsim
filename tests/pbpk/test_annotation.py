@@ -319,6 +319,42 @@ def test_every_generated_element_annotated(built: BuildResult) -> None:
     assert not missing, missing[:20]
 
 
+def test_transporter_membranes(built: BuildResult) -> None:
+    """Transport location survives flattening, including zones and gut segments."""
+    doc = libsbml.readSBMLFromFile(str(built.flat_path))
+    model = doc.getModel()
+    locations = (
+        {
+            **{f"LI__DRGUP_z{i}": f"LI__Vbaso_z{i}" for i in range(1, 11)},
+            **{f"LI__DRGBI_z{i}": f"LI__Vapical_z{i}" for i in range(1, 11)},
+            **{
+                f"GU__DRGPGP_{s}": f"GU__Vapical_{s}"
+                for s in ("du", "jej1", "jej2", "ile1", "ile2")
+            },
+            "KI__DRGSEC": "KI__Vapical",
+        }
+        if model.getId() == "variants"
+        else {"KI__SECK": "KI__Vapical", "KI__SECUP": "KI__Vbaso"}
+    )
+    for rid, cid in locations.items():
+        reaction = model.getReaction(rid)
+        assert reaction.getCompartment() == cid
+        assert cid not in libsbml.formulaToL3String(reaction.getKineticLaw().getMath())
+        membrane = model.getCompartment(cid)
+        side = "basolateral" if "Vbaso" in cid else "apical"
+        assert membrane.getName() == f"{side} plasma membrane"
+        assert membrane.getSpatialDimensions() == 2
+        assert membrane.getUnits() == "m2"
+        assert membrane.getConstant() and membrane.getSize() == 1
+        for _, resource in compartments[side]:
+            term = resource.split("/")[1]
+            assert any(uri.endswith(term) for uri in _resources(membrane))
+    assert not any(
+        species.getCompartment() in locations.values()
+        for species in model.getListOfSpecies()
+    )
+
+
 def test_model_type(built: BuildResult) -> None:
     """The model is a whole-body PBPK model of the human, perfusion- or permeability-limited."""
     doc = libsbml.readSBMLFromFile(str(built.flat_path))

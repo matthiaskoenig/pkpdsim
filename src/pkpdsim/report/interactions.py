@@ -1,6 +1,7 @@
 """Translate paired DDI evaluations into model report blocks."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from sbmlsim.plot.chart import Chart, ChartAxis
@@ -10,11 +11,30 @@ from sbmlsim.report.figures import save_figure
 from pkpdsim.report.evidence import Evidence, number, read_rows, table
 
 
-def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
+def _regimen(doses: list[dict]) -> str:
+    """Distinguish a single dose from repeated or changing regimens."""
+    parts = []
+    for dose in doses:
+        count = len(dose["times_min"])
+        repeat = f"{count} × " if count > 1 else ""
+        parts.append(f"{repeat}{dose['mg']:g} mg {dose['route'].upper()}")
+    return " + ".join(parts)
+
+
+def interactions(
+    evidence: Evidence,
+    results: list[Path],
+    charts: Path,
+    *,
+    study_id: Callable[[str], str] = str,
+    effect_reference: Callable[[str], str] | None = None,
+) -> None:
     """Attach DDI records, including interventions, constants and endpoint ratios.
 
     Plots are on the victim clock. Restrict infinite windows to the last
     measured time for display only. All untruncated values remain downloadable.
+    Optional display conventions apply to tables and captions. The linked
+    protocol retains its original identifiers and full source records.
     """
     if not results:
         return
@@ -26,7 +46,9 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
     seen = set()
     for folder in results:
         protocol = json.loads((folder / "protocol.json").read_text(encoding="utf-8"))
-        key = protocol["id"]
+        key = study_id(protocol["id"])
+        if not key or Path(key).name != key or key in {".", ".."} or "\\" in key:
+            raise ValueError(f"Invalid study identifier {key!r}")
         if key in seen:
             raise ValueError(f"Duplicate interaction {key}")
         seen.add(key)
@@ -56,7 +78,10 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
                 if k not in ("source", "kind", "protein")
             )
             actions.append((key, effect["protein"], effect["kind"], constants))
-            sources.append((key, effect["protein"], effect.get("source")))
+            reference = effect.get("source")
+            if reference and effect_reference:
+                reference = effect_reference(reference)
+            sources.append((key, effect["protein"], reference))
         sources.append((key, "Study", protocol.get("reference")))
         for file in (
             "protocol.json",
@@ -96,19 +121,34 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
             )
         observed = read_rows(folder / "profiles.tsv")
         curves = read_rows(folder / "curves.tsv")
-        if not curves:
+        if not curves or not observed:
             continue
         start, end = protocol["window_min"]
         stop = float(end)
         if end == "inf" and observed:
             stop = max(float(r["time_min"]) for r in observed)
-        chart = Chart(670.0, 410.0)
+        if not any(start <= float(r["time_min"]) <= stop for r in observed):
+            continue
+        metadata = protocol.get("metadata") or {}
+        title = metadata.get("study") or key
+        n = metadata.get("n")
+        if type(n) is int and n > 0:
+            title += f" · n={n}"
+        alone = _regimen(protocol["victim_doses"])
+        added = _regimen(protocol["perpetrator_doses"])
+        study = title
+        title += f" · {alone} + {perpetrator} {added}"
+        if key != study:
+            title += f" · {key}"
+        chart = Chart(
+            max(670.0, 36 + 10 * len(title)), 410.0, title=title, thinning=None
+        )
         plot = chart.plot(
             x=ChartAxis(label="Time from analysis start", unit="h"),
             y=ChartAxis(label=victim.capitalize(), unit=curves[0]["unit"]),
             legend_size=11,
         )
-        for arm, color in [("control", "#116461"), ("treatment", "#ad491c")]:
+        for arm, color in [("control", "#1d2024"), ("treatment", "#d2462a")]:
             for data, label in [(curves, "Model"), (observed, "Data")]:
                 points = [
                     r
@@ -143,8 +183,17 @@ def interactions(evidence: Evidence, results: list[Path], charts: Path) -> None:
                 )
         path = charts / f"interaction-{len(seen)}.svg"
         save_figure(chart, path)
+        first = min(t for d in protocol["perpetrator_doses"] for t in d["times_min"])
+        offset = (start - first) / 60
+        timing = f"Analysis starts {abs(offset):g} h {'after' if offset >= 0 else 'before'} the first {perpetrator} dose."
+        control = _regimen(
+            protocol.get("control_victim_doses", protocol["victim_doses"])
+        )
         evidence.figures.append(
-            (f"{key} · {victim} with and without {perpetrator}", path)
+            (
+                f"{study} · {key} · Control received {victim} {control}. Treatment combined {victim} {alone} with {perpetrator} {added}. {timing}",
+                path,
+            )
         )
     evidence.ddi += len(seen)
     evidence.section(

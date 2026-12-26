@@ -8,13 +8,52 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
+from platform import python_version
 from typing import Any
 
 from sbmlsim.report.document import Block, Section, Table, Text, p
 from sbmlsim_core import sbml
 
 from pkpdsim.model import PKPDModel
+
+
+def environment() -> dict[str, str]:
+    """Identify the reporting environment independently of archived experiments."""
+    from pkpdsim import __version__
+
+    packages = {"Python": python_version(), "pkpdsim": __version__}
+    # A source checkout may shadow a wheel of the same version.
+    source = Path(__file__).resolve().parents[1]
+    try:
+        installed = distribution("pkpdsim").locate_file("pkpdsim")
+    except PackageNotFoundError:
+        installed = None
+    if installed is None or Path(str(installed)).resolve() != source:
+        digest = sha256()
+        for item in sorted(source.rglob("*")):
+            if item.suffix in {".py", ".toml", ".js", ".css", ".svg", ".typ"}:
+                digest.update(item.relative_to(source).as_posix().encode())
+                digest.update(item.read_bytes())
+        packages["pkpdsim"] += "+local." + digest.hexdigest()[:12]
+    for package in (
+        "sbmlsim",
+        "sbmlsim-core",
+        "sbmlutils",
+        "pkpdutils",
+        "pymetadata",
+        "pkdb-models",
+        "numpy",
+        "scipy",
+        "pandas",
+        "typst",
+    ):
+        try:
+            packages[package] = version(package)
+        except PackageNotFoundError:
+            continue
+    return packages
 
 
 @dataclass(frozen=True)
@@ -142,7 +181,12 @@ class Evidence:
     ddi: int = 0
     files: dict[str, Path] = field(default_factory=dict)
     figures: list[tuple[str, Path]] = field(default_factory=list)
+    fit_figures: list[tuple[str, Path]] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
+    overviews: list[tuple[str, Path]] = field(default_factory=list)
+    software: dict[str, str] = field(default_factory=environment)
+    quality: dict = field(default_factory=dict)
+    sensitivity: dict = field(default_factory=dict)
 
     def section(self, title: str, *blocks: Block) -> None:
         """Add a section to both editions."""
@@ -165,17 +209,30 @@ class Evidence:
             "ddi": self.ddi,
             "sources": self.sources,
             "files": list(self.files),
-            "figures": len(self.figures),
+            "figures": len(self.figures) + len(self.fit_figures),
+            "simulation_figures": len(self.figures),
+            "overviews": [title for title, _ in self.overviews],
+            "software": self.software,
+            "quality": self.quality,
         }
 
-    def model(self, path: Path) -> None:
+    def model(self, path: Path, *, include_notes: bool = True) -> None:
         """Read an SBML model and preserve its hash, equations and inputs."""
         source = path.read_bytes()
         model = sbml.inspect(source.decode("utf-8-sig"))
         digest = sha256(source).hexdigest()
         self.files[path.name] = path
         self.sources[path.name] = digest
-        notes = model.get("notes")
+        if path.stem.endswith("_flat"):
+            base = path.stem.removesuffix("_flat")
+            for suffix, caption in (
+                ("_body", "Anatomy, organ processes and routes of administration"),
+                ("", "Circulation, tissue distribution and elimination"),
+            ):
+                figure = path.with_name(base + suffix + ".svg")
+                if figure.is_file():
+                    self.overviews.append((caption, figure))
+        notes = model.get("notes") if include_notes else None
         paragraphs = (
             []
             if not notes
@@ -292,7 +349,7 @@ class Evidence:
             "Simulation experiments",
             table(
                 "Simulations and measured datasets by experiment.",
-                ("Experiment", "Simulations", "Datasets", "Figures"),
+                ("Experiment", "Simulations", "Datasets", "Generated figures"),
                 records,
                 "experiments",
                 "lrrr",
@@ -477,7 +534,7 @@ class Evidence:
             if (folder / file).is_file():
                 self.files[f"{fid}/{file}"] = folder / file
         for path in sorted((folder / "plots").glob("*.svg")):
-            self.figures.append((f"{fid} · {path.stem.replace('_', ' ')}", path))
+            self.fit_figures.append((f"{fid} · {path.stem.replace('_', ' ')}", path))
         self.section(f"Parameter identification · {fid}", *lines)
 
 
@@ -485,12 +542,16 @@ def collect(
     model: PKPDModel,
     simulation_dir: Path | None = None,
     fits: Sequence[Path] | None = None,
+    *,
+    include_notes: bool = True,
+    diagnostic_dir: Path | None = None,
+    fit_archive: Path | None = None,
 ) -> Evidence:
-    """Collect a package's model, study registry, fit records and open review items."""
+    """Collect model evidence. Supply a working directory for interactive fit replays and optionally a directory of original run exports."""
     e = Evidence(model.name, model.title or model.name, "Library")
     if model.description:
         e.section("Purpose", p(model.description))
-    e.model(model.model_path)
+    e.model(model.model_path, include_notes=include_notes)
     root = model.root
     records = []
     for path in sorted((root / "data").glob("**/.*_study.json")):
@@ -525,6 +586,12 @@ def collect(
         else fits
     ):
         e.fit(folder)
+    if diagnostic_dir is not None:
+        from pkpdsim.report.diagnostics import diagnostic_plots
+
+        e.fit_figures = diagnostic_plots(
+            model, e.fit_figures, diagnostic_dir, fit_archive
+        )
     if (
         simulation_dir is None
         and (model.simulation_dir / "all" / "index.html").is_file()

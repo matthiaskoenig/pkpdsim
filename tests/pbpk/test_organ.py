@@ -654,6 +654,10 @@ def test_basolateral_transport() -> None:
     influx = _transport()
     efflux = dataclasses.replace(_transport(Direction.EFFLUX), sid="DRGE")
     md, _ = _build(chemistry=[influx, efflux])
+    assert _reaction(md, "DRGT").compartment == "Vbaso"
+    assert _reaction(md, "DRGE").compartment == "Vbaso"
+    surfaces = [c.sid for c in md.compartments or [] if c.spatialDimensions == 2]
+    assert surfaces == ["Vbaso", "Vapical"]
     assert _equation(_reaction(md, "DRGT")) == ([("Cis_drg", 1.0)], [("Cic_drg", 1.0)])
     assert "fu_drg / K_int_pls_drg * Cis_drg" in _formula(_reaction(md, "DRGT"))
     assert "f_oatp1b1" in _formula(_reaction(md, "DRGT"))
@@ -676,6 +680,7 @@ def test_apical_efflux_writes_to_sink_port(
     md, boundary = _build(
         organ, chemistry=[_transport(Direction.EFFLUX, Membrane.APICAL, organ)]
     )
+    assert _reaction(md, "DRGT").compartment == "Vapical"
     assert _equation(_reaction(md, "DRGT")) == ([("Cic_drg", 1.0)], [(sink, 1.0)])
     species = {s.sid: s for s in md.species or []}
     assert species[sink].compartment == compartment
@@ -689,6 +694,7 @@ def test_apical_influx_from_sink() -> None:
     """Apical influx takes up the drug from the bile (a transit compartment)."""
     md, _ = _build(chemistry=[_transport(Direction.INFLUX, Membrane.APICAL)])
     reaction = _reaction(md, "DRGT")
+    assert reaction.compartment == "Vapical"
     assert _equation(reaction) == ([("Cbile_drg", 1.0)], [("Cic_drg", 1.0)])
     assert "(Cbile_drg) / (DRGT_Km + Cbile_drg)" in _formula(reaction)
 
@@ -805,15 +811,15 @@ def test_a_liver_without_cells_has_no_membranes(distribution: Kp | None) -> None
 
 
 @pytest.mark.parametrize("organ", [Organ.KIDNEY, Organ.SMALL_INTESTINE, Organ.MUSCLE])
-def test_only_the_liver_has_membranes(organ: Organ) -> None:
-    """The transports of the other organs stay in the intracellular space."""
+def test_nonhepatic_membranes_are_created_on_demand(organ: Organ) -> None:
+    """Only the membrane used by an active transport is created."""
     md, _ = _build(
         organ,
         substances=[_drug(distribution=_FULL), _metabolite()],
         chemistry=[_transport(organ=organ)],
     )
-    assert not {"Vbaso", "Vapical"} & set(_compartments(md))
-    assert _reaction(md, "DRGT").compartment == "Vic"
+    assert {"Vbaso", "Vapical"} & set(_compartments(md)) == {"Vbaso"}
+    assert _reaction(md, "DRGT").compartment == "Vbaso"
     assert _reaction(md, "J_ic_drg").compartment is None
 
 

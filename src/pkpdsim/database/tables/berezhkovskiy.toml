@@ -1,0 +1,26 @@
+# Composition used for the PK-Sim comparison in Utsey et al. (2020).
+# https://github.com/metrumresearchgroup/PBPK_PC/blob/75a594462625fd9cae29761716c1d282b779e8b9/data/PKSim_tissue_comp_PT_Berez.csv
+# Order for every entry is [f_water, f_n_l, f_pl] (water, neutral lipids,
+# phospholipids). These are fractions of total volume. Other constituents
+# occupy the remainder, so the three values need not add to one.
+# The publication's CalcKp_Berez.R uses 0.5 for binding in all tissues,
+# including adipose, and specifies pH 7.4 for its PK-Sim comparison.
+[reference]
+binding_ratio = { value = 0.5, unit = "dimensionless", source = "Utsey2020", notes = "Ratio of tissue to plasma protein binding capacity, CalcKp_Berez.R, fut." }
+
+[fractions]
+plasma = { value = [0.950, 0.0035, 0.0023], unit = "dimensionless", source = "Utsey2020", notes = "Plasma" }
+lu = { value = [0.811, 0.003, 0.009], unit = "dimensionless", source = "Utsey2020", notes = "Lung" }
+he = { value = [0.758, 0.0115, 0.0166], unit = "dimensionless", source = "Utsey2020", notes = "Heart" }
+br = { value = [0.77, 0.051, 0.0565], unit = "dimensionless", source = "Utsey2020", notes = "Brain" }
+li = { value = [0.751, 0.0348, 0.0252], unit = "dimensionless", source = "Utsey2020", notes = "Liver" }
+ki = { value = [0.783, 0.0207, 0.0162], unit = "dimensionless", source = "Utsey2020", notes = "Kidney" }
+st = { value = [0.718, 0.0487, 0.0163], unit = "dimensionless", source = "Utsey2020", notes = "Stomach" }
+si = { value = [0.718, 0.0487, 0.0163], unit = "dimensionless", source = "Utsey2020", notes = "Small intestine" }
+la = { value = [0.718, 0.0487, 0.0163], unit = "dimensionless", source = "Utsey2020", notes = "Large intestine" }
+sp = { value = [0.788, 0.0201, 0.0198], unit = "dimensionless", source = "Utsey2020", notes = "Spleen" }
+pa = { value = [0.71, 0.0403, 0.01067], unit = "dimensionless", source = "Utsey2020", notes = "Pancreas" }
+mu = { value = [0.76, 0.0238, 0.0072], unit = "dimensionless", source = "Utsey2020", notes = "Muscle" }
+sk = { value = [0.718, 0.0284, 0.0111], unit = "dimensionless", source = "Utsey2020", notes = "Skin" }
+ad = { value = [0.18, 0.79, 0.002], unit = "dimensionless", source = "Utsey2020", notes = "Adipose" }
+bo = { value = [0.439, 0.074, 0.0011], unit = "dimensionless", source = "Utsey2020", notes = "Bone" }

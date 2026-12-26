@@ -35,6 +35,7 @@ nav = [
     { "Circadian rhythms" = "pbpk/circadian.md" },
     { "Adipose tissue and obesity" = "pbpk/adipose.md" },
     { "Standard organ" = "pbpk/organ.md" },
+    { "Berezhkovskiy partitioning" = "pbpk/berezhkovskiy.md" },
     { "Organ variants" = "pbpk/variants.md" },
     { "Liver lobes" = [
       { "Model" = "pbpk/lobes.md" },

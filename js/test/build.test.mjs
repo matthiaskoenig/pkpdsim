@@ -39,6 +39,28 @@ test("independent instances and batch tissue coefficients", async () => {
   assert.throws(() => builder.rodgersRowland({ ...request, fu: 0 }));
 });
 
+test("Berezhkovskiy partitions and ampholyte ordering", async () => {
+  const builder = await createBuilder(module);
+  const request = {
+    compound: "acid", pka: [4], logp: 2, fu: 0.1,
+    plasma: [0.95, 0.0035, 0.0023], plasma_ph: 7.4,
+    vo_slope: 1.115, vo_intercept: -1.35, binding_ratio: 0.5,
+    tissues: [
+      { adipose: false, fractions: [0.751, 0.0348, 0.0252] },
+      { adipose: true, fractions: [0.18, 0.79, 0.002] },
+    ],
+  };
+  const [liver, adipose] = builder.berezhkovskiy(request);
+  assert.ok(Math.abs(liver - 0.845123434950) < 1e-12);
+  assert.ok(Math.abs(adipose - 0.104591253563) < 1e-12);
+  const ampholyte = { ...request, compound: "ampholyte", pka: [9.12, 6.78] };
+  const [otherLiver, otherAdipose] = builder.berezhkovskiy(ampholyte);
+  assert.equal(liver, otherLiver);
+  assert.ok(otherAdipose > adipose);
+  assert.throws(() => builder.berezhkovskiy({ ...ampholyte, pka: [6.78, 9.12] }), /acidic > basic/);
+  assert.throws(() => builder.berezhkovskiy({ ...request, fu: 0 }), /fu/);
+});
+
 test("the raw host refuses oversized input and invalid UTF-8", async () => {
   const { exports: wasm } = await WebAssembly.instantiate(module);
   assert.equal(wasm.pkpdsim_input(32 * 1024 * 1024 + 1), 0);

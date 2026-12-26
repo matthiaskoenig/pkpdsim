@@ -1076,7 +1076,9 @@ class GutBuilder(LumenBuilder):
                     + (f" ({p.protein})" if p.protein else ""),
                     equation=with_modifiers(equation, inhibitors.modifiers),
                     formula=(rate, U.mmole_per_min),
-                    compartment=ids.mucosa_volume(seg.token),
+                    compartment=self._membrane(p.membrane, segment=seg.token)
+                    if isinstance(p, Transport)
+                    else ids.mucosa_volume(seg.token),
                     sboTerm=sbo,
                     notes=f"Process `{p.sid}` of the small intestine in the mucosa "
                     f"of the {name}, its share `{weight}` of the capacity, on "
