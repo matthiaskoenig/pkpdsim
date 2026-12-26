@@ -191,8 +191,8 @@ def test_overview_and_environment(tmp_path: Path) -> None:
             assert not re.search(r"\bOSP\b|Open-Systems-Pharmacology", text, re.I)
     assert (folder / "tables/software.tsv").is_file()
     assert not (tmp_path / "tables/software.tsv").exists()
-    assert "Report environment" not in index.read_text()
-    assert "\u200b" not in (folder / "report.typ").read_text()
+    assert "Report environment" not in index.read_text(encoding="utf-8")
+    assert "\u200b" not in (folder / "report.typ").read_text(encoding="utf-8")
 
 
 def test_atlas_and_domain_scores(tmp_path: Path) -> None:
@@ -212,19 +212,19 @@ def test_atlas_and_domain_scores(tmp_path: Path) -> None:
         '<svg xmlns="http://www.w3.org/2000/svg"><a href="parent/index.html"><text>parent</text></a></svg>'
     )
     landing = write_index(tmp_path, [folder], atlas=svg, pdf=False)
-    assert svg.read_text() in landing.read_text()
-    html = landing.read_text()
+    assert svg.read_text(encoding="utf-8") in landing.read_text(encoding="utf-8")
+    html = landing.read_text(encoding="utf-8")
     assert html.index("<svg") < html.index('id="model-table"')
     assert 'href="#models"' in html
     assert "width:37.50%" in html and "37.5%" in html
     assert 'class="badge fitted"' in html
-    page = (tmp_path / "comparison.html").read_text()
+    page = (tmp_path / "comparison.html").read_text(encoding="utf-8")
     assert "Report environment" not in page
     assert "Blood pressure" in page
     assert "1.56" in page and "training · 33" in page and "training · 22" not in page
     assert "held out · 8" in page and "validation · 18" in page
     assert "candidate validation" not in page
-    record = json.loads((tmp_path / "library.json").read_text())
+    record = json.loads((tmp_path / "library.json").read_text(encoding="utf-8"))
     assert record["models"][0]["selected"] == "other"
     assert "software" not in record and "software" not in record["models"][0]
     with pytest.raises(ValueError, match="trusted SVG"):
@@ -267,7 +267,7 @@ def test_verification_limits_and_offline_app(tmp_path: Path) -> None:
     e.overviews.append(("Anatomy", diagram))
     e.figures.append(("Observation", diagram))
     folder = write_report(e, tmp_path / "toy", library=True, pdf=False)
-    page = (folder / "index.html").read_text()
+    page = (folder / "index.html").read_text(encoding="utf-8")
     assert "Missing mass" in page and "No context-specific verdict" in page
     assert 'href="records/app.html"' in page
     assert (
@@ -280,7 +280,7 @@ def test_verification_limits_and_offline_app(tmp_path: Path) -> None:
     assert "label.textContent='Interactive'" not in page
     assert "decorateTable(table,rows)" in page
     index = write_index(tmp_path, [folder], pdf=False)
-    assert "toy/index.html#credibility" in index.read_text()
+    assert "toy/index.html#credibility" in index.read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(
