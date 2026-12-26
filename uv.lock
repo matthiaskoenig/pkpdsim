@@ -1033,12 +1033,13 @@ wheels = [
 
 [[package]]
 name = "pkpdsim"
-version = "0.82.0"
+version = "0.82.1"
 source = { editable = "." }
 dependencies = [
     { name = "contourpy" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "pkpdsim-core" },
     { name = "pkpdutils" },
     { name = "pymetadata" },
     { name = "rich" },
@@ -1094,6 +1095,7 @@ requires-dist = [
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=13.0.0" },
     { name = "pkdb", marker = "extra == 'pkdb'", specifier = ">=0.12.23" },
     { name = "pkpdsim", extras = ["io", "pdf", "pkdb"], marker = "extra == 'dev'" },
+    { name = "pkpdsim-core", directory = "crates/python" },
     { name = "pkpdutils", specifier = ">=2.1.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2" },
     { name = "pymetadata", specifier = ">=0.10.0" },
@@ -1118,6 +1120,10 @@ requires-dist = [
     { name = "zensical", marker = "extra == 'dev'", specifier = ">=0.0.69" },
 ]
 provides-extras = ["build", "pkdb", "io", "pdf", "dev"]
+
+[[package]]
+name = "pkpdsim-core"
+source = { directory = "crates/python" }
 
 [[package]]
 name = "pkpdutils"

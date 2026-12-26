@@ -5,9 +5,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
-from sbmlutils.io import read_sbml, write_sbml
-
 from pkpdsim_core import ModelTemplate, build_model
+from sbmlutils.io import read_sbml, write_sbml
 
 DATA = Path(__file__).parent / "pbpk" / "data"
 COMPOSITIONS = sorted(p for p in DATA.glob("*.xml.gz") if "_flat." not in p.name)
@@ -55,9 +54,10 @@ def test_native_definition_dataclass_protocol() -> None:
     import inspect
     import pickle
 
+    from pkpdsim_core import PBPKDefinition as Native
+
     from pkpdsim.pbpk import PBPKDefinition, Sex, Substance
     from pkpdsim.species import Species
-    from pkpdsim_core import PBPKDefinition as Native
 
     drug = Substance("drug", "Example", 300.0)
     starts = {"Cven_drug": 1.0}
@@ -82,6 +82,7 @@ def test_native_definition_dataclass_protocol() -> None:
 
 def test_native_values_are_reexported() -> None:
     import pkpdsim_core
+
     from pkpdsim.sbml import values
 
     for symbol in (

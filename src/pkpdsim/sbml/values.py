@@ -16,9 +16,6 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sbmlsim.domains import Domain
-from sbmlutils.factory import Uncertainty, UnitDefinition, UnitType
-
 from pkpdsim_core import (
     check_domain,
     check_positive,
@@ -27,6 +24,8 @@ from pkpdsim_core import (
     number,
     unit_text,
 )
+from sbmlsim.domains import Domain
+from sbmlutils.factory import Uncertainty, UnitDefinition, UnitType
 
 __all__ = [
     "CHOICE",

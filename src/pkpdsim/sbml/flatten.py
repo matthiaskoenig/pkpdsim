@@ -2,13 +2,13 @@
 
 from pathlib import Path
 
+from pkpdsim_core import build_model, merge_unit_definitions
 from sbmlutils import native
 from sbmlutils.factory import flatten_sbml_doc
 from sbmlutils.io import read_sbml, validate_sbml, write_sbml
 from sbmlutils.validation import ValidationOptions
 
 from pkpdsim.sbml.cache import has_external_models
-from pkpdsim_core import build_model, merge_unit_definitions
 
 
 def validate_model(
