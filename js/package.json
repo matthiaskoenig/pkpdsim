@@ -1,0 +1,13 @@
+{
+  "name": "pkpdsim-core",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": "./loader.mjs",
+  "files": ["loader.mjs", "pkpdsim_wasm.wasm", "kp.json"],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

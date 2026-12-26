@@ -57,8 +57,9 @@ merged tissue or the perfusion-limited organ.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Literal
+from typing import Any
 
+import pkpdsim_core
 from pkpdsim.pbpk.data import load
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.physiology import Sex, reference_hematocrit
@@ -79,7 +80,7 @@ __all__ = [
     "rodgers_rowland",
 ]
 
-AP_PKA = 7.0
+AP_PKA = pkpdsim_core.AP_PKA
 """A base with a pKa at or above it binds to the acidic phospholipids (Yau 2020)."""
 
 _ZWITTERION = (
@@ -185,30 +186,25 @@ def kp_sources(organ: Organ) -> tuple[str, ...]:
     return tuple(dict.fromkeys(keys))
 
 
-def _constant(section: str, key: str) -> float:
-    """A constant of plasma, intracellular water, erythrocytes or adipose."""
-    return _number(_data()[section], key)
-
-
-def _ionisation(
-    compound: Literal["neutral", "acid", "base", "zwitterion"],
-    pka: tuple[float, ...],
-    ph: float,
-) -> float:
-    """The total to neutral concentration of a compound at a pH, `X` and `Y`."""
-    if compound == "neutral":
-        return 1.0
-    if compound == "zwitterion":
-        acidic, basic = pka
-        if not acidic < basic:
-            raise ValueError(_ZWITTERION.format(pka=list(pka)))
-        return 1.0 + 10 ** (ph - acidic) + 10 ** (basic - ph)
-    total, term = 1.0, 0.0
-    ordered = sorted(pka) if compound == "acid" else sorted(pka, reverse=True)
-    for k, p in enumerate(ordered, start=1):
-        term += p
-        total += 10 ** (k * ph - term) if compound == "acid" else 10 ** (term - k * ph)
-    return total
+def _coefficients(
+    method: KpMethod,
+    tissues: list[Composition],
+    fu: float,
+    bp: float | None,
+    hct: float,
+) -> list[float]:
+    """Evaluate all tissues with a single reference individual and binding affinity."""
+    data = _data()
+    constants = {
+        f"{section}_{key}": _number(data[section], key)
+        for section in ("plasma", "intracellular", "erythrocytes")
+        for key in data[section]
+    }
+    for key in ("vo_slope", "vo_intercept"):
+        constants[key] = _number(data["adipose"], key)
+    return pkpdsim_core.rodgers_rowland(
+        method.compound, method.logp, method.pka, fu, bp, hct, tissues, constants
+    )
 
 
 def binds_phospholipids(method: KpMethod) -> bool:
@@ -254,49 +250,7 @@ def rodgers_rowland(
         ValueError: if a substance which binds to the acidic phospholipids has
             no blood to plasma ratio.
     """
-    c = tissue or composition(organ)
-    compound, pka = substance.compound, tuple(substance.pka)
-    p = 10**substance.logp
-    p_tissue = p
-    if c.tissue == "adipose":
-        p_tissue = 10 ** (
-            _constant("adipose", "vo_slope") * substance.logp
-            + _constant("adipose", "vo_intercept")
-        )
-    x = _ionisation(compound, pka, _constant("intracellular", "ph"))
-    y = _ionisation(compound, pka, _constant("plasma", "ph"))
-    kpu = (
-        x * c.f_iw / y
-        + c.f_ew
-        + (p_tissue * c.f_nl + (0.3 * p_tissue + 0.7) * c.f_np) / y
-    )
-    if binds_phospholipids(substance):
-        if bp is None:
-            raise ValueError(
-                "Rodgers & Rowland: a substance which binds to the acidic "
-                "phospholipids (a base with pKa >= 7) needs its blood to plasma "
-                "ratio."
-            )
-        kpu_bc = (hct - 1.0 + bp) / (hct * fu)
-        x_bc = _ionisation(compound, pka, _constant("erythrocytes", "ph"))
-        lipids_bc = (
-            p * _constant("erythrocytes", "f_nl")
-            + (0.3 * p + 0.7) * _constant("erythrocytes", "f_np")
-        ) / y
-        ka = (
-            (kpu_bc - x_bc * _constant("erythrocytes", "f_iw") / y - lipids_bc)
-            * y
-            / (_constant("erythrocytes", "ap") * (x_bc - 1.0))
-        )
-        kpu += max(ka, 0.0) * c.ap * (x - 1.0) / y
-    else:
-        ratio = c.lipoprotein if compound == "neutral" else c.albumin
-        lipids_p = (
-            p * _constant("plasma", "f_nl")
-            + (0.3 * p + 0.7) * _constant("plasma", "f_np")
-        ) / y
-        kpu += max(1.0 / fu - 1.0 - lipids_p, 0.0) * ratio
-    return kpu * fu
+    return _coefficients(substance, [tissue or composition(organ)], fu, bp, hct)[0]
 
 
 def _number_of(q: Q) -> float:
@@ -362,14 +316,14 @@ def kp_values(
         else ("lipoproteins" if method.compound == "neutral" else "albumin")
     )
     values: dict[Organ, Value] = {}
-    for organ in organs:
-        tissue = composition(organ).tissue
-        kp = rodgers_rowland(method, organ, fu, bp, hct)
+    tissues = [composition(organ) for organ in organs]
+    coefficients = _coefficients(method, tissues, fu, bp, hct)
+    for organ, tissue, kp in zip(organs, tissues, coefficients, strict=True):
         values[organ] = Value(
             kp,
             U.dimensionless,
             "Yau2020",
-            f"Rodgers & Rowland Kp of the tissue '{tissue}' ({method.compound}, "
+            f"Rodgers & Rowland Kp of the tissue '{tissue.tissue}' ({method.compound}, "
             f"binding to {binding}): logP {method.logp}, pKa {list(method.pka)}, "
             f"fu {fu}, BP {bp}, HCT {hct} ({sex.value} reference individual). "
             "The reference fu: an impairment which changes fu or HCT does not "

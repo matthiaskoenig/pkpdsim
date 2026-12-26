@@ -1033,6 +1033,7 @@ wheels = [
 
 [[package]]
 name = "pkpdsim"
+version = "0.82.0"
 source = { editable = "." }
 dependencies = [
     { name = "contourpy" },
@@ -1085,15 +1086,14 @@ pkdb = [
 [package.metadata]
 requires-dist = [
     { name = "bump-my-version", marker = "extra == 'dev'", specifier = ">=1.5.1" },
-    { name = "cairosvg", marker = "extra == 'dev'", specifier = ">=2.8.2" },
     { name = "cairosvg", marker = "extra == 'pdf'", specifier = ">=2.8.2" },
     { name = "contourpy", specifier = ">=1.4.0" },
     { name = "mkdocstrings-python", marker = "extra == 'dev'", specifier = ">=2.0.9" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pandas", specifier = ">=3.0.6" },
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=13.0.0" },
-    { name = "pkdb", marker = "extra == 'dev'", specifier = ">=0.12.23" },
     { name = "pkdb", marker = "extra == 'pkdb'", specifier = ">=0.12.23" },
+    { name = "pkpdsim", extras = ["io", "pdf", "pkdb"], marker = "extra == 'dev'" },
     { name = "pkpdutils", specifier = ">=2.1.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2" },
     { name = "pymetadata", specifier = ">=0.10.0" },
@@ -1105,9 +1105,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.3" },
-    { name = "sbmlsim", extras = ["io"], marker = "extra == 'dev'", specifier = ">=0.89.0" },
     { name = "sbmlsim", extras = ["io"], marker = "extra == 'io'", specifier = ">=0.89.0" },
-    { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'dev'", specifier = ">=0.89.0" },
     { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'pdf'", specifier = ">=0.89.0" },
     { name = "sbmlsim", extras = ["reports"], specifier = ">=0.89.0" },
     { name = "sbmlsim-core", specifier = ">=0.106.0" },
@@ -1119,7 +1117,7 @@ requires-dist = [
     { name = "ty", marker = "extra == 'dev'", specifier = ">=1.4.0" },
     { name = "zensical", marker = "extra == 'dev'", specifier = ">=0.0.69" },
 ]
-provides-extras = ["build", "dev", "io", "pdf", "pkdb"]
+provides-extras = ["build", "pkdb", "io", "pdf", "dev"]
 
 [[package]]
 name = "pkpdutils"

@@ -90,6 +90,19 @@ def test_index(tmp_path: Path) -> None:
     assert 'href="library.pdf"' not in path.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("ddi", ['"><b>untrusted</b>', True, -1, 0.5])
+def test_index_rejects_invalid_ddi_count(tmp_path: Path, ddi: object) -> None:
+    report = tmp_path / "model"
+    report.mkdir()
+    summary = Evidence("A", "Review", "Library").summary()
+    summary["ddi"] = ddi
+    (report / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="DDI count"):
+        write_index(tmp_path, [report], pdf=False)
+    assert not (tmp_path / "index.html").exists()
+
+
 def test_refuse_invalid_data(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="fraction"):
         Score("a", "validation", 4, 1.3, 25.0)

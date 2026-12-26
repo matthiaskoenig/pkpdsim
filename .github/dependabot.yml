@@ -33,3 +33,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build"
+
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    versioning-strategy: "lockfile-only"
+    groups:
+      rust:
+        patterns:
+          - "*"

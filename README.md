@@ -125,6 +125,10 @@ If you use `pkpdsim` please cite the archived software on [Zenodo](https://doi.o
 }
 ```
 
+## Building models in a browser
+
+The [WebAssembly loader](js/README.md) builds flat SBML from a self-contained composed model. Prepare the composition once to generate variants with different parameter values. Python and the browser share the Rust code for flattening, unit consolidation and Rodgers & Rowland tissue partition coefficients. Python still creates the composed model from a PBPK definition and validates the archive.
+
 ## Installation
 
 `pkpdsim` requires python >= 3.14, simulates with the engine core of sbmlsim (sbmlsim-core, installed with it) and installs from [pypi](https://pypi.org/project/pkpdsim/) alone:

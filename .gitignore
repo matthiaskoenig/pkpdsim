@@ -2,7 +2,9 @@
 __pycache__/
 *.pyc
 
-# packaging artifacts (hatchling builds into dist/)
+# packaging artifacts and editable PyO3 builds
+/src/pkpdsim_core*.so
+/src/pkpdsim_core*.pyd
 dist/
 *.egg-info/
 
@@ -39,3 +41,6 @@ tests/pkpdsim_toy/results/
 tests/pkpdsim_sexes/models/
 tests/pkpdsim_sexes/results/
 tests/pkpdsim_credibility/models/
+/target/
+/js/pkpdsim_wasm.wasm
+/js/kp.json

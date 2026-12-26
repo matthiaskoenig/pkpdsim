@@ -3,7 +3,7 @@
 import os
 from dataclasses import replace
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from sbmlutils.factory import Creator, ExternalModelDefinition, Model, Submodel
@@ -156,6 +156,28 @@ def test_corrupt_cache_member_is_rebuilt(
     assert builder.build(d, tmp_path) == result
     assert validations == [False, True]
     assert result.flat_path.read_bytes() == original_flat
+
+
+def test_compressed_cache_is_rebuilt_without_inflating(
+    tmp_path: Path,
+    validations: list[bool],
+    local_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    d = definition()
+    result = builder.build(d, tmp_path)
+    (entry,) = local_cache.glob("*.zip")
+    with ZipFile(entry) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    with ZipFile(entry, "w", compression=ZIP_DEFLATED) as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    validations.clear()
+    monkeypatch.setattr(
+        ZipFile, "read", lambda *args: pytest.fail("read compressed member")
+    )
+    assert builder.build(d, tmp_path) == result
+    assert validations == [False, True]
 
 
 def test_failed_validation_is_never_published(
