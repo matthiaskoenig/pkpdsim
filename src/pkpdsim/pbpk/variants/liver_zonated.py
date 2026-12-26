@@ -104,7 +104,6 @@ from pkpdsim.pbpk.placement import (
     formula_ids,
     in_zone,
     inhibitor_unbound,
-    place,
     zone_ids,
 )
 from pkpdsim.pbpk.substance import Substance
@@ -612,7 +611,7 @@ class ZonatedBuilder(StandardBuilder):
             for site in self._each_zone:
                 share = self._site_share(self.profile_of[p.sid], site)
                 full = capacity if share is None else f"{capacity} * {share}"
-                for reaction in place(p, self.ctx, self.ctx.parts, full, site):
+                for reaction in self._place_process(p, full, site):
                     for par in reaction.pars:
                         self.parameters.setdefault(str(par.sid), par)
                     reaction.pars = []
@@ -620,7 +619,7 @@ class ZonatedBuilder(StandardBuilder):
         for p in self.customs:
             self._custom_species(p)
             for k, site in enumerate(self._each_zone):
-                for reaction in place(p, self.ctx, self.ctx.parts, None, site):
+                for reaction in self._place_process(p, None, site):
                     if k:
                         # the constants of the rate law belong to the liver,
                         # not to a site: they are created with the reaction

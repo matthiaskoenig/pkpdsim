@@ -9,6 +9,7 @@ import re
 from collections.abc import Iterable
 from typing import Literal
 
+from pkpdsim.pbpk.chemistry import Membrane
 from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.subcellular import Organelle
 
@@ -237,6 +238,7 @@ __all__ = [
     "lumen_infused",
     "lumen_rate",
     "lumen_volume",
+    "membrane",
     "mr",
     "mucosa",
     "mucosa_coefficient",
@@ -850,6 +852,11 @@ def portal_conductance(lobe: str) -> str:
 def compartment(part: Part, zone: str | None = None) -> str:
     """The local id of a compartment of an organ, `Vpl`; of a zone `Vpl_z1`."""
     return _zoned(f"V{part.value}", zone)
+
+
+def membrane(side: Membrane, site: str | None = None) -> str:
+    """The local membrane area of a cell, optionally in a zone, lobe or segment."""
+    return _zoned(VBASO if side is Membrane.BASOLATERAL else VAPICAL, site)
 
 
 def species(part: Part, s: str, zone: str | None = None) -> str:

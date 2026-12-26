@@ -1196,13 +1196,8 @@ def test_a_custom_reaction_is_placed_per_zone() -> None:
     assert "no elements of the organ" in str(error.value)
 
 
-def test_the_zones_share_the_membranes_of_the_hepatocytes() -> None:
-    """The zonated liver has one `Vbaso` and one `Vapical`, in which every zone transports.
-
-    The membranes are reference areas which enter no rate, so the liver has
-    one pair and no zone has its own: the transport and the passive exchange
-    with the cells of every zone are located in them.
-    """
+def test_zonal_transport_and_shared_passive_exchange() -> None:
+    """Active transport uses local membranes and passive exchange uses the shared pair."""
     uptake = Transport(
         sid="DRGT",
         organ=Organ.LIVER,
@@ -1227,11 +1222,13 @@ def test_the_zones_share_the_membranes_of_the_hepatocytes() -> None:
     ):
         model, _ = liver.build(ctx)
         membranes = [str(c.sid) for c in model.compartments if c.spatialDimensions == 2]
-        assert membranes == ["Vbaso", "Vapical"]
+        assert set(membranes) == {"Vbaso", "Vapical"} | {
+            f"{side}_{zone}" for zone in _zones(3) for side in ("Vbaso", "Vapical")
+        }
         by_sid = {str(r.sid): r for r in model.reactions}
         for zone in _zones(3):
-            assert by_sid[f"DRGT_{zone}"].compartment == "Vbaso"
-            assert by_sid[f"DRGE_{zone}"].compartment == "Vapical"
+            assert by_sid[f"DRGT_{zone}"].compartment == f"Vbaso_{zone}"
+            assert by_sid[f"DRGE_{zone}"].compartment == f"Vapical_{zone}"
             assert by_sid[f"J_ic_{zone}_drg"].compartment == "Vbaso"
             assert by_sid[f"J_is_{zone}_drg"].compartment is None
 

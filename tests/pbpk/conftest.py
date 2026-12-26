@@ -666,6 +666,9 @@ def assert_reference_sbml(result: BuildResult) -> None:
     had none, and on the basolateral transport in place of `Vic`; no rate
     law and no value changed, and the former and the rebuilt flat models
     simulate the same numbers.
+    The chemistry (standard and zonated), nephron and endogenous pairs
+    were rebuilt with the active transport membrane compartments. Only the
+    new surfaces and the corresponding reaction locations changed.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

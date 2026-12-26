@@ -96,7 +96,6 @@ from pkpdsim.pbpk.placement import (
     in_zone,
     kp_id,
     membrane_compartment,
-    place,
     unbound,
     with_modifiers,
 )
@@ -1420,7 +1419,7 @@ class StandardBuilder(OrganBuilder):
             else None
         )
         for p in processes:
-            self.reactions += place(p, self.ctx, self.ctx.parts, capacity)
+            self.reactions += self._place_process(p, capacity)
 
     def _slow_pools(self) -> None:
         """The slow pools of the organ: `Cslow_<s>` in the tissue and its exchange.

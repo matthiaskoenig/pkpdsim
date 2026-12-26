@@ -761,21 +761,16 @@ MEMBRANE_COMPARTMENTS: dict[Membrane, str] = {
 def membrane_compartment(organ: Organ, membrane: Membrane) -> str | None:
     """Get the compartment of a membrane of the cells of an organ.
 
-    The liver has the two membranes of its hepatocytes as compartments
-    (areas), in which the reactions across them are located: the passive
-    exchange and the transport between the interstitium and the cells in
-    the basolateral (sinusoidal) membrane `Vbaso`, the transport between the
-    cells and the bile in the apical (canalicular) membrane `Vapical`. The
-    liver has one pair of them, which its zones and lobes share. The
-    compartment of a reaction enters no rate.
+    Passive exchange and custom reactions use the shared hepatic membranes,
+    even in a zonated liver. Active transport uses `ids.membrane` for the
+    specific site of the transporter in any organ.
 
     Args:
         organ: the organ.
         membrane: the membrane.
 
     Returns:
-        The local id of the compartment, `None` for an organ without
-        membrane compartments (every organ but the liver).
+        The shared hepatic membrane id, or `None` for another organ.
     """
     return MEMBRANE_COMPARTMENTS[membrane] if organ is Organ.LIVER else None
 
@@ -791,7 +786,8 @@ def place(
     """Place a process of the chemistry in the parts of the standard organ.
 
     The reactions reference the ids of the standard organ (species, `fu_<s>`,
-    the coefficients of the parts, `V<o>`, `f_<protein>`, the sink species),
+    the coefficients of the parts, `V<o>`, `f_<protein>`, the sink species,
+    the membrane area `Vbaso` or `Vapical` for an active transport),
     which the organ creates; in a zone the ids of the zone.
 
     Args:
@@ -1369,9 +1365,7 @@ def _transport(
 ) -> Reaction:
     """The reaction of an active transport across the membrane of the cell.
 
-    The reaction is located in its membrane where the organ has the
-    membranes as compartments (`membrane_compartment`, the liver), else in
-    the intracellular space.
+    The reaction is located on the membrane of the organ, zone or lobe.
     """
     substance = _substance(ctx, process.substance)
     s = substance.sid
@@ -1444,8 +1438,7 @@ def _transport(
         equation=with_modifiers(equation, modifiers),
         formula=(rate, U.mmole_per_min),
         pars=pars,
-        compartment=membrane_compartment(ctx.organ, process.membrane)
-        or ids.compartment(Part.INTRACELLULAR, zone),
+        compartment=ids.membrane(process.membrane, zone),
         sboTerm=SBO.TRANSPORT_REACTION,
         notes=in_zone(
             (
@@ -1636,7 +1629,7 @@ def _custom(
         raise ValueError(
             f"Custom reaction '{process.sid}' is located in the "
             f"{process.membrane.value} membrane of organ '{process.organ.value}': "
-            "only the liver has its membranes as compartments, and only with "
+            "only the liver has its membranes available for custom reactions, and only with "
             "cells (the intracellular species of a substance, "
             "`Mode.PERMEABILITY`)."
         )
