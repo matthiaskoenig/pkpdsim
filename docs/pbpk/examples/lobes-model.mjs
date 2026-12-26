@@ -84,7 +84,7 @@ export function trim(value) {
   if (value === 0) return "0";
   const magnitude = Math.abs(value);
   if (magnitude >= 1e-3 && magnitude < 1e6) return String(Number(value.toPrecision(4)));
-  return value.toExponential(2).replace("e", "e").replace("e+", "e");
+  return value.toExponential(2).replace("e+", "e");
 }
 
 export const LOBE_SLOTS = 8;
