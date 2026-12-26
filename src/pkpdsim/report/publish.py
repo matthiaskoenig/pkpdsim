@@ -276,6 +276,9 @@ def write_index(
         item = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
         if item["schema"] != 1:
             raise ValueError("Unsupported report schema")
+        ddi = item["ddi"]
+        if isinstance(ddi, bool) or not isinstance(ddi, int) or ddi < 0:
+            raise ValueError("Expected a non-negative integer DDI count")
         url = quote(folder.name)
         score = _worst([Score(**r) for r in item["scores"]])
         name = esc(item["name"])
@@ -313,14 +316,14 @@ def write_index(
                 score.n if score else None,
                 percent(score.within_two if score else None),
                 audit,
-                item["ddi"],
+                ddi,
                 len(item["todos"]),
             )
         )
-        rows.append(f"""<tr data-status="{status}" data-family="{esc(item["family"])}" data-tasks="{len(item["todos"])}" data-ddi="{item["ddi"]}" data-gap="{coverage.get("total", 0) - coverage.get("evaluated", 0)}">
+        rows.append(f"""<tr data-status="{status}" data-family="{esc(item["family"])}" data-tasks="{len(item["todos"])}" data-ddi="{ddi}" data-gap="{coverage.get("total", 0) - coverage.get("evaluated", 0)}">
 <td><a href="{url}/index.html">{name}</a><small>{esc(item["family"])}</small></td>
 <td title="{esc(selection)}"><span class="{tag}">{text(round(gmfe, 2) if gmfe is not None else None)}</span><small>{esc(score.split if score else "unscored")}</small></td>
-<td>{score.n if score else "n/a"}</td><td>{percent(score.within_two if score else None)}</td><td>{audit}</td><td>{item["ddi"]}</td>
+<td>{score.n if score else "n/a"}</td><td>{percent(score.within_two if score else None)}</td><td>{audit}</td><td>{ddi}</td>
 <td><button type="button" aria-expanded="false">{len(item["todos"])} tasks · {len(item["warnings"])} flags</button></td><td>{report_pdf}</td></tr>
 <tr class="details" hidden><td colspan="8"><strong>{name}</strong> · {esc(selection)}<ul>{warnings}{detail}</ul>{"" if warnings or detail else "No recorded tasks or warnings."}</td></tr>""")
     _save(root, "library.json", {"schema": 1, "models": records})

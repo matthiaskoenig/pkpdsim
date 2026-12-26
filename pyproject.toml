@@ -35,6 +35,7 @@ keywords = [
     "simulation",
 ]
 dependencies = [
+    "pkpdsim-core>=0.1.0",
     "sbmlutils[antimony]>=0.31.0",
     "pymetadata>=0.10.0",
     "sbmlsim[reports]>=0.89.0",
@@ -125,3 +126,6 @@ allowed-unresolved-imports = ["cairosvg"]
 
 [tool.ty.terminal]
 error-on-warning = true
+
+[tool.uv.sources]
+pkpdsim-core = { path = "crates/python" }

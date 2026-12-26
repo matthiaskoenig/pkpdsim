@@ -121,7 +121,12 @@ def prune_build_cache() -> None:
 #: the modules which turn a composed model into its flat model; the key of an
 #: entry of the build cache covers the composed model, the versions and the
 #: options of the validation, not this code of the working tree
-FLATTENING_MODULES = (builder, flatten, sbml_cache)
+FLATTENING_MODULES = (
+    builder,
+    flatten,
+    sbml_cache,
+    importlib.import_module("pkpdsim_core.pkpdsim_core"),
+)
 
 
 def flattening_fingerprint() -> str:

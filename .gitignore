@@ -39,3 +39,6 @@ tests/pkpdsim_toy/results/
 tests/pkpdsim_sexes/models/
 tests/pkpdsim_sexes/results/
 tests/pkpdsim_credibility/models/
+/target/
+/js/pkpdsim_wasm.wasm
+/js/kp.json

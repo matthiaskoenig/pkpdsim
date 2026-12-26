@@ -67,7 +67,7 @@ The script is idempotent: it updates the rulesets which exist and creates the mi
 
 ## Setup development environment
 
-Development needs [uv](https://docs.astral.sh/uv/) and a checkout of the repository:
+Development needs [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs/) and a checkout of the repository.
 
 ```bash
 git clone https://github.com/matthiaskoenig/pkpdsim.git
@@ -107,6 +107,37 @@ From now on every commit is checked with ruff (lint and format) and ty, i.e., th
 ### Interpreters
 
 tox takes the interpreters of uv only (`uv_python_preference = only-managed` in `tox.ini`, as continuous integration does with `UV_PYTHON_PREFERENCE`), so a run is on the same interpreters everywhere. `uv python upgrade` moves the installed interpreters to their latest patch release, `tox run-parallel -r` recreates the environments on them.
+
+## Native model construction
+
+The Cargo workspace contains the portable kernel in `crates/core`, the PyO3 module in `crates/python` and the import-free browser module in `crates/wasm`. The local uv source builds `pkpdsim-core` with maturin. Released wheels of `pkpdsim` depend on the separately distributed core. Release the matching core package before publishing a dependent pkpdsim release.
+
+```bash
+uv sync --locked --extra dev
+export PYO3_PYTHON="$(uv python find 3.14)"
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+uv build crates/python
+node js/build.mjs
+node --test js/test/*.test.mjs
+```
+
+Use `uv sync --extra dev --reinstall-package pkpdsim-core` for a forced rebuild. To try the checkout in a pkdb_models environment before a core release, install the two local wheels together in an isolated environment.
+
+The PBPK, perfusion and zonation builders share the Rust flattener for self-contained compositions. Python still constructs the composition, validates the documents, resolves external sources and preserves the archive's XML formatting. The browser starts with a composed model. Its [loader and worker example](https://github.com/matthiaskoenig/pkpdsim/blob/develop/js/README.md) show how to build variants. The same operations in Python use the native wheel directly.
+
+```python
+from pathlib import Path
+from pkpdsim_core import ModelTemplate
+
+model = ModelTemplate(Path("torasemide_body.xml").read_text(encoding="utf-8"))
+for weight in (60, 75, 90):
+    xml = model.render({"BW": weight})
+    Path(f"torasemide_{weight}.xml").write_text(xml, encoding="utf-8")
+```
+
+Keep the numerical algorithms in the kernel. The bindings translate host values and errors. The test suite compares the archive writer's output against the stored PBPK references, including element order and annotations.
 
 ## Testing
 

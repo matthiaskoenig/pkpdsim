@@ -10,15 +10,16 @@ from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
 
+from pkpdsim_core import MAX_BYTES
 from sbmlutils.validation import ValidationOptions
 
 from pkpdsim import __version__
 
 # Increment when the flattening or cache protocol changes.
-_SCHEMA = 2
+_SCHEMA = 3
 _HISTORY_DATE = re.compile(
     rb"(<dcterms:(?:created|modified)\b[^>]*>\s*<dcterms:W3CDTF>)"
     rb"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?"
@@ -47,6 +48,7 @@ def cache_key(
         {
             "schema": _SCHEMA,
             "pkpdsim": __version__,
+            "pkpdsim-core": version("pkpdsim-core"),
             "sbmlutils": version("sbmlutils"),
             "sbmlsim-core": version("sbmlsim-core"),
             "python-libsbml": version("python-libsbml"),
@@ -83,7 +85,21 @@ def cache_path(key: str) -> Path | None:
 def read_cache(path: Path, key: str, comp: bytes) -> tuple[bytes, bytes] | None:
     """Read a matching, intact cached pair, or return no hit."""
     try:
+        # The writer only stores three uncompressed members. Bound their sizes
+        # and reject compressed input before materializing any member.
+        if path.stat().st_size > 2 * MAX_BYTES + 8192:
+            return None
         with ZipFile(path) as archive:
+            members = archive.infolist()
+            if len(members) != 3 or any(
+                info.compress_type != ZIP_STORED
+                or info.compress_size != info.file_size
+                or info.file_size > MAX_BYTES
+                for info in members
+            ):
+                return None
+            if archive.getinfo("manifest.json").file_size > 4096:
+                return None
             manifest = json.loads(archive.read("manifest.json"))
             cached_comp = archive.read("comp.xml")
             flat = archive.read("flat.xml")
@@ -98,6 +114,8 @@ def read_cache(path: Path, key: str, comp: bytes) -> tuple[bytes, bytes] | None:
 
 def write_cache(path: Path, key: str, comp: bytes, flat: bytes) -> None:
     """Publish a validated pair atomically, with an integrity manifest."""
+    if max(len(comp), len(flat)) > MAX_BYTES:
+        return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as temporary:
