@@ -70,6 +70,7 @@ def protocol() -> dict:
         "unit": "ng/ml",
         "reported": {"auc": 2.0},
         "observations": {"treatment": [[20, 1], [540, 3]], "control": [[30, 1]]},
+        "metadata": {"study": "Example 2001", "n": 12},
     }
 
 
@@ -96,6 +97,9 @@ def test_compiled_pair(protocol: dict, models: dict, tmp_path: Path) -> None:
     interactions(evidence, [output], tmp_path / "plots")
     spec = evidence.figures[0][1].with_suffix(".json").read_text(encoding="utf-8")
     assert "95% CI" in spec and "yerr" in spec
+    assert "Example 2001 · n=12" in evidence.figures[0][0]
+    assert "2 × 10 mg PO" in evidence.figures[0][0]
+    assert "80 mg IV" in spec and "paired" in spec
     curves = pd.read_csv(output / "curves.tsv", sep="\t")
     assert curves.time_min.min() == -60
     assert (curves.loc[curves.time_min < 0, "predicted"] == 0).all()

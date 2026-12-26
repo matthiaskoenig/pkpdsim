@@ -7,6 +7,16 @@ MAX_BYTES: int
 
 def build_model(xml: str) -> str: ...
 def merge_unit_definitions(xml: str) -> str: ...
+def binds_phospholipids(compound: str, logp: float, pka: Sequence[float]) -> bool: ...
+def berezhkovskiy(
+    compound: str,
+    logp: float,
+    pka: Sequence[float],
+    fu: float,
+    tissues: Sequence[tuple[bool, Sequence[float]]],
+    plasma: Sequence[float],
+    constants: dict[str, float],
+) -> list[float]: ...
 def rodgers_rowland(
     compound: str,
     logp: float,

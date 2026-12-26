@@ -2161,8 +2161,10 @@ def _model_report(model: PKPDModel, arguments: Sequence[str]) -> Path:
     _check_out(parser, model, out, inputs)
 
     def build(target: Path) -> None:
-        evidence = collect(model, options.simulations, options.fit)
         with TemporaryDirectory() as charts:
+            evidence = collect(
+                model, options.simulations, options.fit, diagnostic_dir=Path(charts)
+            )
             interactions(evidence, options.ddi, Path(charts))
             write_report(evidence, target, pdf=not options.no_pdf)
 

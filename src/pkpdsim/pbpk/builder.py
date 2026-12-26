@@ -2721,7 +2721,7 @@ class _Top:
         ).items():
             pid = ids.kp_organ(organ, sid)
             formula = f"{fkp} * {v.value!r} dimensionless"
-            citations = "\n".join(f"- {cite(key)}" for key in kp_sources(organ))
+            citations = "\n".join(f"- {cite(key)}" for key in kp_sources(organ, method))
             objects += [
                 annotate(
                     Parameter(

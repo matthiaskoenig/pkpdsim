@@ -46,6 +46,22 @@ worker.onmessage = ({ data }) => {
 - `prepare(xml)` returns editable global parameter ids. Parameters need a literal value and cannot be targets of initial assignments or assignment rules.
 - `render({ BW: 70 })` sets finite initial values in model units. Each call starts from the original template. The caller is responsible for physiological ranges.
 - `rodgersRowland(request)` computes partition coefficients in tissue order. A [complete request](./kp.json) supplies the compound, reference blood data, constants and tissue composition.
+- `berezhkovskiy(request)` uses the modified Poulin and Theil method. Each `fractions` array and the `plasma` array give the water, neutral lipid and phospholipid volume fractions in that order.
+
+```js
+// Liver and adipose tissue, using Utsey 2020 reference fractions.
+const [liver, adipose] = builder.berezhkovskiy({
+  compound: "acid", pka: [4], logp: 2, fu: 0.1,
+  plasma: [0.95, 0.0035, 0.0023], plasma_ph: 7.4,
+  vo_slope: 1.115, vo_intercept: -1.35, binding_ratio: 0.5,
+  tissues: [
+    { adipose: false, fractions: [0.751, 0.0348, 0.0252] },
+    { adipose: true, fractions: [0.18, 0.79, 0.002] },
+  ],
+});
+```
+
+For both methods, supply the acidic pKa first and the basic pKa second for an ordinary ampholyte (`compound: "ampholyte"`, acidic > basic) or a zwitterion (`compound: "zwitterion"`, acidic < basic).
 
 The kernel rejects external definitions, DTD entities, documents larger than 32 MiB and XML trees exceeding one million nodes. Composition expansion has a 128 MiB work budget. Requests for parameter variants and tissue coefficients are limited to 1 MiB of JSON. These bounds apply to model data. Validate models before distribution and treat returned SBML as XML data. Use the Python archive writer for canonical formatting.
 

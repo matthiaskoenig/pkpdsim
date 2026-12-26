@@ -76,6 +76,12 @@ pub extern "C" fn pkpdsim_rodgers_rowland() -> u32 {
     execute(|json, _| kp::rodgers_rowland_json(json).map_err(|e| e.to_string()))
 }
 
+/// Compute modified Poulin and Theil partition coefficients in tissue order.
+#[unsafe(no_mangle)]
+pub extern "C" fn pkpdsim_berezhkovskiy() -> u32 {
+    execute(|json, _| kp::berezhkovskiy_json(json).map_err(|e| e.to_string()))
+}
+
 /// Address of the UTF-8 result or error message until the next call.
 #[unsafe(no_mangle)]
 pub extern "C" fn pkpdsim_output_ptr() -> *const u8 {
