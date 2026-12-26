@@ -53,6 +53,7 @@ jobs:
         python-version: "3.14"
     - name: Test the kernel and both bindings
       run: |
+        uv python install 3.14
         export PYO3_PYTHON="$(uv python find 3.14)"
         cargo fmt --all --check
         cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -284,6 +285,7 @@ jobs:
     - name: Build and verify the installed stable ABI wheel
       shell: bash
       run: |
+        uv python install 3.14
         args=()
         if [[ "$RUNNER_OS" == Linux ]]; then
           args=(--zig --compatibility manylinux_2_28)

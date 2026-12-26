@@ -125,7 +125,7 @@ FLATTENING_MODULES = (
     builder,
     flatten,
     sbml_cache,
-    importlib.import_module("pkpdsim_core.pkpdsim_core"),
+    importlib.import_module("pkpdsim_core"),
 )
 
 
