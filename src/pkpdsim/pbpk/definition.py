@@ -4,7 +4,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from typing import dataclass_transform
 
-from pkpdsim_core import PBPKDefinition as _NativeDefinition
 from sbmlutils.factory import Creator
 
 from pkpdsim.pbpk.adipose import Adipose
@@ -24,6 +23,7 @@ from pkpdsim.pbpk.subcellular import Subcellular
 from pkpdsim.pbpk.substance import Substance
 from pkpdsim.sbml.values import ModelParameter, Q
 from pkpdsim.species import Species
+from pkpdsim_core import PBPKDefinition as _NativeDefinition
 
 __all__ = ["PBPKDefinition", "Variants"]
 

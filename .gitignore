@@ -2,7 +2,9 @@
 __pycache__/
 *.pyc
 
-# packaging artifacts (hatchling builds into dist/)
+# packaging artifacts and editable PyO3 builds
+/src/pkpdsim_core*.so
+/src/pkpdsim_core*.pyd
 dist/
 *.egg-info/
 

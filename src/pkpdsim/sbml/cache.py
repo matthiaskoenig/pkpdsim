@@ -13,10 +13,11 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
 
-from pkpdsim_core import MAX_BYTES
 from sbmlutils.validation import ValidationOptions
 
 from pkpdsim import __version__
+from pkpdsim_core import MAX_BYTES
+from pkpdsim_core import __version__ as core_version
 
 # Increment when the flattening or cache protocol changes.
 _SCHEMA = 3
@@ -48,7 +49,7 @@ def cache_key(
         {
             "schema": _SCHEMA,
             "pkpdsim": __version__,
-            "pkpdsim-core": version("pkpdsim-core"),
+            "pkpdsim-core": core_version,
             "sbmlutils": version("sbmlutils"),
             "sbmlsim-core": version("sbmlsim-core"),
             "python-libsbml": version("python-libsbml"),

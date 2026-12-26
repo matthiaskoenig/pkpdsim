@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.17.1,<2"]
+build-backend = "maturin"
 
 [project]
 name = "pkpdsim"
-dynamic = ["version"]
+version = "0.82.0"
 description = "A library for physiologically based pharmacokinetic and pharmacodynamic (PBPK/PD) models in SBML."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -19,7 +19,6 @@ maintainers = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
@@ -35,7 +34,6 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    "pkpdsim-core>=0.1.0",
     "sbmlutils[antimony]>=0.31.0",
     "pymetadata>=0.10.0",
     "sbmlsim[reports]>=0.89.0",
@@ -101,11 +99,13 @@ Issues = "https://github.com/matthiaskoenig/pkpdsim/issues"
 Changelog = "https://github.com/matthiaskoenig/pkpdsim/tree/develop/release-notes"
 Download = "https://pypi.org/project/pkpdsim"
 
-[tool.hatch.version]
-path = "./src/pkpdsim/__init__.py"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/pkpdsim"]
+[tool.maturin]
+manifest-path = "crates/python/Cargo.toml"
+module-name = "pkpdsim_core"
+python-source = "src"
+python-packages = ["pkpdsim"]
+features = ["pyo3/extension-module"]
+locked = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -127,5 +127,13 @@ allowed-unresolved-imports = ["cairosvg"]
 [tool.ty.terminal]
 error-on-warning = true
 
-[tool.uv.sources]
-pkpdsim-core = { path = "crates/python" }
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "crates/**/Cargo.toml" },
+    { file = "crates/**/*.rs" },
+    { file = "src/**/*.pyi" },
+    { file = "src/pkpdsim/__init__.py" },
+]

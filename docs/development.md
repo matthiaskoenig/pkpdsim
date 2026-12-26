@@ -110,7 +110,7 @@ tox takes the interpreters of uv only (`uv_python_preference = only-managed` in 
 
 ## Native model construction
 
-The Cargo workspace contains the portable kernel in `crates/core`, the PyO3 module in `crates/python` and the import-free browser module in `crates/wasm`. The local uv source builds `pkpdsim-core` with maturin. Released wheels of `pkpdsim` depend on the separately distributed core. Release the matching core package before publishing a dependent pkpdsim release.
+The Cargo workspace contains the portable kernel in `crates/core`, the PyO3 module in `crates/python` and the import-free browser module in `crates/wasm`. Maturin builds the PyO3 extension `pkpdsim_core` into every `pkpdsim` wheel. The Python and Rust code travel together, including in the source distribution. A source build needs the Rust toolchain from `rust-toolchain.toml`.
 
 ```bash
 uv sync --locked --extra dev
@@ -118,12 +118,12 @@ export PYO3_PYTHON="$(uv python find 3.14)"
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-uv build crates/python
+uv build
 node js/build.mjs
 node --test js/test/*.test.mjs
 ```
 
-Use `uv sync --extra dev --reinstall-package pkpdsim-core` for a forced rebuild. To try the checkout in a pkdb_models environment before a core release, install the two local wheels together in an isolated environment.
+Use `uv sync --extra dev --reinstall-package pkpdsim` for a forced rebuild. To try the checkout in a pkdb_models environment before a release, install the local wheel in an isolated environment.
 
 The Rust `PBPKDefinition` owns the 28 fields of a definition. The Python declaration supplies the field types, documentation and dataclass metadata so that `dataclasses.replace` and existing pkdb_models factories keep their interface. The bindings preserve the original nested objects, including custom organs and fitted uncertainties. Rust handles construction, coupling, parameter lookup, and definition checks. It calls the specialist Python modules for checks that need the database, organ implementations or symbol resolution.
 
@@ -296,7 +296,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 2. write the release notes for the version in `release-notes/x.y.z.md`
 3. make sure everything passes: `tox run-parallel` (the whole suite on python 3.14 and 3.15, the tests marked `slow` included, and `ty`; about 8 minutes on 20 cores with the build cache of an earlier run of tox, see [Testing](#testing)), `ruff check`
 4. check the version bump: `uvx bump-my-version bump [dev|major|minor|patch] --dry-run -vv`. A development version (`x.y.z.devN`) is finalized with `uvx bump-my-version bump dev`, which drops the `.devN` suffix (`0.2.0.dev0` becomes `0.2.0`); `major`, `minor` and `patch` start the next development cycle instead (`0.2.0.dev0` becomes `1.0.0.dev0`, `0.3.0.dev0`, `0.2.1.dev0`). `develop` stays at the version of the last release, so the release of the next version is usually one bump to it, `uvx bump-my-version bump --new-version x.y.z` (`0.65.0` becomes `0.66.0`), instead of `minor` and then `dev`
-5. bump the version: `uvx bump-my-version bump --new-version x.y.z` (or `bump [dev|major|minor|patch]`), which updates `src/pkpdsim/__init__.py`, `CITATION.cff`, `tests/test_package.py` and `.bumpversion.toml` (its own `current_version`) and commits. Use `--new-version x.y.z` to release from a released version, `dev` to release the current development version and `major|minor|patch` to open the next one. It does not create the tag; a squash or rebase merge would rewrite the commit and leave the tag behind on a commit which is not part of `develop`
+5. bump the version: `uvx bump-my-version bump --new-version x.y.z` (or `bump [dev|major|minor|patch]`), which updates `src/pkpdsim/__init__.py`, `pyproject.toml`, `CITATION.cff`, `tests/test_package.py` and `.bumpversion.toml` (its own `current_version`) and commits. Run `uv lock` and commit the updated lock. Use `--new-version x.y.z` to release from a released version, `dev` to release the current development version and `major|minor|patch` to open the next one. It does not create the tag; a squash or rebase merge would rewrite the commit and leave the tag behind on a commit which is not part of `develop`
 6. push the branch, open the pull request against `develop` and merge it once the checks are green
 7. wait until the `CI-CD` run of the push of the merge to `develop` is green (it runs the full matrix, all shares of macos included, every job under 5 minutes), then tag the merged commit on `develop` and push the tag:
 

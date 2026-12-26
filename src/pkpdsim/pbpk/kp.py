@@ -60,7 +60,6 @@ from functools import cache
 from typing import Any
 
 import pkpdsim_core
-
 from pkpdsim.pbpk.data import load
 from pkpdsim.pbpk.organs import Organ
 from pkpdsim.pbpk.physiology import Sex, reference_hematocrit
