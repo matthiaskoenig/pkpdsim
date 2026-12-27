@@ -1272,7 +1272,7 @@ def _parameter_problems(
     observer of the library, the submodel or the model definition of an
     organ or a PD component) would be defined twice, and so would the id of
     an observer of the definition (added after the body); a local id of an
-    organ which is no input under the same id (`Vti`, `<process>_Vmax`, the
+    organ which is no input under the same id (`Vtissue`, `<process>_Vmax`, the
     liver's `fimp_<protein>`) is what a custom reaction of the organ reads
     instead of the parameter.
 
@@ -2339,11 +2339,11 @@ class _Top:
                         _SBO_PARAMETER,
                         f"Exchange between {between} per litre of tissue, "
                         + (
-                            f"`{ids.kslow(s.sid)}*Vti*(({ids.bmax_slow(s.sid)} - "
+                            f"`{ids.kslow(s.sid)}*Vtissue*(({ids.bmax_slow(s.sid)} - "
                             f"Cslow)*{source}/{ids.kd_slow(s.sid)} - Cslow)`, the "
                             "dissociation rate `koff` of the binding"
                             if pool.saturable
-                            else f"`{ids.kslow(s.sid)}*Vti*({ids.kp_slow(s.sid)}*"
+                            else f"`{ids.kslow(s.sid)}*Vtissue*({ids.kp_slow(s.sid)}*"
                             f"{source} - Cslow)`"
                         )
                         + ", so it follows the tissue volume of the "
@@ -3292,7 +3292,7 @@ def _scope_port_metaids(md: ModelDefinition) -> None:
 
     The port of an element is `<id>_port`, and sbmlutils gives a port the
     metaid of its id; a metaid is unique in the whole document, so the ports
-    of two organs with the same local ids (`Vpl_port`) would collide. The
+    of two organs with the same local ids (`Vplasma_port`) would collide. The
     metaid is prefixed with the id of the model definition, the port ids, to
     which the replacements refer, stay. The same holds for the metaid of an
     annotated element (`meta_<id>` by default), which is prefixed as well.

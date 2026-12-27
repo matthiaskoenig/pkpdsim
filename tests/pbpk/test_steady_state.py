@@ -212,7 +212,7 @@ def test_the_steady_state_of_the_organs_is_stationary(
     assert r[f"[MU__Cpl_{S}]"] > r[f"[Car_{S}]"] > r[f"[KI__Cpl_{S}]"]
     assert r[f"[Car_{S}]"] == pytest.approx(r[ids.baseline(S)], rel=1e-12)
     for organ in (Organ.MUSCLE, Organ.LIVER):
-        volume = r[ids.flat(organ, "Vti")]
+        volume = r[ids.flat(organ, "Vtissue")]
         expected = ss.tissue_volume(organ, variants=STANDARD)
         assert _evaluate(r, expected) == pytest.approx(volume, rel=1e-12)
 

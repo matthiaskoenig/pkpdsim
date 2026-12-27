@@ -331,7 +331,12 @@ def test_functional_fraction_scales_capacity(tmp_path: Path) -> None:
     for f in (1.0, 0.5):
         r = _load(person, f_functional=f)
         r["[LI__Cti_drg]"] = 0.001
-        values[f] = (r["LI__DRG2M"], r["LI__Vti"], r["LI__Vpl"], r["LI__PS_drg"])
+        values[f] = (
+            r["LI__DRG2M"],
+            r["LI__Vtissue"],
+            r["LI__Vplasma"],
+            r["LI__PS_drg"],
+        )
     rate, vti, vpl, ps = values[0.5]
     assert rate == pytest.approx(0.5 * values[1.0][0], rel=1e-12)
     assert vti == pytest.approx(0.5 * values[1.0][1], rel=1e-12)

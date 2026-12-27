@@ -1033,7 +1033,7 @@ wheels = [
 
 [[package]]
 name = "pkpdsim"
-version = "0.82.1"
+version = "0.83.0"
 source = { editable = "." }
 dependencies = [
     { name = "contourpy" },

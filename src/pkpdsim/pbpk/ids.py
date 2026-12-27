@@ -519,7 +519,7 @@ permeability-limited mucosa is normalised (`PS_mu_ref_<s>`); an intestine whose
 whole mucosa is that of the small intestine (the single lumen) uses
 `Vmu_total`."""
 WALL_FRACTION = "f_wall"
-"""The local fraction of the intestinal tissue without the mucosa, `1 - Vmu_total/Vti`."""
+"""The local fraction of the intestinal tissue without the mucosa, `1 - Vmu_total/Vtissue`."""
 F_MUCOSA_VOLUME = "f_mucosa_volume"
 """The local fraction of the intestinal tissue which is mucosa."""
 F_MUCOSA_FLOW = "f_mucosa_flow"
@@ -849,9 +849,19 @@ def portal_conductance(lobe: str) -> str:
     return f"g_po_{lobe}"
 
 
+_COMPARTMENT_IDS = {
+    Part.PLASMA: "Vplasma",
+    Part.BLOOD_CELLS: "Verythrocytes",
+    Part.INTERSTITIAL: "Vinterstitial",
+    Part.INTRACELLULAR: "Vcell",
+    Part.TISSUE: "Vtissue",
+    Part.ORGAN: "Vorgan",
+}
+
+
 def compartment(part: Part, zone: str | None = None) -> str:
-    """The local id of a compartment of an organ, `Vpl`; of a zone `Vpl_z1`."""
-    return _zoned(f"V{part.value}", zone)
+    """The local id of a compartment of an organ, `Vplasma`; of a zone `Vplasma_z1`."""
+    return _zoned(_COMPARTMENT_IDS[part], zone)
 
 
 def membrane(side: Membrane, site: str | None = None) -> str:
@@ -943,10 +953,10 @@ def plasma_capacity(s: str, zone: str | None = None) -> str:
     """The local id of the compartment of `Cpl_<s>` with erythrocytes in equilibrium.
 
     The vascular volume of the organ times the blood to plasma ratio,
-    `Vpl_<s>` (of a zone `Vpl_z1_<s>`): the plasma species then holds the
+    `Vplasma_<s>` (of a zone `Vplasma_z1_<s>`): the plasma species then holds the
     amount of the blood.
     """
-    return _zoned(f"V{Part.PLASMA.value}", zone, s)
+    return f"{compartment(Part.PLASMA, zone)}_{s}"
 
 
 def vascular_fraction(organ: Organ) -> str:
@@ -977,7 +987,7 @@ def tissue_volume_total_ref(s: str) -> str:
 
     The tissue volume of the reference individual summed over the organs
     whose exchange is a share of `ftissue_<s>`; the exchange of an organ is
-    `ftissue_<s> * Vti_o / Vti_total_ref_<s>`, so it scales with the individual.
+    `ftissue_<s> * Vtissue_o / Vti_total_ref_<s>`, so it scales with the individual.
     """
     return f"Vti_total_ref_{s}"
 
@@ -1021,7 +1031,7 @@ def kps(s: str) -> str:
 def slow_species(s: str) -> str:
     """The local id of the slow pool of `s` in the tissue of an organ, `Cslow_<s>`.
 
-    A concentration in the tissue compartment `Vti` (`SlowPool`), exposed to
+    A concentration in the tissue compartment `Vtissue` (`SlowPool`), exposed to
     the observers as `C<o>_slow_<s>` (`organ_species`).
     """
     return f"Cslow_{s}"
@@ -1106,7 +1116,7 @@ def organ_element(organ: Organ, local: str) -> str:
     constant), a compartment, or a species which a custom reaction brings
     under an id of its own, which a PD component or an observer reads: the
     organ exposes it as an output, which replaces this parameter of the top
-    model, `<id>_<o>`: `gamma_li` of `LI__gamma`, `Vic_li` of `LI__Vic`,
+    model, `<id>_<o>`: `gamma_li` of `LI__gamma`, `Vcell_li` of `LI__Vcell`,
     `glc6p_li` of `LI__glc6p`.
     """
     return f"{local}_{organ.value}"
@@ -1534,13 +1544,13 @@ def mucosa_unbound(s: str, seg: str | None = None) -> str:
 
 
 def wall_compartment(part: Part) -> str:
-    """The local id of a tissue compartment of the intestinal wall without the mucosa, `Vti_wall`.
+    """The local id of a tissue compartment of the intestinal wall without the mucosa, `Vtissue_wall`.
 
     The compartment of the tissue species of a substance with mucosa species:
     the mucosa is carved out of the wall, so the capacity of the intestine
     stays that of the wall without mucosa.
     """
-    return f"V{part.value}_wall"
+    return f"{compartment(part)}_wall"
 
 
 def mucosa_volume(seg: str | None = None) -> str:

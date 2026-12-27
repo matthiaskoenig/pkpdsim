@@ -1,7 +1,7 @@
 """Tests of the subcellular compartments of the cells of an organ.
 
 `Subcellular(organ, organelle, fraction)` gives an organ the compartment of
-an organelle (`Vmito = f_mito_li * Vic`) and the cytosol (`Vcyto`, the cell
+an organelle (`Vmito = f_mito_li * Vcell`) and the cytosol (`Vcyto`, the cell
 without its declared organelles), annotated with their terms of the Gene
 Ontology; the species of the custom reactions are located in them and a
 custom reaction between them is the transport across the membrane of the
@@ -78,7 +78,7 @@ def _network() -> list[CustomReaction]:
             Organ.LIVER,
             Part.TISSUE,
             "Cti_drg -> pyr",
-            "PYRFORM_k * Vti * Cti_drg",
+            "PYRFORM_k * Vtissue * Cti_drg",
             parameters=[_k("PYRFORM_k")],
             species=[_pool("pyr", "Vcyto")],
             name="pyruvate formation",
@@ -136,7 +136,7 @@ def _amounts(r: CoreRunner, zones: tuple[str | None, ...] = (None,)) -> float:
 
 
 def test_the_organelle_is_a_share_of_the_cells(tmp_path: Path) -> None:
-    """`Vmito = f_mito_li * Vic` and `Vcyto = Vic - Vmito`, for every individual.
+    """`Vmito = f_mito_li * Vcell` and `Vcyto = Vcell - Vmito`, for every individual.
 
     The fraction is a constant of the top model, so a change before the
     simulation moves the volumes; the cells are unchanged by their
@@ -149,7 +149,7 @@ def test_the_organelle_is_a_share_of_the_cells(tmp_path: Path) -> None:
     assert ids.organelle_volume(Organelle.CYTOSOL, "z1") == "Vcyto_z1"
     for changes, f in (({}, F_MITO), ({fraction: 0.3, "BW": 100.0}, 0.3)):
         r = individual(path, **changes)
-        cells = r[_li("Vic")]
+        cells = r[_li("Vcell")]
         assert cells > 0
         assert r[fraction] == f
         assert r[_li("Vmito")] == pytest.approx(f * cells, rel=1e-12)
@@ -215,7 +215,7 @@ def test_the_pools_of_the_organelles_keep_the_mass(
         # the mitochondria follow the cytosol, which the drug still fills
         assert mito == pytest.approx(cyto, rel=1e-2)
         assert r[_li("Vmito" + suffix)] == pytest.approx(
-            F_MITO * r[_li("Vic" + suffix)], rel=1e-12
+            F_MITO * r[_li("Vcell" + suffix)], rel=1e-12
         )
 
 
@@ -223,7 +223,7 @@ def test_the_zones_have_the_organelles_of_the_liver(tmp_path: Path) -> None:
     """The mitochondria of the zones sum to the share of the cells of the liver."""
     d = _definition("sub_zones", variants=_zonated())
     r = load(build(d, tmp_path))
-    cells = sum(r[_li(f"Vic_{z}")] for z in ZONES)
+    cells = sum(r[_li(f"Vcell_{z}")] for z in ZONES)
     mito = sum(r[_li(f"Vmito_{z}")] for z in ZONES)
     cyto = sum(r[_li(f"Vcyto_{z}")] for z in ZONES)
     assert mito == pytest.approx(F_MITO * cells, rel=1e-12)
@@ -244,14 +244,14 @@ def test_two_organelles_and_an_observer_of_them(tmp_path: Path) -> None:
         observers=[
             Observer(
                 "f_cyto",
-                f"{_li('Vcyto')} / {_li('Vic')}",
+                f"{_li('Vcyto')} / {_li('Vcell')}",
                 U.dimensionless,
                 "share of the cytosol in the cells of the liver",
             )
         ],
     )
     r = load(build(d, tmp_path))
-    cells = r[_li("Vic")]
+    cells = r[_li("Vcell")]
     assert r[_li("Ver")] == pytest.approx(0.1 * cells, rel=1e-12)
     assert r[_li("Vcyto")] == pytest.approx(0.7 * cells, rel=1e-12)
     assert r["f_cyto"] == pytest.approx(0.7, rel=1e-12)

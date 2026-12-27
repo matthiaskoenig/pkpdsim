@@ -77,7 +77,7 @@ def test_a_lobed_liver_keeps_every_readout_of_the_body(tmp_path: Path) -> None:
     """The body reads what it read before: the lobes add names and remove none.
 
     The elements inside the liver do change, as they do with the zones: a
-    lobed liver has no single `Vti` or `Cu_ti_<s>` of the whole organ, it has
+    lobed liver has no single `Vtissue` or `Cu_ti_<s>` of the whole organ, it has
     one per lobe, exactly as a zonated liver has one per zone. What may not
     change is what leaves the organ, which is the top model.
     """

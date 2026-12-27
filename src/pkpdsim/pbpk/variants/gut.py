@@ -488,7 +488,7 @@ class GutBuilder(LumenBuilder):
 
         A substance with mucosa species has its tissue species in the wall
         without the mucosa (`V<part>_wall`): the tissue parts times
-        `f_wall = 1 - Vmu_total/Vti`, the flow-limited organ `Vor - Vmu_total`,
+        `f_wall = 1 - Vmu_total/Vtissue`, the flow-limited organ `Vorgan - Vmu_total`,
         so that wall and mucosa together have the capacity of the wall of a
         substance without mucosa.
         """
@@ -557,7 +557,7 @@ class GutBuilder(LumenBuilder):
             U.dimensionless,
             f"organ to plasma coefficient {s.sid}",
             "Organ to plasma coefficient of the flow-limited wall without the "
-            "mucosa: wall and mucosa together hold `(Vpl + Vbc*Kbc + Vti*Kp)*Cpl`.",
+            "mucosa: wall and mucosa together hold `(Vplasma + Verythrocytes*Kbc + Vtissue*Kp)*Cpl`.",
             kind="partition",
         )
 

@@ -259,7 +259,7 @@ def _standard() -> PBPKDefinition:
                 species=[
                     Species(
                         "Cbound_sec",
-                        "Vic",
+                        "Vcell",
                         initialConcentration=0.0,
                         substanceUnit=U.mmole,
                         hasOnlySubstanceUnits=False,
@@ -551,7 +551,7 @@ def test_the_intracellular_space_of_the_liver_is_its_pbpko_term(
     """
     built = build(reference_definition(), tmp_path)
     model = libsbml.readSBMLFromFile(str(built.flat_path)).getModel()
-    compartment = model.getCompartment("LI__Vic")
+    compartment = model.getCompartment("LI__Vcell")
     assert compartment is not None
     resources = _resources(compartment)
     assert "https://bioregistry.io/PBPKO:02011" in resources, resources

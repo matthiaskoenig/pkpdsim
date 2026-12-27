@@ -3,11 +3,11 @@
 A substance whose terminal phase is the slow release from a deep
 compartment of the tissues (a marker of the extracellular volume, a contrast
 agent in the days after a dose) has in each organ of the pool the species
-`Cslow_<s>` in the tissue compartment `Vti` and its exchange with the merged
+`Cslow_<s>` in the tissue compartment `Vtissue` and its exchange with the merged
 tissue (`source=Part.TISSUE`, the default),
 
 ```
-J_slow_<s>: Cti_<s> <-> Cslow_<s> = kslow_<s> * Vti * (Kpslow_<s> * Cti_<s> - Cslow_<s>)
+J_slow_<s>: Cti_<s> <-> Cslow_<s> = kslow_<s> * Vtissue * (Kpslow_<s> * Cti_<s> - Cslow_<s>)
 ```
 
 or with the plasma of the organ (`source=Part.PLASMA`), in parallel with the
@@ -15,7 +15,7 @@ merged tissue: a deep extracellular space which the substance reaches
 through the capillary wall, not through the fast interstitium,
 
 ```
-J_slow_<s>: Cpl_<s> <-> Cslow_<s> = kslow_<s> * Vti * (Kpslow_<s> * Cpl_<s> - Cslow_<s>)
+J_slow_<s>: Cpl_<s> <-> Cslow_<s> = kslow_<s> * Vtissue * (Kpslow_<s> * Cpl_<s> - Cslow_<s>)
 ```
 
 with the exchange `kslow_<s>` per litre of tissue (1/min) in both forms, so
@@ -36,7 +36,7 @@ binding to `Bmaxslow_<s>` sites with `kon = koff/Kdslow_<s>`,
 
 ```
 J_slow_<s>: Cti_<s> <-> Cslow_<s>
-  = kslow_<s> * Vti * ((Bmaxslow_<s> - Cslow_<s>) * Cti_<s> / Kdslow_<s> - Cslow_<s>)
+  = kslow_<s> * Vtissue * ((Bmaxslow_<s> - Cslow_<s>) * Cti_<s> / Kdslow_<s> - Cslow_<s>)
 ```
 
 with `kslow_<s>` the dissociation rate `koff` (1/min), the capacity

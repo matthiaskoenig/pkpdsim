@@ -527,6 +527,9 @@ class StandardBuilder(OrganBuilder):
         """
         built = {p for parts in self.ctx.parts.values() for p in built_parts(parts)}
         v, f_vas = self.v, self.f_vas
+        cell_name = (
+            "hepatocytes" if self.organ is Organ.LIVER else "intracellular space"
+        )
         volumes: list[tuple[Part, str, str, str]] = []
         if Part.PLASMA in built:
             volumes.append(
@@ -534,14 +537,14 @@ class StandardBuilder(OrganBuilder):
             )
         if Part.BLOOD_CELLS in built:
             volumes.append(
-                (Part.BLOOD_CELLS, f"{v} * {f_vas} * {self.hct}", "blood cells", "")
+                (Part.BLOOD_CELLS, f"{v} * {f_vas} * {self.hct}", "erythrocytes", "")
             )
         if Part.INTERSTITIAL in built:
             volumes.append(
                 (
                     Part.INTERSTITIAL,
                     self._functional(f"{v} * {self.f_int}"),
-                    "interstitium",
+                    "interstitial fluid",
                     self._functional_text(),
                 )
             )
@@ -549,7 +552,7 @@ class StandardBuilder(OrganBuilder):
                 (
                     Part.INTRACELLULAR,
                     self._functional(f"{v} * ({ONE} - {f_vas} - {self.f_int})"),
-                    "intracellular space",
+                    cell_name,
                     self._functional_text(),
                 )
             )
@@ -570,7 +573,7 @@ class StandardBuilder(OrganBuilder):
                 (
                     Part.INTRACELLULAR,
                     self._functional(f"{v} * ({ONE} - {f_vas} - {self.f_int})"),
-                    "intracellular space",
+                    cell_name,
                     self._functional_text(),
                 )
             )
@@ -591,7 +594,7 @@ class StandardBuilder(OrganBuilder):
     def _subcellular(self, zone: str | None) -> None:
         """The compartments of the declared organelles of the cells (of a zone) and the cytosol.
 
-        An organelle has its share `f_<organelle>_<o>` of the cells `Vic`, the
+        An organelle has its share `f_<organelle>_<o>` of the cells `Vcell`, the
         cytosol is the cell without them; each is annotated with its term
         of the Gene Ontology (`ORGANELLES`).
         """
@@ -649,7 +652,7 @@ class StandardBuilder(OrganBuilder):
                 self._compartment(
                     ids.plasma_capacity(s.sid, zone),
                     self._share(f"{self.v} * {self.f_vas} * {self._bp(s)}", zone),
-                    f"plasma-equivalent capacity V*f_vas*BP of {s.sid},",
+                    f"plasma-equivalent capacity V*f_vas*BP of {s.sid}",
                     CAPACITY,
                     zone=zone,
                     kind="capacity",
@@ -822,8 +825,8 @@ class StandardBuilder(OrganBuilder):
     def _k_organ(self, s: Substance, parts: Parts) -> str:
         """The organ to plasma coefficient of the flow-limited organ.
 
-        `K_or = (Vpl + Vbc*Kbc + Vti*Kp)/V`; the blood cells hold the substance
-        only with erythrocytes in equilibrium, `Vpl + Vbc*Kbc = V*f_vas*BP`.
+        `K_or = (Vplasma + Verythrocytes*Kbc + Vtissue*Kp)/V`; the blood cells hold the substance
+        only with erythrocytes in equilibrium, `Vplasma + Verythrocytes*Kbc = V*f_vas*BP`.
         """
         kp = self._kp(s)
         assert kp is not None
@@ -837,7 +840,7 @@ class StandardBuilder(OrganBuilder):
             U.dimensionless,
             f"organ to plasma coefficient {s.sid}",
             "Organ to plasma coefficient of the flow-limited organ, "
-            "`(Vpl + Vbc*Kbc + Vti*Kp)/V`: the organ is in equilibrium with the "
+            "`(Vplasma + Verythrocytes*Kbc + Vtissue*Kp)/V`: the organ is in equilibrium with the "
             f"plasma leaving it. {self._functional_text()}".rstrip(),
             kind="partition",
         )
@@ -1104,7 +1107,7 @@ class StandardBuilder(OrganBuilder):
     def _blood_cells(self, s: Substance, zone: str | None = None) -> None:
         """The exchange between plasma and kinetic blood cells (of a zone).
 
-        `kex_bc * Vbc * (Cpl - Cbc/Kbc)`: the blood cells approach `Kbc*Cpl`
+        `kex_bc * Verythrocytes * (Cpl - Cbc/Kbc)`: the blood cells approach `Kbc*Cpl`
         with the rate `kex_bc/Kbc`.
         """
         kbc = self._input(
@@ -1129,7 +1132,7 @@ class StandardBuilder(OrganBuilder):
     def _ps(self, s: Substance) -> str:
         """The passive exchange between plasma and tissue of a substance in the organ.
 
-        `PS = ftissue * Vti/Vti_total_ref`, the share of the whole-body exchange
+        `PS = ftissue * Vtissue/Vti_total_ref`, the share of the whole-body exchange
         by the tissue volume relative to the tissue volume of the reference
         individual (so the exchange scales with the individual), or the value
         of the organ (`ps` of the Kp): per litre of organ `PS = kps * V<o>`
@@ -1424,8 +1427,8 @@ class StandardBuilder(OrganBuilder):
     def _slow_pools(self) -> None:
         """The slow pools of the organ: `Cslow_<s>` in the tissue and its exchange.
 
-        `kslow_<s>*Vti*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue, or
-        `kslow_<s>*Vti*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)` with the plasma of
+        `kslow_<s>*Vtissue*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue, or
+        `kslow_<s>*Vtissue*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)` with the plasma of
         the organ (`SlowPool.source`), with the constants of the top model;
         the pool of an endogenous substance starts at its equilibrium,
         `Kpslow_<s>*Kp*baseline_<s>` (the plasma: `Kpslow_<s>*baseline_<s>`),
@@ -1434,7 +1437,7 @@ class StandardBuilder(OrganBuilder):
 
         A saturable pool (`SlowPool.capacity`, `SlowPool.kd`) binds to a
         finite number of sites instead,
-        `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
+        `kslow_<s>*Vtissue*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
         Cslow_<s>)`, the mass action binding whose equilibrium is the
         Langmuir isotherm `Bmaxslow_<s>*Cti_<s>/(Kdslow_<s> + Cti_<s>)`; its
         start is that isotherm of the start of its source.

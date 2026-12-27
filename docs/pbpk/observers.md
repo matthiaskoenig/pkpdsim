@@ -211,7 +211,7 @@ A PD component reads the elements of the top model through its input ports (`PDC
 | the rate of a reaction | `<reaction>` (`DRG2M`, `J_ic_<s>`) | `J_<o>_<reaction>` (`J_li_DRG2M`) | mmole/min |
 | a species of a custom reaction under an id of its own | `<id>` (`glc6p`, `GLUT4_membrane`) | `<id>_<o>` (`glc6p_li`) | mM, an amount in its unit |
 | a parameter: the variable of a rule of a custom reaction, a constant of the organ or of a reaction | `<id>` (`gamma`, `DRG2M_Vmax`) | `<id>_<o>` (`gamma_li`) | of the parameter |
-| a compartment | `V<part>` (`Vic`, `Vlumen_st` of the intestine) | `V<part>_<o>` (`Vic_li`, `Vlumen_st_gu`) | litre |
+| a compartment | `V<compartment>` (`Vcell`, `Vlumen_st` of the intestine) | `V<compartment>_<o>` (`Vcell_li`, `Vlumen_st_gu`) | litre |
 
 The element keeps its id in the flat model (`LI__Cic_ged`), the flat model has one assignment rule more, in the liver:
 

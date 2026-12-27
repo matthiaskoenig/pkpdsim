@@ -366,7 +366,7 @@ def test_pd_input_of_a_species_outside_the_id_scheme(
     local = "Xpool_drg"
     pool = Species(
         local,
-        "Vti",
+        "Vtissue",
         initialConcentration=0.0,
         substanceUnit=U.mmole,
         hasOnlySubstanceUnits=amount,

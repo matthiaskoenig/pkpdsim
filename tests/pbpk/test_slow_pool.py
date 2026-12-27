@@ -99,11 +99,11 @@ def test_every_organ_of_the_pool_has_its_species_and_exchange(tmp_path: Path) ->
         sid = ids.flat(organ, ids.slow_species("drg"))
         species = model.getSpecies(sid)
         assert species is not None, sid
-        assert species.getCompartment() == ids.flat(organ, "Vti")
+        assert species.getCompartment() == ids.flat(organ, "Vtissue")
         assert not species.getHasOnlySubstanceUnits()
         rid = ids.flat(organ, ids.slow_reaction("drg"))
         assert reaction_formula(result.flat_path, rid) == (
-            f"kslow_drg * {ids.flat(organ, 'Vti')} * (Kpslow_drg * "
+            f"kslow_drg * {ids.flat(organ, 'Vtissue')} * (Kpslow_drg * "
             f"{ids.flat(organ, 'Cti_drg')} - {sid})"
         )
     assert model.getSpecies(ids.flat(Organ.LIVER, ids.slow_species("drg"))) is None
@@ -134,10 +134,10 @@ def test_the_pool_keeps_the_mass(tmp_path: Path) -> None:
 
 
 def test_the_exchange_scales_with_the_tissue_volume(tmp_path: Path) -> None:
-    """`k*Vti*(kp*Cti - Cslow)`: the rate follows the tissue of the individual."""
+    """`k*Vtissue*(kp*Cti - Cslow)`: the rate follows the tissue of the individual."""
     path = build(with_pool(pool()), tmp_path).flat_path
     cti = ids.flat(Organ.MUSCLE, ids.species(Part.TISSUE, "drg"))
-    vti = ids.flat(Organ.MUSCLE, "Vti")
+    vti = ids.flat(Organ.MUSCLE, "Vtissue")
     rid = ids.flat(Organ.MUSCLE, ids.slow_reaction("drg"))
     rates, volumes = [], []
     person = individuals(path)
@@ -307,15 +307,15 @@ def test_the_pool_exchanges_with_the_tissue_by_default() -> None:
 
 
 def test_a_plasma_pool_exchanges_with_the_plasma_of_the_organ(tmp_path: Path) -> None:
-    """`k*Vti*(kp*Cpl - Cslow)`: the pool in the tissue volume, fed from the plasma."""
+    """`k*Vtissue*(kp*Cpl - Cslow)`: the pool in the tissue volume, fed from the plasma."""
     result = build(with_pool(pool(source=Part.PLASMA)), tmp_path)
     model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
     for organ in (Organ.MUSCLE, Organ.SKIN):
         sid = ids.flat(organ, ids.slow_species("drg"))
-        assert model.getSpecies(sid).getCompartment() == ids.flat(organ, "Vti")
+        assert model.getSpecies(sid).getCompartment() == ids.flat(organ, "Vtissue")
         rid = ids.flat(organ, ids.slow_reaction("drg"))
         assert reaction_formula(result.flat_path, rid) == (
-            f"kslow_drg * {ids.flat(organ, 'Vti')} * (Kpslow_drg * "
+            f"kslow_drg * {ids.flat(organ, 'Vtissue')} * (Kpslow_drg * "
             f"{ids.flat(organ, 'Cpl_drg')} - {sid})"
         )
         reaction = model.getReaction(rid)
@@ -443,7 +443,7 @@ def test_a_saturable_pool_writes_its_capacity_and_its_affinity(
 
 
 def test_a_saturable_pool_binds_by_mass_action(tmp_path: Path) -> None:
-    """Its exchange is `kslow*Vti*((Bmaxslow - Cslow)*Cti/Kdslow - Cslow)`."""
+    """Its exchange is `kslow*Vtissue*((Bmaxslow - Cslow)*Cti/Kdslow - Cslow)`."""
     model = build(with_pool(saturable()), tmp_path).flat_path
     doc = libsbml.readSBMLFromFile(str(model))
     sbml = doc.getModel()

@@ -21,7 +21,7 @@ last one into the venous pool; the portosystemic shunt `f_shunt` bypasses
 all zones and the functional fraction `f_functional` scales the tissue of
 every zone and the capacity of every process, as in the standard liver. The
 species, compartments, unbound concentrations (observers), exchanges and
-processes of a zone carry the zone in their ids: `Cpl_z1_<s>`, `Vti_z1`,
+processes of a zone carry the zone in their ids: `Cpl_z1_<s>`, `Vtissue_z1`,
 `Cu_ti_z1_<s>`, `J_ti_z1_<s>`, `DRG2M_z1`.
 
 Every metabolism and transport of the liver is placed into every zone

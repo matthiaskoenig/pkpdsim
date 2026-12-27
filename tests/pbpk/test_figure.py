@@ -168,7 +168,7 @@ def seven_substances() -> PBPKDefinition:
             Organ.MUSCLE,
             Part.TISSUE,
             "Cti_cr -> Cti_crtn",
-            "k_cr2crtn * Vti * Cti_cr",
+            "k_cr2crtn * Vtissue * Cti_cr",
         ),
     ]
     return PBPKDefinition(

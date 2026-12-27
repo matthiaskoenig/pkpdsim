@@ -10,12 +10,12 @@ Every organ is a comp submodel built from the standard organ, unless the definit
 
 | part | compartment | volume | species | built for a substance |
 |---|---|---|---|---|
-| plasma | `Vpl` | `V<o>*f_vas*(1 - HCT)` | `Cpl_<s>` | always, but not in a flow-limited organ |
-| blood cells | `Vbc` | `V<o>*f_vas*HCT` | `Cbc_<s>` | with kinetic erythrocytes |
-| interstitial | `Vis` | `V<o>*f_int` | `Cis_<s>` | in the full form |
-| intracellular | `Vic` | `V<o>*(1 - f_vas - f_int)` | `Cic_<s>` | in the full form |
-| tissue | `Vti` | `V<o>*(1 - f_vas)` | `Cti_<s>` | in the merged tissue (interstitial and intracellular) |
-| organ | `Vor` | `V<o>` | `Cor_<s>` | in the flow-limited organ (vascular and tissue) |
+| plasma | `Vplasma` | `V<o>*f_vas*(1 - HCT)` | `Cpl_<s>` | always, but not in a flow-limited organ |
+| blood cells | `Verythrocytes` | `V<o>*f_vas*HCT` | `Cbc_<s>` | with kinetic erythrocytes |
+| interstitial | `Vinterstitial` | `V<o>*f_int` | `Cis_<s>` | in the full form |
+| intracellular | `Vcell` | `V<o>*(1 - f_vas - f_int)` | `Cic_<s>` | in the full form |
+| tissue | `Vtissue` | `V<o>*(1 - f_vas)` | `Cti_<s>` | in the merged tissue (interstitial and intracellular) |
+| organ | `Vorgan` | `V<o>` | `Cor_<s>` | in the flow-limited organ (vascular and tissue) |
 
 The liver with cells (a substance in the full form) exposes both hepatocyte membranes as compartments. `Vbaso` is the basolateral (sinusoidal) membrane between the interstitium and the cells. `Vapical` is the apical (canalicular) membrane between the cells and the bile. Passive exchange between interstitium and cells uses `Vbaso`. Custom reactions can name either membrane. These compartments are shared across zones and lobes.
 
@@ -24,12 +24,12 @@ The liver with cells (a substance in the full form) exposes both hepatocyte memb
 Every species is a concentration (mmole/l), every reaction an amount per time (mmole/min). The ids are local to the organ and prefixed by its submodel in the flat model (`MU__Cpl_api`); the inputs of the body keep the ids of the body (`Qmu`, `HCT`, `fu_api`, `Car_api`). The equations below are those of the muscle `mu` (`<o>`) for a substance `<s>`, copied from the generator; `tests/docs/test_pbpk_equations.py` builds toy models and checks every equation of this page against them.
 
 ```equations title="volumes of the parts"
-Vpl = V<o> * f_vas_<o> * (1 - HCT)
-Vbc = V<o> * f_vas_<o> * HCT
-Vis = V<o> * f_int_<o>
-Vic = V<o> * (1 - f_vas_<o> - f_int_<o>)
-Vti = V<o> * (1 - f_vas_<o>)
-Vor = V<o>
+Vplasma = V<o> * f_vas_<o> * (1 - HCT)
+Verythrocytes = V<o> * f_vas_<o> * HCT
+Vinterstitial = V<o> * f_int_<o>
+Vcell = V<o> * (1 - f_vas_<o> - f_int_<o>)
+Vtissue = V<o> * (1 - f_vas_<o>)
+Vorgan = V<o>
 ```
 
 ## Blood flows
@@ -47,7 +47,7 @@ With kinetic erythrocytes the blood cells flow alongside and exchange with the p
 ```equations title="blood cells (kinetic erythrocytes)"
 J_in_ar_bc_<s>: Car_bc_<s> -> Cbc_<s> = Q<o> * HCT * Car_bc_<s>
 J_out_bc_<s>: Cbc_<s> -> Cve_bc_<s> = Q<o> * HCT * Cout_bc_<s>
-J_bc_<s>: Cpl_<s> -> Cbc_<s> = kex_bc_<s> * Vbc * (Cpl_<s> - Cbc_<s> / Kbc_<s>)
+J_bc_<s>: Cpl_<s> -> Cbc_<s> = kex_bc_<s> * Verythrocytes * (Cpl_<s> - Cbc_<s> / Kbc_<s>)
 Cout_bc_<s> = Cbc_<s>
 ```
 
@@ -109,12 +109,12 @@ The water fractions of interstitium and plasma and the protein ratio of the inte
 
 ## Subcellular compartments
 
-The cells of an organ are one compartment, `Vic`, in which a substance distributes with the coefficient of the whole cell. A model of the metabolism of a cell separates the pools of its organelles: `PBPKDefinition(subcellular=[Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)])` declares an organelle of the cells of an organ with its share of the cell volume, the constant `f_<organelle>_<o>` of the top model (`f_mito_li`, which a scan or a fit changes). The organ then has the compartment of the organelle and the cytosol, the cell without its declared organelles:
+The cells of an organ are one compartment, `Vcell`, in which a substance distributes with the coefficient of the whole cell. A model of the metabolism of a cell separates the pools of its organelles: `PBPKDefinition(subcellular=[Subcellular(Organ.LIVER, Organelle.MITOCHONDRION, 0.2)])` declares an organelle of the cells of an organ with its share of the cell volume, the constant `f_<organelle>_<o>` of the top model (`f_mito_li`, which a scan or a fit changes). The organ then has the compartment of the organelle and the cytosol, the cell without its declared organelles:
 
 ```equations title="mitochondria and cytosol of the liver"
-Vic = Vli * (1 - f_vas_li - f_int_li) * f_functional
-Vmito = f_mito_li * Vic
-Vcyto = Vic - Vmito
+Vcell = Vli * (1 - f_vas_li - f_int_li) * f_functional
+Vmito = f_mito_li * Vcell
+Vcyto = Vcell - Vmito
 PYRTM: pyr -> pyr_mito = PYRTM_Vmax * Vmito / PYRTM_Km * (pyr - pyr_mito) / (1 + pyr / PYRTM_Km + pyr_mito / PYRTM_Km)
 ```
 
@@ -130,7 +130,7 @@ The organelles are those of `Organelle`, each annotated with its term of the cel
 | peroxisome | `per` | `Vper` | GO:0005777 |
 | Golgi apparatus | `golgi` | `Vgolgi` | GO:0005794 |
 
-The species of the library stay in the cell `Vic`, to which their partition coefficients refer. The species which a [custom reaction](chemistry.md#custom-reactions) brings name their compartment, and a custom reaction between two of them is the transport across the membrane of the organelle; `organelle` names the organelle as the place of the reaction (its compartment in the model), a reaction of the cells (`Part.INTRACELLULAR`):
+The species of the library stay in the cell `Vcell`, to which their partition coefficients refer. The species which a [custom reaction](chemistry.md#custom-reactions) brings name their compartment, and a custom reaction between two of them is the transport across the membrane of the organelle; `organelle` names the organelle as the place of the reaction (its compartment in the model), a reaction of the cells (`Part.INTRACELLULAR`):
 
 ```python
 from sbmlutils.factory import Species
@@ -181,7 +181,7 @@ pyruvate_carrier = CustomReaction(
 )
 ```
 
-The cells are built for the organelles even when no substance has the full form in the organ. The standard organs and the zonated liver build them, the zonated liver in every zone (`Vmito_z1 = f_mito_li * Vic_z1`, which the reaction of the zone reads, as it reads the species of every custom reaction of the liver in its zone); the nephron kidney and the intestine refuse them. The fractions of the organelles of an organ are in (0, 1) and leave a cytosol. The pools conserve the mass and follow the volume of the cells of the individual (`tests/pbpk/test_subcellular.py`). A substance of the library has no species in an organelle; a metabolite which the blood carries and which the mitochondria take up is a species of a custom reaction in the organelle, fed from `Cic_<s>`.
+The cells are built for the organelles even when no substance has the full form in the organ. The standard organs and the zonated liver build them, the zonated liver in every zone (`Vmito_z1 = f_mito_li * Vcell_z1`, which the reaction of the zone reads, as it reads the species of every custom reaction of the liver in its zone); the nephron kidney and the intestine refuse them. The fractions of the organelles of an organ are in (0, 1) and leave a cytosol. The pools conserve the mass and follow the volume of the cells of the individual (`tests/pbpk/test_subcellular.py`). A substance of the library has no species in an organelle; a metabolite which the blood carries and which the mitochondria take up is a species of a custom reaction in the organelle, fed from `Cic_<s>`.
 
 ## Kp and fu
 
@@ -197,7 +197,7 @@ J_in_po_pl_<s>: Cpo_<s> -> Cpl_<s> = (1 - f_shunt) * Qpo * (1 - HCT) * Cpo_<s>
 J_shunt_ar_pl_<s>: Car_<s> -> Cve_<s> = f_shunt * Qha * (1 - HCT) * Car_<s>
 J_shunt_po_pl_<s>: Cpo_<s> -> Cve_<s> = f_shunt * Qpo * (1 - HCT) * Cpo_<s>
 J_out_pl_<s>: Cpl_<s> -> Cve_<s> = (1 - f_shunt) * Qh * (1 - HCT) * Cout_<s>
-Vti = Vli * (1 - f_vas_li) * f_functional
+Vtissue = Vli * (1 - f_vas_li) * f_functional
 PS_<s> = ftissue_<s> * Vli * (1 - f_vas_li) * f_functional / Vti_total_ref_<s>
 ```
 

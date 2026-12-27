@@ -393,12 +393,12 @@ def chemistry_reference_definition(liver: str = "standard") -> PBPKDefinition:
                 Organ.MUSCLE,
                 Part.TISSUE,
                 "Cti_drg <-> Cdeep_drg",
-                "k_deep * Vti * (Cti_drg - Cdeep_drg)",
+                "k_deep * Vtissue * (Cti_drg - Cdeep_drg)",
                 parameters=[Parameter("k_deep", 1e-3, U.per_min)],
                 species=[
                     Species(
                         "Cdeep_drg",
-                        "Vti",
+                        "Vtissue",
                         initialConcentration=0.0,
                         substanceUnit=U.mmole,
                         hasOnlySubstanceUnits=False,
@@ -669,6 +669,10 @@ def assert_reference_sbml(result: BuildResult) -> None:
     The chemistry (standard and zonated), nephron and endogenous pairs
     were rebuilt with the active transport membrane compartments. Only the
     new surfaces and the corresponding reaction locations changed.
+    All twelve references were rebuilt with descriptive local compartment
+    ids and updated names for compartments and their initial assignments.
+    Apart from model history dates, reversing those renames reproduces
+    every line of the previous references.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

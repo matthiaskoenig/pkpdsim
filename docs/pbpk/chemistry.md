@@ -372,11 +372,11 @@ The chemistry is defined once per organ; the organ variant places it into its pa
 - the intestine places the processes of `Organ.SMALL_INTESTINE` into the mucosa of its segments by the relative expression of the protein times the mucosa volume (CYP3A4 of the data; any other protein by mucosa volume), see [Intestine and routes](intestine.md#mucosa);
 - the nephron kidney places an apical transport between the cells and the lumen of the proximal tubule.
 
-A custom reaction states its rate itself and the variants do not scale it. The zonated liver places it in every zone (`CUSTOM_z1`), with the species, compartments and observers of its zone (`pkpdsim.pbpk.placement.zone_ids`) and the species it brings itself under the id of the zone: a rate which is extensive in the volume of its part (`k*Vti_z1*Cti_z1_<s>`) keeps the rate of the whole liver, one stated for the whole organ (`k*Cti_<s>`) is then stated per zone. The constants of its rate law belong to the liver and are defined once. The other variants refuse it with an error which names the process: their parts are not those of the standard organ (the segments of the intestine, the tubule of the nephron kidney).
+A custom reaction states its rate itself and the variants do not scale it. The zonated liver places it in every zone (`CUSTOM_z1`), with the species, compartments and observers of its zone (`pkpdsim.pbpk.placement.zone_ids`) and the species it brings itself under the id of the zone: a rate which is extensive in the volume of its part (`k*Vtissue_z1*Cti_z1_<s>`) keeps the rate of the whole liver, one stated for the whole organ (`k*Cti_<s>`) is then stated per zone. The constants of its rate law belong to the liver and are defined once. The other variants refuse it with an error which names the process: their parts are not those of the standard organ (the segments of the intestine, the tubule of the nephron kidney).
 
 ## Custom reactions
 
-The constants of a custom reaction are its `parameters`: a `ModelParameter(sid, value, unit, name, notes, domain)` with its `domain` (the interval the model accepts for the constant, `NONNEGATIVE` for a rate; `validate` refuses a `ModelParameter` which states none) and a number, a `Value` (a fitted value with the uncertainty of its fit as the `distrib` of the parameter, `fitted(FITS.parameter("MU__k_deep", unit=U.per_min))`, and its provenance in the notes, as every fitted value of the library) or a `Formula` (its initial assignment) over constants of the top model, read through input ports, and the constants of its organ which are no ids of the top model (another parameter of a custom reaction of the organ, `Vti`; a derived constant of a mechanism from a fitted local one, `CRIM_Vmax` from `CRIM_Km`; formulas which read each other in a cycle, a species or an unknown id are refused), or a sbmlutils `Parameter` as it is. They are local ids of the organ (`k_deep` in the muscle, `MU__k_deep` in the flat model, without the prefix of a process: the custom reactions of the organ share them), so the fitted constants of a mechanism are named by their organ; an id is defined once in an organ (the other custom reactions of the organ read it) and is no other element of the organ (`Vti`, `Kp_<s>`, a constant of a process: the build refuses it), and the same id in two organs is a constant of each. A constant which is no constant of one organ (a production rate which a baseline or a formula of the top model reads as well) stays a [parameter of the definition](substances.md#parameters-of-the-definition). The example is a deep pool of one organ; the slow pool of the tissue of several organs with shared constants is the component `SlowPool` ([Substances](substances.md#slow-tissue-pool)).
+The constants of a custom reaction are its `parameters`: a `ModelParameter(sid, value, unit, name, notes, domain)` with its `domain` (the interval the model accepts for the constant, `NONNEGATIVE` for a rate; `validate` refuses a `ModelParameter` which states none) and a number, a `Value` (a fitted value with the uncertainty of its fit as the `distrib` of the parameter, `fitted(FITS.parameter("MU__k_deep", unit=U.per_min))`, and its provenance in the notes, as every fitted value of the library) or a `Formula` (its initial assignment) over constants of the top model, read through input ports, and the constants of its organ which are no ids of the top model (another parameter of a custom reaction of the organ, `Vtissue`; a derived constant of a mechanism from a fitted local one, `CRIM_Vmax` from `CRIM_Km`; formulas which read each other in a cycle, a species or an unknown id are refused), or a sbmlutils `Parameter` as it is. They are local ids of the organ (`k_deep` in the muscle, `MU__k_deep` in the flat model, without the prefix of a process: the custom reactions of the organ share them), so the fitted constants of a mechanism are named by their organ; an id is defined once in an organ (the other custom reactions of the organ read it) and is no other element of the organ (`Vtissue`, `Kp_<s>`, a constant of a process: the build refuses it), and the same id in two organs is a constant of each. A constant which is no constant of one organ (a production rate which a baseline or a formula of the top model reads as well) stays a [parameter of the definition](substances.md#parameters-of-the-definition). The example is a deep pool of one organ; the slow pool of the tissue of several organs with shared constants is the component `SlowPool` ([Substances](substances.md#slow-tissue-pool)).
 
 ```python
 from sbmlutils.factory import Species
@@ -389,7 +389,7 @@ deep_pool = CustomReaction(
     Organ.MUSCLE,
     Part.TISSUE,
     "Cti_drg <-> Cdeep_drg",
-    "k_deep * Vti * (Cti_drg - Cdeep_drg)",
+    "k_deep * Vtissue * (Cti_drg - Cdeep_drg)",
     parameters=[
         ModelParameter(
             "k_deep",
@@ -399,7 +399,7 @@ deep_pool = CustomReaction(
             domain=NONNEGATIVE,
         )
     ],
-    species=[Species("Cdeep_drg", "Vti", initialConcentration=0.0)],
+    species=[Species("Cdeep_drg", "Vtissue", initialConcentration=0.0)],
     name="exchange with the deep pool",
 )
 print([p.sid for p in deep_pool.parameters])
@@ -409,7 +409,7 @@ print([p.sid for p in deep_pool.parameters])
 ['k_deep']
 ```
 
-The formula of a custom reaction reads the elements of its organ (its species, compartments and parameters such as `Vti` and `Cti_<s>`, the parameters of the reaction) and the constant parameters and compartments of the top model, such as a [parameter of the definition](substances.md#parameters-of-the-definition) (`PBPKDefinition.parameters`) or a covariate: the organ reads such an id through an input port under the same id, as for the ids of a `Formula`, so a constant which two processes share (a production rate which the baseline reads as well) is defined once. An element of the organ comes first; the build refuses a parameter of the definition under a local id of an organ, and names every id of a custom reaction which is neither an element of the organ nor a constant of the top model (a species or an observer of the top model is not read by an organ, an unknown id).
+The formula of a custom reaction reads the elements of its organ (its species, compartments and parameters such as `Vtissue` and `Cti_<s>`, the parameters of the reaction) and the constant parameters and compartments of the top model, such as a [parameter of the definition](substances.md#parameters-of-the-definition) (`PBPKDefinition.parameters`) or a covariate: the organ reads such an id through an input port under the same id, as for the ids of a `Formula`, so a constant which two processes share (a production rate which the baseline reads as well) is defined once. An element of the organ comes first; the build refuses a parameter of the definition under a local id of an organ, and names every id of a custom reaction which is neither an element of the organ nor a constant of the top model (a species or an observer of the top model is not read by an organ, an unknown id).
 
 ## Reactions of the plasma
 

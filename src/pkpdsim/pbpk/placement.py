@@ -65,7 +65,7 @@ the ids of the zone (`Cti_z1_<s>`, `DRG2M_z1`) and the share of the zone of
 the capacity of the organ (`capacity`); the apical sink is that of the organ.
 A custom reaction is placed once per zone as well (`CUSTOM_z1`), with the
 ids of its zone (`zone_ids`) and its rate law as the modeller states it: a
-rate which is extensive in the volume of its part (`k*Vti_z1*Cti_z1_<s>`)
+rate which is extensive in the volume of its part (`k*Vtissue_z1*Cti_z1_<s>`)
 keeps the rate of the whole organ, one stated for the whole organ is then
 stated per zone.
 
@@ -305,7 +305,7 @@ def species_compartment(
     """Get the local compartment of the species of a substance in a part.
 
     The plasma species of a substance with erythrocytes in equilibrium lives
-    in the vascular volume times the blood to plasma ratio (`Vpl_<s>`), so
+    in the vascular volume times the blood to plasma ratio (`Vplasma_<s>`), so
     that it holds the amount of the blood; every other species lives in the
     compartment of its part.
 
@@ -1643,8 +1643,8 @@ def _custom(
             "every zone would run it in full, the organ at the zone count "
             "times its rate. Either write the rate over the ids of the zone, which the "
             "placement substitutes (the species `Cti_<zone>_<s>` and the "
-            "volume `Vti_<zone>` of the zone, so the zones sum to the rate "
-            "of the organ, or a constant rate scaled by `Vti_<zone>/Vli`), "
+            "volume `Vtissue_<zone>` of the zone, so the zones sum to the rate "
+            "of the organ, or a constant rate scaled by `Vtissue_<zone>/Vli`), "
             "or build the organ as the standard variant, where the rate of "
             "the whole organ is what a custom reaction states."
         )

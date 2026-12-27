@@ -148,17 +148,17 @@ class PBPKDefinition(_NativeDefinition):
         slow_pools: the slow (deep) pools of the tissues (`SlowPool`), one
             per substance: the species `Cslow_<s>` in the merged tissue of
             each of its organs with the exchange
-            `kslow_<s>*Vti*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue
-            (the default) or `kslow_<s>*Vti*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)`
+            `kslow_<s>*Vtissue*(Kpslow_<s>*Cti_<s> - Cslow_<s>)` with the tissue
+            (the default) or `kslow_<s>*Vtissue*(Kpslow_<s>*Cpl_<s> - Cslow_<s>)`
             with the plasma of the organ (`SlowPool.source`), or, for a
             saturable pool (`SlowPool.capacity`, `SlowPool.kd`), the mass
             action binding to its sites,
-            `kslow_<s>*Vti*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
+            `kslow_<s>*Vtissue*((Bmaxslow_<s> - Cslow_<s>)*Cti_<s>/Kdslow_<s> -
             Cslow_<s>)`; a model without them has none of their elements.
         subcellular: the subcellular compartments of the cells of the organs
             (`Subcellular`, `pkpdsim.pbpk.subcellular`): an organelle of an
             organ with its share of the cell volume, e.g. the mitochondria of
-            the liver, has the compartment `Vmito = f_mito_li * Vic` in the
+            the liver, has the compartment `Vmito = f_mito_li * Vcell` in the
             organ, next to the cytosol `Vcyto`, the cell without its declared
             organelles. The species of the custom reactions of the organ are
             located in them; a model without them has none of their elements.

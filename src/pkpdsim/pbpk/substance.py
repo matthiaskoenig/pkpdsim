@@ -115,7 +115,7 @@ class _Exchange:
         ftissue: the whole-body exchange (l/min), required for the modes
             `TISSUE` and `PERMEABILITY` when an entered organ has no `ps` of
             its own; an organ has the share
-            `ftissue * Vti_o / Vti_total_ref` (reference tissue volume), and it
+            `ftissue * Vtissue_o / Vti_total_ref` (reference tissue volume), and it
             multiplies `fu*(Cpl - Cti/Kp)`, so its values differ from the
             `ftissue` of the hand-written models.
         ps: the exchange of single organs instead of the share of
