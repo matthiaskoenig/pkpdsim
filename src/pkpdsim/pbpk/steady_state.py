@@ -19,7 +19,7 @@ ids of the top model, so that the model does not restate them:
 
 - `plasma_flow`: the flow which carries the substance through an organ,
   `Q<o>*(1 - HCT)`, `Q<o>*BP` with erythrocytes in equilibrium;
-- `tissue_volume`: the volume of the merged tissue of an organ, `Vti`,
+- `tissue_volume`: the volume of the merged tissue of an organ, `Vtissue`,
   where a custom reaction states its rate per litre of tissue;
 - `tissue_exchange`: the exchange of the merged tissue with the plasma,
   `PS*fu`, the share of `ftissue` of the organ;
@@ -164,10 +164,10 @@ def plasma_flow(substance: Substance, organ: Organ, *, variants: Variants) -> st
 
 
 def tissue_volume(organ: Organ, *, variants: Variants) -> str:
-    """Get the volume of the merged tissue of a standard organ, `Vti` [l].
+    """Get the volume of the merged tissue of a standard organ, `Vtissue` [l].
 
     `V<o>*(1 - f_vas_<o>)`, of the liver times `f_functional`: the local
-    compartment `Vti` of the organ as a formula of the top model, e.g. for the
+    compartment `Vtissue` of the organ as a formula of the top model, e.g. for the
     rate of a custom reaction per litre of tissue at the steady state.
 
     Args:

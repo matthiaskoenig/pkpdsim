@@ -466,13 +466,14 @@ class OrganBuilder:
         """
         if cid in self.compartments:
             return
+        display_name = f"{name} ({in_zone(label(self.organ), zone)})"
         self.compartments[cid] = self._annotate(
             Compartment(
                 cid,
                 None,
                 U.litre,
                 constant=True,
-                name=in_zone(f"{name} {label(self.organ)}", zone),
+                name=display_name,
                 notes=f"{text}\n\n`{cid} = {formula}`"
                 if text
                 else f"`{cid} = {formula}`",
@@ -481,11 +482,7 @@ class OrganBuilder:
             kind,
             segment=segment,
         )
-        self.assignments.append(
-            initial_assignment(
-                cid, formula, U.litre, in_zone(f"{name} {label(self.organ)}", zone)
-            )
-        )
+        self.assignments.append(initial_assignment(cid, formula, U.litre, display_name))
 
     def _membranes(self) -> None:
         """Expose the shared liver membranes for passive exchange and custom reactions.
@@ -579,7 +576,7 @@ class OrganBuilder:
     def _equilibrium(self, part: Part, s: Substance) -> str | None:
         """The coefficient of a part to plasma at the equilibrium of its exchange.
 
-        `Kbc` of the kinetic blood cells (`kex_bc*Vbc*(Cpl - Cbc/Kbc)`), the
+        `Kbc` of the kinetic blood cells (`kex_bc*Verythrocytes*(Cpl - Cbc/Kbc)`), the
         Kp of the merged tissue (`PS*fu*(Cpl - Cti/Kp)`), `K_int_pls` of the
         interstitium (`PS_vas*fu*(Cpl - Cis/K_int_pls)`), `K_cell_pls` of the
         cells (`PS*(fu/K_int_pls*Cis - fu/K_cell_pls*Cic)`), `K_or` of the
@@ -912,7 +909,7 @@ class OrganBuilder:
         A formula of a parameter of a custom reaction (`ModelParameter` with a
         `Formula`) may read the constants of its organ which are no ids of the
         top model (another parameter of a custom reaction of the organ,
-        `Vti`), next to the constants of the top model.
+        `Vtissue`), next to the constants of the top model.
 
         Raises:
             ValueError: for formulas which read each other in a cycle.
@@ -1067,7 +1064,7 @@ class OrganBuilder:
         """Refuse a parameter of a custom reaction under the id of another element of the organ.
 
         A parameter of a custom reaction is a local id of the organ: an id of
-        a compartment, species, parameter or reaction of the organ (`Vti`,
+        a compartment, species, parameter or reaction of the organ (`Vtissue`,
         `Kp_<s>`, `<p>_Vmax`) or of a parameter of another process would be
         defined twice.
 

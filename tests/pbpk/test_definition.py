@@ -454,9 +454,9 @@ def test_observer_with_unknown_symbol_is_rejected() -> None:
 
 
 def test_observer_with_an_organ_id_which_is_not_exposed_is_rejected() -> None:
-    """An organ exposes its elements (`LI__Cpl_api`, `LI__Vpl`) to an observer, nothing unknown."""
+    """An organ exposes its elements (`LI__Cpl_api`, `LI__Vplasma`) to an observer, nothing unknown."""
     _definition(observers=[Observer("x", "LI__Cpl_api", U.mM, "x")]).validate()
-    _definition(observers=[Observer("x", "LI__Vpl", U.litre, "x")]).validate()
+    _definition(observers=[Observer("x", "LI__Vplasma", U.litre, "x")]).validate()
     observer = Observer("x", "LI__Vnope", U.litre, "x")
     with pytest.raises(ValueError, match="'LI__Vnope', which is no species"):
         _definition(observers=[observer]).validate()
@@ -875,7 +875,7 @@ def test_a_definition_parameter_is_a_top_parameter(tmp_path: Path) -> None:
         ("Aurine_api", "top model"),
         ("LI", "organ submodel"),
         ("GU", "library"),
-        ("Vti", "organ"),
+        ("Vtissue", "organ"),
         ("met_Vmax", "organ"),
     ],
 )
@@ -1083,7 +1083,7 @@ def _muscle_reaction(*parameters: ModelParameter | Parameter) -> CustomReaction:
         Organ.MUSCLE,
         Part.TISSUE,
         "Cti_api ->",
-        "k_deep * Vti * Cti_api",
+        "k_deep * Vtissue * Cti_api",
         parameters=list(parameters),
     )
 

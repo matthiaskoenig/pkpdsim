@@ -14,9 +14,9 @@ def test_site_composes_lobe_and_zone() -> None:
 
 
 def test_compartment_and_species_take_the_composite_site() -> None:
-    assert ids.compartment(Part.PLASMA, ids.site("lll", "z3")) == "Vpl_lll_z3"
+    assert ids.compartment(Part.PLASMA, ids.site("lll", "z3")) == "Vplasma_lll_z3"
     assert ids.species(Part.PLASMA, "apap", ids.site("lll", "z3")) == "Cpl_lll_z3_apap"
-    assert ids.compartment(Part.TISSUE, ids.site("sg8", None)) == "Vti_sg8"
+    assert ids.compartment(Part.TISSUE, ids.site("sg8", None)) == "Vtissue_sg8"
 
 
 def test_lobe_anatomy_ids() -> None:

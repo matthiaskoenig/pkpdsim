@@ -324,7 +324,7 @@ class Saturable:
     - the steady state of a custom reaction (`CustomReaction.stationary`):
       its rate law is the saturable rate of the plasma species of its
       substrate `C`, so its organ starts at the root of a quadratic; the
-      formulas read the ids of the organ, as the rate law (`Vti`, the
+      formulas read the ids of the organ, as the rate law (`Vtissue`, the
       parameters of the reaction) and constants of the top model;
     - an argument of the formulas of `pkpdsim.pbpk.steady_state` (a saturable
       secretion of the kidney plasma, which a model writes into a parameter

@@ -1,7 +1,7 @@
 """The subcellular compartments of the cells of an organ.
 
 The cells of an organ are one compartment of the library, the intracellular
-space `Vic`, in which a substance distributes with the partition coefficient
+space `Vcell`, in which a substance distributes with the partition coefficient
 of the whole cell. A model of the metabolism of a cell needs the organelles:
 the mitochondrial pools of the gluconeogenesis and the cytosolic ones are
 different pools, which carriers of the inner mitochondrial membrane couple.
@@ -12,20 +12,20 @@ compartment of the organelle and the cytosol, the cell without its declared
 organelles,
 
 ```
-Vmito = f_mito_li * Vic
-Vcyto = Vic - Vmito
+Vmito = f_mito_li * Vcell
+Vcyto = Vcell - Vmito
 ```
 
 with the fraction `f_<organelle>_<o>` a constant of the top model (a scan or
 a fit changes it). The compartments are annotated with the term of the Gene
 Ontology of the organelle (`ORGANELLES`) and lie in the cells of the organ.
-The species of the library stay in `Vic` (the whole cell, to which their
+The species of the library stay in `Vcell` (the whole cell, to which their
 partition coefficients refer); the species which a custom reaction brings
 (`CustomReaction.species`) name the compartment they are in, `Vcyto` or
 `Vmito`, and a custom reaction between the two is the transport across the
 membrane of the organelle (`CustomReaction.organelle` names the organelle as
 the place of the reaction). A zonated liver has the compartments in every
-zone (`Vmito_z1 = f_mito_li * Vic_z1`), which the reaction of a zone reads.
+zone (`Vmito_z1 = f_mito_li * Vcell_z1`), which the reaction of a zone reads.
 """
 
 from collections.abc import Iterable

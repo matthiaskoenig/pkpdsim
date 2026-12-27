@@ -297,7 +297,9 @@ def test_flat_ids_follow_scheme(simple: BuildResult) -> None:
     )
     assert initial[ids.bp("drg")].replace(" ", "") == "1dimensionless-HCT"
     assert initial["GU__Vgu"].replace(" ", "") == "Vsi+Vla"
-    assert initial["LI__Vpl"].replace(" ", "") == "Vli*f_vas_li*(1dimensionless-HCT)"
+    assert (
+        initial["LI__Vplasma"].replace(" ", "") == "Vli*f_vas_li*(1dimensionless-HCT)"
+    )
     assert model.getParameter("Cout_li_drg") is not None
     for pid in ("IVDOSE_drg", "PODOSE_drg", "Ri_drg", "ti_drg", "Mr_drg", "ka_drg"):
         assert model.getParameter(pid) is not None, pid
@@ -554,10 +556,10 @@ def test_covariate_change_propagates(simple: BuildResult) -> None:
     vad, qmu = ids.organ_volume(Organ.ADIPOSE), ids.organ_flow(Organ.MUSCLE)
     assert r[vad] > reference[vad] + 10.0
     assert r[qmu] < 0.6 * reference[qmu]
-    for local, factor in (("Vpl", 1.1), ("Vti", 1.5), ("PS_drg", 1.5)):
+    for local, factor in (("Vplasma", 1.1), ("Vtissue", 1.5), ("PS_drg", 1.5)):
         flat = ids.flat(Organ.ADIPOSE, local)
         assert r[flat] > reference[flat] * factor, flat
-    assert r["AD__Vpl"] == pytest.approx(
+    assert r["AD__Vplasma"] == pytest.approx(
         r[vad] * r[ids.vascular_fraction(Organ.ADIPOSE)] * (1 - r[ids.HCT]), rel=1e-12
     )
     assert r["Vve_pl"] == pytest.approx(r["Vve"] * (1 - r[ids.HCT]), rel=1e-12)

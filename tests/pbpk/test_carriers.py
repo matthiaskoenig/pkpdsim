@@ -120,7 +120,7 @@ def _translocation() -> CustomReaction:
         species=[
             Species(
                 sid,
-                compartment="Vic",
+                compartment="Vcell",
                 initialAmount=amount,
                 substanceUnit=U.mmole,
                 hasOnlySubstanceUnits=True,
@@ -360,7 +360,7 @@ def test_a_carrier_in_the_zones_of_the_liver(tmp_path: Path) -> None:
         Organ.LIVER,
         Part.INTRACELLULAR,
         "Cic_glc =>",
-        "k_use * Vic * Cic_glc",
+        "k_use * Vcell * Cic_glc",
         parameters=[
             ModelParameter(
                 "k_use", Value(0.01, U.per_min), U.per_min, domain=NONNEGATIVE

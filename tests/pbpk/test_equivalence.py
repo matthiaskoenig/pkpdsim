@@ -152,7 +152,7 @@ def test_merged_large_ps_equals_perfusion(tmp_path: Path) -> None:
     exchange. The liver metabolism acts on the unbound tissue concentration,
     behind the exchange of the liver, so the unbound clearance from plasma is
     `1/(1/PS_li + 1/CLint)` instead of `CLint`; `PS_li = ftissue *
-    Vti_li/Vti_total_ref` is a few hundred l/min at `ftissue` 1e4 l/min, and
+    Vtissue_li/Vti_total_ref` is a few hundred l/min at `ftissue` 1e4 l/min, and
     the terminal phase deviates by about 3 % after a day. The deviation is
     first order in `1/ftissue` (a factor 10 per decade), `ftissue` 1e6 l/min
     brings it below 1e-3.
@@ -194,7 +194,7 @@ def test_full_large_ps_equals_merged(tmp_path: Path) -> None:
     - at a finite cell exchange the interstitium is in equilibrium with the
       plasma in the full form (the endothelium is fast) but behind the
       exchange in the merged tissue: the cells have the time constant
-      `Vic*K_cell/(PS*fu)`, the merged tissue `Vti*Kp/(PS*fu)`. Both forms
+      `Vcell*K_cell/(PS*fu)`, the merged tissue `Vtissue*Kp/(PS*fu)`. Both forms
       therefore take the large exchange `ftissue` 1e4 l/min; what remains of
       its finite value (the deviation from the flow-limited organ, above) is
       the same in both forms and cancels.
@@ -250,9 +250,9 @@ def test_erythrocytes_fast_kinetic_equals_equilibrium(tmp_path: Path) -> None:
 def _vss(r: CoreRunner, kbc: float) -> float:
     """The volume of distribution (l) from the parameters of the model.
 
-    `sum(Vpl + Vbc*Kbc + Vti*Kp_o)` over the organs, with
-    `Vpl = V*f_vas*(1-HCT)`, `Vbc = V*f_vas*HCT` and `Vti = V*(1-f_vas)`,
-    and `Vpl + Vbc*Kbc` over the pools.
+    `sum(Vplasma + Verythrocytes*Kbc + Vtissue*Kp_o)` over the organs, with
+    `Vplasma = V*f_vas*(1-HCT)`, `Verythrocytes = V*f_vas*HCT` and `Vtissue = V*(1-f_vas)`,
+    and `Vplasma + Verythrocytes*Kbc` over the pools.
     """
     hct = r[ids.HCT]
     blood = 1 - hct + hct * kbc
@@ -286,7 +286,7 @@ def test_vss_perfusion(tmp_path: Path, kbc: float, ery: Erythrocytes | None) -> 
     """At the equilibrium of a closed system amount/Cve is the sum of the capacities.
 
     Every flow-limited organ holds `V*K_or*Cpl` with
-    `K_or = (Vpl + Vbc*Kbc + Vti*Kp)/V`, every pool `V*BP*Cpl`; without
+    `K_or = (Vplasma + Verythrocytes*Kbc + Vtissue*Kp)/V`, every pool `V*BP*Cpl`; without
     erythrocyte distribution `Kbc` is 0 (`BP = 1 - HCT`).
     """
     path = _model(
@@ -305,7 +305,7 @@ def test_vss_exchange(tmp_path: Path, mode: Mode) -> None:
     """The merged and the full form have the volume of distribution of the Kp.
 
     The full form splits the Kp into `K_int_pls` and `K_cell_pls`, kinetic
-    erythrocytes hold `Vbc*Kbc*Cpl` in equilibrium. `ftissue` 100 l/min
+    erythrocytes hold `Verythrocytes*Kbc*Cpl` in equilibrium. `ftissue` 100 l/min
     brings the slowest organ (adipose) to the equilibrium within hours.
     """
     path = _model(

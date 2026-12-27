@@ -108,7 +108,7 @@ LICL = CustomReaction(
     Organ.LIVER,
     Part.TISSUE,
     f"Cti_{S} ->",
-    f"f_act * k_cl * Vti * Cti_{S}",
+    f"f_act * k_cl * Vtissue * Cti_{S}",
     parameters=[Parameter("f_act", 1.0, U.dimensionless, constant=True)],
     stationary="linear",
 )
@@ -916,7 +916,7 @@ def test_a_declaration_reading_its_own_species_is_refused() -> None:
                 Organ.LIVER,
                 Part.PLASMA,
                 f"Cpl_{S} + Cpl_b ->",
-                f"k_cl * Vpl * Cpl_{S} * Cpl_b",
+                f"k_cl * Vplasma * Cpl_{S} * Cpl_b",
                 stationary="linear",
             ),
             {},
@@ -952,7 +952,7 @@ def test_a_transfer_between_parts_is_refused() -> None:
         Organ.MUSCLE,
         Part.PLASMA,
         f"Cpl_{S} -> Cti_{S}",
-        f"k_cl * Vti * Cpl_{S}",
+        f"k_cl * Vtissue * Cpl_{S}",
         stationary="linear",
     )
     _refused(_definition([PROD, transfer]), "transfer between two parts")
@@ -965,7 +965,7 @@ def test_a_cycle_of_products_is_refused() -> None:
         Organ.LIVER,
         Part.PLASMA,
         f"Cpl_{S} -> Cpl_b",
-        f"k_cl * Vpl * Cpl_{S}",
+        f"k_cl * Vplasma * Cpl_{S}",
         stationary="linear",
     )
     back = CustomReaction(
@@ -973,7 +973,7 @@ def test_a_cycle_of_products_is_refused() -> None:
         Organ.MUSCLE,
         Part.PLASMA,
         f"Cpl_b -> Cpl_{S}",
-        "k_cl * Vpl * Cpl_b",
+        "k_cl * Vplasma * Cpl_b",
         stationary="linear",
     )
     d = _definition([PROD, there, back], substances=[_substance(), _substance(sid="b")])

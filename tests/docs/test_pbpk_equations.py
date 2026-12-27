@@ -450,8 +450,8 @@ def metabolic() -> PBPKDefinition:
                     constant("GLUT4_total", 1.0, U.mmole),
                 ],
                 species=[
-                    pool("GLUT4_membrane", "Vic", 0.25),
-                    pool("GLUT4_pool", "Vic", 0.75),
+                    pool("GLUT4_membrane", "Vcell", 0.25),
+                    pool("GLUT4_pool", "Vcell", 0.75),
                 ],
                 name="GLUT4 translocation",
             ),

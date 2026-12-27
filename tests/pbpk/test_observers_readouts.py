@@ -167,7 +167,7 @@ def _pool(local: str, amount: bool = True) -> CustomReaction:
     """A custom reaction of the muscle into a species `local` (an amount by default)."""
     pool = Species(
         local,
-        "Vti",
+        "Vtissue",
         initialConcentration=None if amount else 0.0,
         initialAmount=0.0 if amount else None,
         substanceUnit=U.mmole,
@@ -210,7 +210,7 @@ def _regulated(local: str = "Xpool_drg") -> CustomReaction:
         Organ.MUSCLE,
         Part.TISSUE,
         f"Cti_drg -> {local}",
-        "k_pool * state * Vti * Cti_drg",
+        "k_pool * state * Vtissue * Cti_drg",
         parameters=[
             ModelParameter(
                 "k_pool", Value(0.01, U.per_min), U.per_min, domain=NONNEGATIVE
@@ -226,7 +226,7 @@ def _regulated(local: str = "Xpool_drg") -> CustomReaction:
         species=[
             Species(
                 local,
-                "Vti",
+                "Vtissue",
                 initialAmount=0.0,
                 substanceUnit=U.mmole,
                 hasOnlySubstanceUnits=True,
@@ -245,7 +245,7 @@ def test_an_observer_reads_the_elements_of_an_organ(tmp_path: Path) -> None:
     reads = {
         "state": ("MU__state", U.dimensionless),
         "k": ("MU__k_pool", U.per_min),
-        "V": ("MU__Vti", U.litre),
+        "V": ("MU__Vtissue", U.litre),
         "A": ("MU__Xpool_drg", U.mmole),
         "J": ("MU__POOL", U.mmole_per_min),
     }
@@ -259,7 +259,7 @@ def test_an_observer_reads_the_elements_of_an_organ(tmp_path: Path) -> None:
     tops = {
         "state": "state_mu",
         "k": "k_pool_mu",
-        "V": "Vti_mu",
+        "V": "Vtissue_mu",
         "A": "Xpool_drg_mu",
         "J": "J_mu_POOL",
     }
@@ -315,7 +315,7 @@ def test_a_pd_component_reads_a_rule_of_an_organ(tmp_path: Path) -> None:
 @pytest.mark.uncached_build
 def test_the_unit_of_an_observer_of_an_organ_element_is_checked(tmp_path: Path) -> None:
     """An observer in another unit than the element it reads fails the build."""
-    wrong = definition(observers=[Observer("x", "MU__Vti", U.mM, "x")])
+    wrong = definition(observers=[Observer("x", "MU__Vtissue", U.mM, "x")])
     with pytest.raises(ValueError, match=r"has \d+ SBML errors"):
         build(wrong, tmp_path)
 

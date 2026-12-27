@@ -370,7 +370,7 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
                 Organ.LIVER,
                 Part.TISSUE,
                 "Cti_end ->",
-                "k_cl * Vti * Cti_end",
+                "k_cl * Vtissue * Cti_end",
                 stationary="linear",
             ),
             CustomReaction(
@@ -521,12 +521,12 @@ def _shapes() -> dict[str, Callable[[], Shape]]:
             Organ.MUSCLE,
             Part.TISSUE,
             "Cti_drg -> Adeep_drg",
-            "k_deep * Vti * Cti_drg",
+            "k_deep * Vtissue * Cti_drg",
             parameters=[Parameter("k_deep", 1e-3, U.per_min)],
             species=[
                 SpeciesSBML(
                     "Adeep_drg",
-                    "Vti",
+                    "Vtissue",
                     initialAmount=0.0,
                     substanceUnit=U.mmole,
                     hasOnlySubstanceUnits=True,

@@ -60,7 +60,7 @@ print(ids.species(Part.PLASMA, "apap", ids.site("lll", ids.zone(3))))
 ```text
 lobes None None
 lll lll_z3 z3
-Vpl_lll_z3
+Vplasma_lll_z3
 Cpl_lll_z3_apap
 ```
 

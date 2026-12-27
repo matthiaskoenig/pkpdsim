@@ -1858,7 +1858,7 @@ class ReferenceIndividual:
         intracellular_volumes: the volumes of the cells of the organs [l],
             `V<o>*(1 - f_vas_<o> - f_int_<o>)` as in the model (the tissue
             volume without its interstitial fraction), the intracellular space
-            `Vic` of the full form (the hepatocytes of the liver, 1.3859 l of a
+            `Vcell` of the full form (the hepatocytes of the liver, 1.3859 l of a
             man).
         lumen_volumes: the fluid volumes of the lumen segments of the
             segmented intestine by their token (`ids.GUT_SEGMENTS`) [l],

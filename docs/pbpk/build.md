@@ -169,7 +169,7 @@ One id scheme for every model, built by the functions of `pkpdsim.pbpk.ids`, so 
 | `<sid>_k` | the clearance of a plasma reaction per litre of plasma (1/min) | |
 | `<sid>_Vmax`, `<sid>_Km` | the saturable rate law of a plasma reaction (mmole/min/l, mM) | |
 | `J_<o>_J_gfr_<s>` | a flux of an organ which an observer reads, the organ token before the local id | `ids.organ_flux(Organ.LIVER, "J_gfr_api")` |
-| `gamma_<o>` | a parameter, a compartment or a species under an id of its own of an organ which a PD component or an observer reads, `<id>_<o>` (`Vic_li`), an output of the organ | `ids.organ_element(o, "gamma")` |
+| `gamma_<o>` | a parameter, a compartment or a species under an id of its own of an organ which a PD component or an observer reads, `<id>_<o>` (`Vcell_li`), an output of the organ | `ids.organ_element(o, "gamma")` |
 | `PS_ref_<s>` | the exchange of the whole healthy liver (`ps` with `ps_per_volume=False`, l/min, local id) | `ids.ps_ref(s)` |
 | `BP_<s>` | the blood to plasma ratio | `ids.bp(s)` |
 | `Kbc_<s>` | the blood cell to plasma coefficient | `ids.kbc(s)` |
@@ -309,17 +309,17 @@ Every other id of the scheme, the ids a model rarely reads: the physiology, the 
 | `Vlumen` | the volume of the single intestinal lumen, the compartment of `Clumen_<s>` (local id) | `ids.VLUMEN` |
 | `Vurine` | the compartment of the urine amounts `Aurine_<s>` | `ids.VURINE` |
 | `<O>` | the submodel of an organ | `ids.submodel(o)` |
-| `V<part>` | a compartment of an organ (local id) | `ids.compartment(part)` |
-| `V<part>_<zone>` | a compartment of a zone of a zonated organ (local id) | `ids.compartment(part, zone)` |
+| `V<compartment>` | a compartment of an organ (local id) | `ids.compartment(part)` |
+| `V<compartment>_<zone>` | a compartment of a zone of a zonated organ (local id) | `ids.compartment(part, zone)` |
 | `Vmito` | the compartment of an organelle of the cells of an organ, `V<organelle>`, here the mitochondria (local id) | `ids.organelle_volume(Organelle.MITOCHONDRION)` |
 | `Vcyto_<zone>` | the cytosol, the cell without its declared organelles, of a zone of a zonated organ (local id) | `ids.organelle_volume(Organelle.CYTOSOL, zone)` |
 | `z1` | the token of the first zone of a zonated organ | `ids.zone(1)` |
-| `Vti_wall` | a tissue compartment of the intestinal wall without the mucosa (local id) | `ids.wall_compartment(Part.TISSUE)` |
+| `Vtissue_wall` | a tissue compartment of the intestinal wall without the mucosa (local id) | `ids.wall_compartment(Part.TISSUE)` |
 | `V<pool>_<part>` | a compartment of a blood pool | `ids.pool_compartment(pool, part)` |
 | `V<pool>` | the volume of a blood pool | `ids.pool_volume(pool)` |
 | `fV<pool>` | the volume of a blood pool as fraction of the blood volume | `ids.pool_fraction(pool)` |
 | `V<pool>_pl_<s>` | the compartment of a pool species with erythrocytes in equilibrium | `ids.pool_capacity(pool, s)` |
-| `Vpl_<s>` | the compartment of the plasma species of an organ with erythrocytes in equilibrium (local id) | `ids.plasma_capacity(s)` |
+| `Vplasma_<s>` | the compartment of the plasma species of an organ with erythrocytes in equilibrium (local id) | `ids.plasma_capacity(s)` |
 | `fQ<o>` | the blood flow of an organ as fraction of the cardiac output | `ids.flow_fraction(o)` |
 | `f_Q<o>` | the factor of the user on the blood flow of an organ (1 by default, every organ but the lung) | `ids.organ_flow_factor(o)` |
 | `f_int_<o>` | the interstitial fraction of the organ volume | `ids.interstitial_fraction(o)` |

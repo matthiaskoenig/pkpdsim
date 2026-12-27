@@ -188,12 +188,12 @@ def _deep(*parameters: ModelParameter | Parameter) -> CustomReaction:
         Organ.MUSCLE,
         Part.TISSUE,
         "Cti_drg <-> Cdeep_drg",
-        "k_deep * Vti * (Kp_deep * Cti_drg - Cdeep_drg)",
+        "k_deep * Vtissue * (Kp_deep * Cti_drg - Cdeep_drg)",
         parameters=list(parameters),
         species=[
             Species(
                 "Cdeep_drg",
-                "Vti",
+                "Vtissue",
                 initialConcentration=0.0,
                 substanceUnit=U.mmole,
                 hasOnlySubstanceUnits=False,
@@ -352,13 +352,13 @@ def test_a_custom_parameter_of_a_formula_reads_the_constants_of_its_organ(
 
     Creatinine's CRIM_Vmax reads the fitted local CRIM_Km and constants of
     the top model: `k_deep` reads the local `k_ref` (a parameter of the
-    reaction), the tissue `Vti` and the top `BW`; a change of `k_ref` or of
+    reaction), the tissue `Vtissue` and the top `BW`; a change of `k_ref` or of
     `BW` before the simulation moves it.
     """
     k_ref = ModelParameter("k_ref", 1e-3, U.per_min, domain=NONNEGATIVE)
     k_deep = ModelParameter(
         "k_deep",
-        Formula("2 dimensionless * k_ref * BW / 70 kg * Vti / 1 litre", U.per_min),
+        Formula("2 dimensionless * k_ref * BW / 70 kg * Vtissue / 1 litre", U.per_min),
         U.per_min,
         domain=NONNEGATIVE,
     )
@@ -366,7 +366,7 @@ def test_a_custom_parameter_of_a_formula_reads_the_constants_of_its_organ(
     md = _comp_definition(result, Organ.MUSCLE)
     assert "k_ref" in _assignment(md, "k_deep")
     sid, ref = ids.flat(Organ.MUSCLE, "k_deep"), ids.flat(Organ.MUSCLE, "k_ref")
-    vti = ids.flat(Organ.MUSCLE, "Vti")
+    vti = ids.flat(Organ.MUSCLE, "Vtissue")
     person = individuals(result.flat_path)
     for changes, k in (({}, 1e-3), ({"BW": 140.0, ref: 2e-3}, 2e-3)):
         r = person(**changes)
@@ -526,7 +526,7 @@ def test_a_custom_parameter_twice_in_two_reactions_of_an_organ_is_refused() -> N
         sid="DRGDEEP2",
         species=[],
         equation="Cti_drg -> Cdeep_drg",
-        formula="k_deep * Vti * Cti_drg",
+        formula="k_deep * Vtissue * Cti_drg",
         parameters=[ModelParameter("k_deep", 2e-3, U.per_min, domain=NONNEGATIVE)],
     )
     problems = _problems(_definition([first, second]))
@@ -570,7 +570,7 @@ def test_raw_parameters_of_two_organs_get_unique_metaids(tmp_path: Path) -> None
     assert flat.getParameter("SK__k_deep").getValue() == 2e-3
 
 
-@pytest.mark.parametrize("sid", ["Vti", "Kp_drg", "M_MU_k"])
+@pytest.mark.parametrize("sid", ["Vtissue", "Kp_drg", "M_MU_k"])
 def test_a_custom_parameter_under_an_id_of_the_organ_is_refused(
     tmp_path: Path, sid: str
 ) -> None:

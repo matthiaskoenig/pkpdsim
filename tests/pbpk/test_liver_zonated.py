@@ -1090,7 +1090,7 @@ def test_a_profile_object_sets_the_zonal_levels(tmp_path: Path) -> None:
 def test_first_order_per_volume_in_zones(tmp_path: Path) -> None:
     """A first order clearance per litre of liver is placed by zone volume and follows the liver.
 
-    Without a profile a zone has the share `Vti_z/sum(Vti)` of the capacity
+    Without a profile a zone has the share `Vtissue_z/sum(Vtissue)` of the capacity
     `k*Vli` of the standard liver: with the same tissue concentration in every
     zone the zones together clear `k*Vli*fu/Kp*C`, what the standard liver
     clears, and the clearance scales with the liver of the individual (BW).
@@ -1141,7 +1141,7 @@ def _custom_reaction(factor: str | None = None) -> CustomReaction:
             `None` for the rate law of the elements of the zone alone.
 
     Returns:
-        The reaction `k_custom*[*factor]*Vti*Cti_<s>`.
+        The reaction `k_custom*[*factor]*Vtissue*Cti_<s>`.
     """
     read = f"{factor} * " if factor else ""
     return CustomReaction(
@@ -1171,7 +1171,7 @@ def test_a_custom_reaction_is_placed_per_zone() -> None:
 
     Its rate law is the modeller's and is not split over the zones: in a zone
     it reads the species and the compartments of that zone, so a rate which
-    is extensive in the volume of the part (`k*Vti_<zone>*Cti_<zone>_<s>`)
+    is extensive in the volume of the part (`k*Vtissue_<zone>*Cti_<zone>_<s>`)
     keeps the rate of the whole liver. The constant of the rate law is
     defined once for the liver.
 
@@ -1186,8 +1186,8 @@ def test_a_custom_reaction_is_placed_per_zone() -> None:
     assert by_sid["CUSTOM_z1"].equation.to_string() == "Cti_z1_drg => Cpl_z1_drg_m"
     law = by_sid["CUSTOM_z10"].formula
     assert law is not None
-    assert str(law.math) == "k_custom * Vti_z10 * Cti_z10_drg"
-    assert by_sid["CUSTOM_z1"].compartment == "Vti_z1"
+    assert str(law.math) == "k_custom * Vtissue_z10 * Cti_z10_drg"
+    assert by_sid["CUSTOM_z1"].compartment == "Vtissue_z1"
     pars = [str(q.sid) for r in model.reactions for q in r.pars or []]
     assert pars.count("k_custom") == 1
     unknown = _ctx_with_custom_reaction(factor="k_missing")
@@ -1287,14 +1287,14 @@ def test_a_custom_reaction_which_is_not_extensive_in_its_zone_is_refused(
     message = str(error.value)
     assert "reads no species, compartment or observer of the zone" in message
     assert formula in message
-    assert "Vti_<zone>" in message, "the message names the rate over the zone"
+    assert "Vtissue_<zone>" in message, "the message names the rate over the zone"
     assert "standard variant" in message, "the message names the other way out"
 
 
 def test_a_custom_reaction_runs_in_every_zone(tmp_path: Path) -> None:
     """The zones together run a volume-extensive custom reaction as the standard liver.
 
-    `k*Vti*Cti_<s>` in the standard liver and `k*Vti_<zone>*Cti_<zone>_<s>`
+    `k*Vtissue*Cti_<s>` in the standard liver and `k*Vtissue_<zone>*Cti_<zone>_<s>`
     in every zone: with the same tissue concentration in every zone the rates
     of the zones sum to the rate of the standard liver, and the metabolite
     appears in the plasma of the zone.

@@ -14,7 +14,7 @@ plasma coefficient in every form of the organ:
   a fitted Kp). The fu of chronic kidney disease raises the share at a fixed
   Kp: the build warns (`KCellFloorWarning`) when the share exceeds the Kp at
   the fu of a CKD stage (`kp_floor_stages`), where the floor holds;
-- flow-limited organ: `K_or = (Vpl + Vbc*Kbc + Vti*Kp)/V`, the organ to plasma
+- flow-limited organ: `K_or = (Vplasma + Verythrocytes*Kbc + Vtissue*Kp)/V`, the organ to plasma
   coefficient of the well-stirred organ.
 
 The interstitial share `f_int*K_int_pls/(1 - f_vas)` of the reference
@@ -273,7 +273,7 @@ def k_organ(f_vas: str, vascular: str, kp: str) -> str:
         kp: the id of the whole-tissue to plasma coefficient.
 
     Returns:
-        `f_vas*vascular + (1 - f_vas)*Kp`, i.e. `(Vpl + Vbc*Kbc + Vti*Kp)/V`.
+        `f_vas*vascular + (1 - f_vas)*Kp`, i.e. `(Vplasma + Verythrocytes*Kbc + Vtissue*Kp)/V`.
     """
     return f"{f_vas} * {vascular} + ({_ONE} - {f_vas}) * {kp}"
 

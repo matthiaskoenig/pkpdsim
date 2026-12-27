@@ -33,6 +33,7 @@ from pkpdsim.pbpk import (
     Substance,
     Transport,
     Value,
+    ZonatedLiver,
     parts_for,
 )
 from pkpdsim.pbpk.organ import Boundary, StandardOrgan
@@ -193,13 +194,13 @@ def test_merged_parts_species() -> None:
     """Merged tissue: plasma and tissue species, no blood cells, no interstitium."""
     md, _ = _build()
     species = _species(md)
-    assert species["Cpl_drg"] == "Vpl"
-    assert species["Cti_drg"] == "Vti"
+    assert species["Cpl_drg"] == "Vplasma"
+    assert species["Cti_drg"] == "Vtissue"
     for sid in ("Cbc_drg", "Cis_drg", "Cic_drg", "Cor_drg"):
         assert sid not in species
     rules = _rules(md)
-    assert rules["Vpl"] == "Vli * f_vas_li * (1 dimensionless - HCT)"
-    assert rules["Vti"] == "Vli * (1 dimensionless - f_vas_li) * f_functional"
+    assert rules["Vplasma"] == "Vli * f_vas_li * (1 dimensionless - HCT)"
+    assert rules["Vtissue"] == "Vli * (1 dimensionless - f_vas_li) * f_functional"
     assert _formula(_reaction(md, "J_ti_drg")) == (
         "PS_drg * fu_drg * (Cpl_drg - Cti_drg / Kp_drg)"
     )
@@ -209,18 +210,40 @@ def test_merged_parts_species() -> None:
     )
 
 
+def test_compartment_labels() -> None:
+    """Compartment names and their initial assignments identify the organ and zone."""
+    drug = _drug(
+        distribution=Kp(2.0, mode=Mode.PERMEABILITY, ftissue=1.0),
+        erythrocytes=Erythrocytes(mode="kinetic", kbc=2.0, k_exchange=0.5),
+    )
+    liver, _ = _build(LIVER, [drug])
+    muscle, _ = _build(Organ.MUSCLE, [drug])
+    zonated, _ = ZonatedLiver(n_zones=3).build(_ctx(LIVER, [drug]))
+    for md, sid, expected in (
+        (liver, "Vplasma", "plasma (liver)"),
+        (liver, "Vcell", "hepatocytes (liver)"),
+        (liver, "Vinterstitial", "interstitial fluid (liver)"),
+        (liver, "Verythrocytes", "erythrocytes (liver)"),
+        (muscle, "Vcell", "intracellular space (muscle)"),
+        (zonated, "Vcell_z1", "hepatocytes (liver, zone z1)"),
+    ):
+        assert _compartments(md)[sid].name == expected
+        assignment = next(a for a in md.assignments or [] if a.symbol == sid)
+        assert assignment.name == expected
+
+
 def test_full_parts_species() -> None:
     """Permeability-limited: plasma, interstitial and intracellular species."""
     drug = _drug(distribution=Kp(2.0, mode=Mode.PERMEABILITY, ftissue=1.0))
     md, _ = _build(substances=[drug, _metabolite()])
     species = _species(md)
-    assert species["Cpl_drg"] == "Vpl"
-    assert species["Cis_drg"] == "Vis"
-    assert species["Cic_drg"] == "Vic"
+    assert species["Cpl_drg"] == "Vplasma"
+    assert species["Cis_drg"] == "Vinterstitial"
+    assert species["Cic_drg"] == "Vcell"
     assert "Cti_drg" not in species
     rules = _rules(md)
-    assert rules["Vis"] == "Vli * f_int_li * f_functional"
-    assert rules["Vic"] == (
+    assert rules["Vinterstitial"] == "Vli * f_int_li * f_functional"
+    assert rules["Vcell"] == (
         "Vli * (1 dimensionless - f_vas_li - f_int_li) * f_functional"
     )
     assert rules["K_int_pls_drg"] == (
@@ -252,11 +275,11 @@ def test_perfusion_single_species() -> None:
     drug = _drug(distribution=Kp(2.0, mode=Mode.PERFUSION))
     md, boundary = _build(substances=[drug, _metabolite()])
     species = _species(md)
-    assert species["Cor_drg"] == "Vor"
+    assert species["Cor_drg"] == "Vorgan"
     assert "Cpl_drg" not in species
     assert "Cti_drg" not in species
     rules = _rules(md)
-    assert rules["Vor"] == "Vli"
+    assert rules["Vorgan"] == "Vli"
     assert rules["K_or_drg"] == (
         "f_vas_li * (1 dimensionless - HCT) + (1 dimensionless - f_vas_li) * "
         "Kp_drg * f_functional"
@@ -272,7 +295,7 @@ def test_no_distribution_plasma_only() -> None:
     """A substance without distribution has its plasma species only."""
     md, _ = _build()
     species = _species(md)
-    assert species["Cpl_drg_m"] == "Vpl"
+    assert species["Cpl_drg_m"] == "Vplasma"
     assert not {"Cti_drg_m", "Cis_drg_m", "Cic_drg_m", "Cor_drg_m"} & set(species)
 
 
@@ -281,9 +304,9 @@ def test_equilibrium_erythrocytes_flows_carry_blood() -> None:
     drug = _drug(erythrocytes=Erythrocytes(mode="equilibrium", bp=1.5))
     md, boundary = _build(substances=[drug, _metabolite()])
     species = _species(md)
-    assert species["Cpl_drg"] == "Vpl_drg"
+    assert species["Cpl_drg"] == "Vplasma_drg"
     assert "Cbc_drg" not in species
-    assert _rules(md)["Vpl_drg"] == "Vli * f_vas_li * BP_drg"
+    assert _rules(md)["Vplasma_drg"] == "Vli * f_vas_li * BP_drg"
     assert _formula(_reaction(md, "J_in_ar_pl_drg")) == (
         "(1 dimensionless - f_shunt) * Qha * BP_drg * Car_drg"
     )
@@ -312,11 +335,11 @@ def test_kinetic_erythrocytes_blood_cells() -> None:
     drug = _drug(erythrocytes=Erythrocytes(mode="kinetic", kbc=2.0, k_exchange=0.5))
     md, boundary = _build(substances=[drug, _metabolite()])
     species = _species(md)
-    assert species["Cbc_drg"] == "Vbc"
+    assert species["Cbc_drg"] == "Verythrocytes"
     assert species["Car_bc_drg"] == "Var_bc"
     assert species["Cpo_bc_drg"] == "Vpo_bc"
     assert species["Cve_bc_drg"] == "Vve_bc"
-    assert _rules(md)["Vbc"] == "Vli * f_vas_li * HCT"
+    assert _rules(md)["Verythrocytes"] == "Vli * f_vas_li * HCT"
     assert _formula(_reaction(md, "J_in_ar_bc_drg")) == (
         "(1 dimensionless - f_shunt) * Qha * HCT * Car_bc_drg"
     )
@@ -329,7 +352,7 @@ def test_kinetic_erythrocytes_blood_cells() -> None:
     assert _rules(md)["Cout_bc_drg"] == "Cbc_drg"
     assert boundary.outputs["Cout_bc_drg"] == "Cout_li_bc_drg"
     assert _formula(_reaction(md, "J_bc_drg")) == (
-        "kex_bc_drg * Vbc * (Cpl_drg - Cbc_drg / Kbc_drg)"
+        "kex_bc_drg * Verythrocytes * (Cpl_drg - Cbc_drg / Kbc_drg)"
     )
     assert {"Kbc_drg", "kex_bc_drg", "Var_bc"} <= set(boundary.replacements)
 
@@ -505,7 +528,7 @@ def test_metabolism_on_unbound_with_activity() -> None:
         "f_cyp3a4 * fimp_cyp3a4 * f_functional * DRG2M_Vmax * Vli * "
         "(fu_drg / Kp_drg * Cti_drg) / (DRG2M_Km + fu_drg / Kp_drg * Cti_drg)"
     )
-    assert reaction.compartment == "Vti"
+    assert reaction.compartment == "Vtissue"
     assert _parameters(md)["f_cyp3a4"].port is True
     assert "f_cyp3a4" not in boundary.replacements
     assert boundary.replacements["fimp_cyp3a4"] == "fimp_li_cyp3a4"
@@ -524,10 +547,12 @@ def test_metabolism_compartment(
     distribution: Kp | None, part: str, unbound: str
 ) -> None:
     """The metabolism acts in the part of the tissue of the substrate."""
+    from pkpdsim.pbpk import Part, ids
+
     drug = _drug(distribution=distribution)
     md, _ = _build(substances=[drug, _metabolite()], chemistry=[_metabolism()])
     reaction = _reaction(md, "DRG2M")
-    assert reaction.compartment == f"V{part}"
+    assert reaction.compartment == ids.compartment(Part(part))
     assert f"({unbound} * C{part}_drg)" in _formula(reaction)
 
 
@@ -729,13 +754,13 @@ def test_custom_reaction_in_part() -> None:
         organ=LIVER,
         part=Part.TISSUE,
         equation="Cti_drg -> Cpl_drg_m",
-        formula="k_custom * Vti * Cti_drg",
+        formula="k_custom * Vtissue * Cti_drg",
         parameters=[Parameter("k_custom", 0.1, U.per_min)],
     )
     md, _ = _build(chemistry=[custom])
     reaction = _reaction(md, "CUSTOM")
-    assert reaction.compartment == "Vti"
-    assert _formula(reaction) == "k_custom * Vti * Cti_drg"
+    assert reaction.compartment == "Vtissue"
+    assert _formula(reaction) == "k_custom * Vtissue * Cti_drg"
     bad = dataclasses.replace(custom, part=Part.INTRACELLULAR)
     with pytest.raises(ValueError, match="CUSTOM"):
         _build(chemistry=[bad])
@@ -878,7 +903,7 @@ def test_the_membranes_change_no_rate() -> None:
 @pytest.mark.parametrize(
     ("membrane", "compartment"),
     [
-        (None, "Vic"),
+        (None, "Vcell"),
         (Membrane.BASOLATERAL, "Vbaso"),
         ("basolateral", "Vbaso"),
         (Membrane.APICAL, "Vapical"),
@@ -895,7 +920,7 @@ def test_a_custom_reaction_names_its_membrane(
         organ=LIVER,
         part=Part.INTRACELLULAR,
         equation="Cis_drg -> Cic_drg",
-        formula="k_custom * Vic * Cis_drg",
+        formula="k_custom * Vcell * Cis_drg",
         parameters=[Parameter("k_custom", 0.1, U.per_min)],
         membrane=membrane,  # ty: ignore[invalid-argument-type]
     )
@@ -904,7 +929,7 @@ def test_a_custom_reaction_names_its_membrane(
     )
     reaction = _reaction(md, "CUSTOM")
     assert reaction.compartment == compartment
-    assert _formula(reaction) == "k_custom * Vic * Cis_drg"
+    assert _formula(reaction) == "k_custom * Vcell * Cis_drg"
 
 
 def test_a_custom_reaction_in_the_apical_membrane_exports_into_the_bile() -> None:
@@ -920,7 +945,7 @@ def test_a_custom_reaction_in_the_apical_membrane_exports_into_the_bile() -> Non
         organ=LIVER,
         part=Part.INTRACELLULAR,
         equation="Cic_drg -> Cbile_drg",
-        formula="k_custom * Vic * Cic_drg",
+        formula="k_custom * Vcell * Cic_drg",
         parameters=[Parameter("k_custom", 0.1, U.per_min)],
         membrane=Membrane.APICAL,
     )
@@ -945,7 +970,7 @@ def test_a_custom_reaction_in_a_membrane_needs_the_cells_of_the_liver() -> None:
         organ=LIVER,
         part=Part.TISSUE,
         equation="Cti_drg -> Cpl_drg_m",
-        formula="k_custom * Vti * Cti_drg",
+        formula="k_custom * Vtissue * Cti_drg",
         parameters=[Parameter("k_custom", 0.1, U.per_min)],
         membrane=Membrane.APICAL,
     )
@@ -956,7 +981,7 @@ def test_a_custom_reaction_in_a_membrane_needs_the_cells_of_the_liver() -> None:
         organ=Organ.KIDNEY,
         part=Part.INTRACELLULAR,
         equation="Cis_drg -> Cic_drg",
-        formula="k_custom * Vic * Cis_drg",
+        formula="k_custom * Vcell * Cis_drg",
     )
     with pytest.raises(ValueError, match="only the liver has its membranes"):
         _build(
@@ -1043,9 +1068,9 @@ def test_custom_species_collision_raises() -> None:
         organ=LIVER,
         part=Part.TISSUE,
         equation="Cti_drg -> Cpl_drg_m",
-        formula="k_custom * Vti * Cti_drg",
+        formula="k_custom * Vtissue * Cti_drg",
         parameters=[Parameter("k_custom", 0.1, U.per_min)],
-        species=[Species("Cti_drg", "Vti", initialConcentration=0.0)],
+        species=[Species("Cti_drg", "Vtissue", initialConcentration=0.0)],
     )
     with pytest.raises(ValueError, match=r"CUSTOM.*Cti_drg"):
         _build(chemistry=[custom])
@@ -1058,11 +1083,11 @@ def test_blood_capacities_not_physical() -> None:
     drug = _drug(erythrocytes=Erythrocytes(mode="equilibrium", bp=1.5))
     md, _ = _build(substances=[drug, _metabolite()])
     compartments = {c.sid: c for c in md.compartments or []}
-    for cid in ("Vpl_drg", "Var_pl_drg", "Vpo_pl_drg", "Vve_pl_drg"):
+    for cid in ("Vplasma_drg", "Var_pl_drg", "Vpo_pl_drg", "Vve_pl_drg"):
         assert compartments[cid].sboTerm == SBO.IMPLICIT_COMPARTMENT, cid
         assert "plasma-equivalent capacity" in str(compartments[cid].name), cid
         assert "Not a physical volume" in str(compartments[cid].notes), cid
-    assert compartments["Vpl"].sboTerm == SBO.PHYSICAL_COMPARTMENT
+    assert compartments["Vplasma"].sboTerm == SBO.PHYSICAL_COMPARTMENT
 
 
 def test_ftissue_meaning_in_notes() -> None:
@@ -1142,7 +1167,7 @@ def test_a_custom_reaction_names_an_organelle_or_a_membrane() -> None:
             organ=LIVER,
             part=Part.INTRACELLULAR,
             equation="Cic_drg -> Cic_drg_m",
-            formula="k_custom * Vic * Cic_drg",
+            formula="k_custom * Vcell * Cic_drg",
             parameters=[Parameter("k_custom", 0.1, U.per_min)],
             organelle=Organelle.MITOCHONDRION,
             membrane=Membrane.APICAL,
