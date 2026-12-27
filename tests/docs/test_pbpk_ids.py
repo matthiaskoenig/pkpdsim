@@ -51,6 +51,7 @@ PLACEHOLDERS = {
     "<O>": "LI",
     "<pool>": "ve",
     "<part>": "pl",
+    "<compartment>": "plasma",
     "<protein>": "cyp3a4",
     "<seg>": "du",
     "<p>": "API2M",
