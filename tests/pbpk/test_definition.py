@@ -1151,3 +1151,23 @@ def test_the_domain_of_a_custom_reaction_parameter_reaches_the_flat_model(
     )
     d = _definition(chemistry=[reaction])
     assert domains(build(d, tmp_path).flat_path)["MU__k_deep"] == NONNEGATIVE
+
+
+def test_a_ps_of_an_organ_without_a_tissue_is_refused() -> None:
+    """A `ps` which would be dropped is refused by the build (#427)."""
+    from pkpdsim.pbpk.builder import _check_ps_organs
+
+    def definition(dist: Kp) -> PBPKDefinition:
+        return _definition(
+            substances=[_api(distribution=dist)], chemistry=[], routes=[]
+        )
+
+    with pytest.raises(ValueError, match=r"'api\.ps' gives the organ 'li'"):
+        _check_ps_organs(
+            definition(Kp(2.0, mode=Mode.PERFUSION, ps={Organ.LIVER: 0.1}))
+        )
+    with pytest.raises(ValueError, match="kept out of the organ"):
+        _check_ps_organs(
+            definition(Kp(2.0, organs=frozenset({Organ.KIDNEY}), ps={Organ.LIVER: 0.1}))
+        )
+    _check_ps_organs(definition(Kp(2.0, ps={Organ.LIVER: 0.1})))
