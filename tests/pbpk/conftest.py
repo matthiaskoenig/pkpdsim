@@ -255,11 +255,7 @@ def total_amount(r: CoreRunner, sid: str) -> float:
     what an inhaled dose loses; the dose states are not counted
     (`dose_amount`).
     """
-    import libsbml
-
-    doc = libsbml.readSBMLFromString(r.getCurrentSBML())
-    model = doc.getModel()
-    by_id = {sp.getId(): sp for sp in model.getListOfSpecies()}
+    by_id = {sp["id"]: sp for sp in r.document["species"]}
     sinks = {
         ids.urine(sid),
         ids.feces(sid),
@@ -275,10 +271,10 @@ def total_amount(r: CoreRunner, sid: str) -> float:
     total = 0.0
     for i in selected:
         sp = by_id[i]
-        if sp.getHasOnlySubstanceUnits():
+        if sp.get("has_only_substance_units"):
             total += float(r[i])
         else:
-            total += float(r[f"[{i}]"]) * float(r[sp.getCompartment()])
+            total += float(r[f"[{i}]"]) * float(r[sp["compartment"]])
     return total
 
 
@@ -673,6 +669,16 @@ def assert_reference_sbml(result: BuildResult) -> None:
     ids and updated names for compartments and their initial assignments.
     Apart from model history dates, reversing those renames reproduces
     every line of the previous references.
+    The six flat references were rebuilt without the pass of the flat model
+    through libsbml (`pkpdsim.sbml.flatten.flatten_model` lays it out with
+    `sbmlsim_core.sbml.pretty_xml`): the lines of the notes are indented
+    anew, and a product inside a product keeps the grouping of the comp
+    model, `a * (b * c)`, where the writer of libsbml merged it into
+    `a * b * c` (27 rate laws of four references, none in the baseline and
+    the endogenous one). libsbml reads the former and the rebuilt reference
+    as the same document, and they simulate the same numbers within the
+    tolerances of the integrator (the order of the products differs, so not
+    bit by bit). The comp references are unchanged.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

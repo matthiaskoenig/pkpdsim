@@ -49,6 +49,7 @@ import numpy as np
 from sbmlsim.model import AbstractModel, SBMLModel
 from sbmlsim.simulation import Change, Simulation
 from sbmlsim.simulator import Simulator
+from sbmlutils.native import decode_document
 
 from pkpdsim.timecourse import START_END
 
@@ -126,13 +127,13 @@ class ModelIds:
     def __init__(self, runner: CoreRunner) -> None:
         """Get the ids of the model of an instance."""
         self._runner = runner
-        model = runner._document.getModel()
-        species = list(model.getListOfSpecies())
-        self._floating = [s.getId() for s in species if not s.getBoundaryCondition()]
-        self._boundary = [s.getId() for s in species if s.getBoundaryCondition()]
-        self._parameters = [p.getId() for p in model.getListOfParameters()]
-        self._compartments = [c.getId() for c in model.getListOfCompartments()]
-        self._reactions = [r.getId() for r in model.getListOfReactions()]
+        document = runner.document
+        species = document["species"]
+        self._floating = [s["id"] for s in species if not s.get("boundary_condition")]
+        self._boundary = [s["id"] for s in species if s.get("boundary_condition")]
+        self._parameters = [p["id"] for p in document["parameters"]]
+        self._compartments = [c["id"] for c in document["compartments"]]
+        self._reactions = [r["id"] for r in document["reactions"]]
 
     def getFloatingSpeciesIds(self) -> list[str]:
         """The species which are no boundary species."""
@@ -176,6 +177,8 @@ class CoreRunner:
 
     Attributes:
         sbml_model: the loaded model of sbmlsim.
+        document: the elements of the model by their kind, as sbmlutils
+            decodes them (`sbmlutils.native.decode_document`).
         model: the ids of the elements of the model and its values.
         integrator: the settings of the integrator.
         timeCourseSelections: the columns of a simulation without selections.
@@ -202,7 +205,7 @@ class CoreRunner:
                 Path(text) if not text.lstrip().startswith("<") else text
             )
             self.sbml_model = self._simulator.load(AbstractModel(source=given))
-        self._document = libsbml.readSBMLFromString(self.sbml_model.sbml)
+        self.document: dict[str, Any] = decode_document(self.sbml_model.sbml)
         self._settings: dict[str, object] = {}
         self.integrator = Integrator(self)
         self.model = ModelIds(self)
@@ -210,9 +213,9 @@ class CoreRunner:
             "time",
             *(f"[{s}]" for s in self.model.getFloatingSpeciesIds()),
         ]
-        self._state_ids = _state_ids(self._document)
+        self._state_ids = _state_ids(self.document)
         self._rated: SBMLModel | None = None
-        self._events = self._document.getModel().getNumEvents() > 0
+        self._events = bool(self.document["events"])
         self._all: list[str] | None = None
         self.initialize(**changes)
 
@@ -478,17 +481,16 @@ class CoreRunner:
         return self._all
 
 
-def _state_ids(document: libsbml.SBMLDocument) -> list[str]:
+def _state_ids(document: dict[str, Any]) -> list[str]:
     """The values of a model which no assignment rule computes: its state.
 
     The amounts of the species, the parameters and the compartments, without
     the variables of the assignment rules.
     """
-    model = document.getModel()
-    ruled = {r.getVariable() for r in model.getListOfRules() if r.isAssignment()}
+    ruled = {r.get("variable") for r in document["rules"] if r["kind"] == "assignment"}
     ids = [
-        *(s.getId() for s in model.getListOfSpecies()),
-        *(p.getId() for p in model.getListOfParameters()),
-        *(c.getId() for c in model.getListOfCompartments()),
+        e["id"]
+        for kind in ("species", "parameters", "compartments")
+        for e in document[kind]
     ]
     return [sid for sid in ids if sid not in ruled]

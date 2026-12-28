@@ -150,7 +150,7 @@ def test_michaelis_menten_kinetics(tmp_path: Path) -> None:
     result = build(d, tmp_path)
     model = libsbml.readSBMLFromFile(str(result.flat_path)).getModel()
     assert formula(result.flat_path, "DRG2MET_ve") == (
-        "DRG2MET_Vmax * Vve_pl * fu_drg * Cve_drg / (DRG2MET_Km + fu_drg * Cve_drg)"
+        "DRG2MET_Vmax * Vve_pl * (fu_drg * Cve_drg) / (DRG2MET_Km + fu_drg * Cve_drg)"
     )
     assert model.getParameter("DRG2MET_Vmax").getValue() == 0.1
     assert model.getParameter("DRG2MET_Km").getValue() == 0.4
