@@ -1,4 +1,4 @@
-// sbmlsim-core 0.108.2, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
+// sbmlsim-core 0.110.0, the inline build of its JavaScript host (js/inline.mjs, js/build.mjs).
 // Generated, do not edit. MIT, see LICENSE; the WebAssembly modules it runs carry third-party code, see THIRD_PARTY.md.
 var sbmlsimCore = (() => {
   var __defProp = Object.defineProperty;
@@ -2253,7 +2253,7 @@ var sbmlsimCore = (() => {
   }
 
   // panels.mjs
-  var CORE_VERSION = "0.108.2";
+  var CORE_VERSION = "0.110.0";
   var ENGINE = `sbmlsim-core ${CORE_VERSION}`;
   var BUNDLE_CONTRACT = "panelbundle/8";
   var PANEL_CONTRACT = "panel/2";
@@ -5490,7 +5490,7 @@ var sbmlsimCore = (() => {
   var SELECT_METHODS = ["forward", "backward", "lateral", "bruteForce", "famos"];
   var FAMOS_METHODS = ["forward", "backward", "lateral", "mostDistant"];
   var SELECT_CRITERIA = ["AIC", "AICc", "BIC"];
-  var SAMPLE_METHODS = ["adaptiveMetropolis", "parallelTempering", "adaptiveParallelTempering", "ensemble"];
+  var SAMPLE_METHODS = ["adaptiveMetropolis", "parallelTempering", "adaptiveParallelTempering", "ensemble", "nuts"];
   var SENSITIVITY_BATCH = 1024;
   var POOL_WINDOW = 256;
   var PetabError = class extends Error {
@@ -6188,14 +6188,21 @@ var sbmlsimCore = (() => {
      * parameter as pyPESTO reads it. A page which simulates as the command line does
      * (`sbmlsim-core petab --sample request.json --browser`) samples its chains to the bit.
      *
+     * The method `nuts`, the No-U-Turn sampler, reads the gradient of the log posterior out of
+     * the forward sensitivities of the engine: the simulations of its batches (the next leapfrog
+     * step of every chain) carry them, a point whose simulations or sensitivities fail is a
+     * divergence, and its mass matrix starts at the covariance of the Laplace approximation of
+     * the posterior at the first start where it has one. A problem opened with
+     * `parameterJacobian` integrates the sensitivities with the analytic `df/dp`.
+     *
      * @param {ArrayLike<number>|ArrayLike<number>[]} [x] the start (the nominal values without),
      *   usually the `x` of `fit`, or several starts: one per chain of `adaptiveMetropolis`, one
-     *   per chain of a parallel tempering, the first walkers of an ensemble
+     *   per chain of a parallel tempering or of `nuts`, the first walkers of an ensemble
      * @param {object} [options]
-     * @param {"adaptiveMetropolis"|"parallelTempering"|"adaptiveParallelTempering"|"ensemble"} [options.method]
+     * @param {"adaptiveMetropolis"|"parallelTempering"|"adaptiveParallelTempering"|"ensemble"|"nuts"} [options.method]
      *   the sampler (`adaptiveMetropolis`): the adaptive Metropolis algorithm of pyPESTO, its
-     *   parallel tempering with fixed or adaptive temperatures, or the affine-invariant ensemble
-     *   sampler of emcee, `SAMPLE_METHODS`
+     *   parallel tempering with fixed or adaptive temperatures, the affine-invariant ensemble
+     *   sampler of emcee, or the No-U-Turn sampler, `SAMPLE_METHODS`
      * @param {number} [options.samples] the iterations (1000), each a sample of every chain
      * @param {number|bigint} [options.seed] the seed of the streams of the chains (0)
      * @param {number} [options.zscore] the threshold of the Geweke test of the burn-in (2)
@@ -6212,6 +6219,11 @@ var sbmlsimCore = (() => {
      * @param {{walkers?: number, stretch?: number, ball?: number}} [options.ensemble] the walkers of
      *   an ensemble (`2 d + 2`, at least `2 d`), the scale of the stretch move (2) and the half
      *   width of the box around a start they start in, of the width of the bounds (1e-3)
+     * @param {{chains?: number, tune?: number, maxDepth?: number, targetAccept?: number,
+     *   massMatrix?: "dense"|"diagonal"}} [options.nuts] the No-U-Turn sampler: its chains (4),
+     *   the iterations of its adaptation before the samples (500), the depth of the tree of an
+     *   iteration (8), the acceptance rate the step size adapts to (0.8) and the mass matrix
+     *   (`dense`)
      * @param {(progress: {iterations: number, evaluations: number, seconds: number,
      *   acceptance: Float64Array, x: Float64Array[], logPosterior: Float64Array}) => void} [options.onProgress]
      *   called after the simulations of every batch, with the iterations completed, the
@@ -6224,16 +6236,20 @@ var sbmlsimCore = (() => {
      *   logPosterior: Float64Array, logPrior: Float64Array, beta: number, acceptance: number}[],
      *   swapRates: Float64Array, iterations: number, evaluations: number, stopped: boolean,
      *   diagnostics: {burnIn: number, burnIns: number[], converged: boolean,
-     *   autocorrelation: Float64Array, ess: Float64Array}, settings: object, seconds: number}>}
+     *   autocorrelation: Float64Array, ess: Float64Array, rhat: Float64Array},
+     *   nuts?: {tuned: number, divergences: number[], stepSize: Float64Array, gradients: number[]},
+     *   settings: object, seconds: number}>}
      *   the samples of every chain (of a parallel tempering from the posterior up, `beta` 1
      *   first), in the space of the sampling (`x`) and in the units of the model (`values`), a
      *   row per sample, the start first; the rates of the swaps of neighbouring temperatures;
      *   the burn-in of the Geweke test of pyPESTO and the autocorrelation time and effective
-     *   sample size of every parameter after it, of the chains of the posterior; the settings
+     *   sample size of every parameter after it, of the chains of the posterior; of the method
+     *   `nuts` what the sampler reports of every chain (`nuts`: the iterations `tuned`, the
+     *   `divergences`, the step size at its end and the gradients it evaluated); the settings
      *   with the defaults of the method
      */
     async sample(x, options = {}) {
-      const { method, samples, seed, zscore, maxSeconds, proposal, tempering, ensemble, onProgress, signal, ...rest } = options;
+      const { method, samples, seed, zscore, maxSeconds, proposal, tempering, ensemble, nuts, onProgress, signal, ...rest } = options;
       const unknown = Object.keys(rest);
       if (unknown.length > 0) throw new TypeError(`unknown options ${unknown.join(", ")}`);
       this.checkOpen();
@@ -6255,6 +6271,7 @@ var sbmlsimCore = (() => {
       if (proposal !== void 0) settings.proposal = sampleBlock(proposal, "proposal");
       if (tempering !== void 0) settings.tempering = sampleBlock(tempering, "tempering");
       if (ensemble !== void 0) settings.ensemble = sampleBlock(ensemble, "ensemble");
+      if (nuts !== void 0) settings.nuts = sampleBlock(nuts, "nuts");
       const several = x !== void 0 && x !== null && x.length > 0 && typeof x[0] !== "number";
       const starts = several ? Array.from(x, (start) => this.point(start)) : [];
       const input = stringifyJson({ x: several ? null : this.point(x), request: { starts, settings } });
@@ -6628,6 +6645,7 @@ var sbmlsimCore = (() => {
       if (key === "betaInit") block.beta_init = snakeCase(value);
       else if (key === "cov0" && typeof value !== "number") block.cov0 = Array.from(value, (row) => Array.from(row));
       else if (key === "betas") block.betas = Array.from(value);
+      else if (key === "massMatrix") block.mass_matrix = snakeCase(value);
       else block[snakeCase(key)] = value;
     }
     return block;
@@ -6637,12 +6655,20 @@ var sbmlsimCore = (() => {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         camel(key),
-        key === "method" || key === "beta_init" ? camel(item) : sampleSettingsValue(item)
+        key === "method" || key === "beta_init" || key === "mass_matrix" ? camel(item) : sampleSettingsValue(item)
       ])
     );
   }
   function sampleValue(done, seconds) {
     const diagnostics = done.diagnostics;
+    const nuts = done.nuts === void 0 || done.nuts === null ? {} : {
+      nuts: {
+        tuned: done.nuts.tuned,
+        divergences: done.nuts.divergences,
+        stepSize: numbers(done.nuts.step_size),
+        gradients: done.nuts.gradients
+      }
+    };
     return {
       method: camel(done.method),
       parameters: done.parameters,
@@ -6666,8 +6692,11 @@ var sbmlsimCore = (() => {
         burnIns: diagnostics.burn_ins,
         converged: diagnostics.converged,
         autocorrelation: numbers(diagnostics.autocorrelation),
-        ess: numbers(diagnostics.ess)
+        ess: numbers(diagnostics.ess),
+        // a store of an engine before the diagnostic has none
+        rhat: numbers(diagnostics.rhat ?? [])
       },
+      ...nuts,
       settings: sampleSettingsValue(done.settings),
       seconds
     };
@@ -7229,10 +7258,20 @@ var sbmlsimCore = (() => {
         burn_ins: diagnostics.burnIns,
         converged: diagnostics.converged,
         autocorrelation: doubles(diagnostics.autocorrelation),
-        ess: doubles(diagnostics.ess)
+        ess: doubles(diagnostics.ess),
+        rhat: doubles(diagnostics.rhat ?? [])
       },
+      // what the No-U-Turn sampler reports of its chains, which only its answers have
+      ...sample.nuts ? {
+        nuts: {
+          tuned: sample.nuts.tuned,
+          divergences: sample.nuts.divergences,
+          step_size: doubles(sample.nuts.stepSize),
+          gradients: sample.nuts.gradients
+        }
+      } : {},
       values: sample.chains.map((chain) => chain.values.map(doubles)),
-      settings: snakeValue(sample.settings, /* @__PURE__ */ new Set(["method", "betaInit"])),
+      settings: snakeValue(sample.settings, /* @__PURE__ */ new Set(["method", "betaInit", "massMatrix"])),
       seconds: sample.seconds
     };
   }
@@ -7584,7 +7623,7 @@ var sbmlsimCore = (() => {
     }
     return record;
   }
-  var SEEDLESS = /* @__PURE__ */ new Set(["local", "fit_repeats"]);
+  var SEEDLESS = /* @__PURE__ */ new Set(["local", "fit_repeats", "sample_parameters"]);
   function text(name, value, what) {
     if (typeof value !== "string") throw new TypeError(`${name}(): ${what} is a string`);
     return value;
