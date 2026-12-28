@@ -35,11 +35,11 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    "pkpdsim-core>=0.2.0",
-    "sbmlutils[antimony]>=0.31.0",
+    "pkpdsim-core>=0.2.1",
+    "sbmlutils[antimony]>=0.31.1",
     "pymetadata>=0.10.0",
-    "sbmlsim[reports]>=0.89.0",
-    "sbmlsim-core>=0.106.0",
+    "sbmlsim[reports]>=0.90.0",
+    "sbmlsim-core>=0.108.2",
     "pkpdutils>=2.1.1",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
@@ -50,17 +50,17 @@ dependencies = [
 
 [project.optional-dependencies]
 build = [
-    "sbmlutils[libsbml]>=0.31.0",
+    "sbmlutils[libsbml]>=0.31.1",
 ]
 pkdb = [
     "pkdb>=0.12.23",
 ]
 io = [
-    "sbmlsim[io]>=0.89.0",
+    "sbmlsim[io]>=0.90.0",
 ]
 pdf = [
     "cairosvg>=2.8.2",
-    "sbmlsim[pdf]>=0.89.0",
+    "sbmlsim[pdf]>=0.90.0",
 ]
 dev = [
     "pkpdsim[io,pdf,pkdb]",
