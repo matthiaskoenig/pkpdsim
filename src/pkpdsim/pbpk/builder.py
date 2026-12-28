@@ -155,7 +155,7 @@ from pkpdsim.pbpk.stationary import (
     steady_plan,
 )
 from pkpdsim.pbpk.subcellular import ORGANELLES, Organelle
-from pkpdsim.pbpk.substance import Exhalation, Kp, KpMethod, Mode, Substance
+from pkpdsim.pbpk.substance import Exhalation, Kp, KpMethod, Substance
 from pkpdsim.pbpk.units import EXTRA_UNITS
 from pkpdsim.sbml.annotation import initial_assignment
 from pkpdsim.sbml.cache import (
@@ -618,45 +618,6 @@ def _observer_problems(
     return []
 
 
-def _check_ps_organs(definition: PBPKDefinition) -> None:
-    """Refuse a `ps` of an organ which has no tissue to exchange with.
-
-    The exchange of an organ (`ps` of the distribution) reaches the model
-    only where the organ has the merged or the full form (`parts_for`), i.e.
-    where there is a tissue separate from the plasma. A perfusion-limited
-    substance (`Mode.PERFUSION`) has one pool per organ and an organ the
-    substance does not enter (`organs`) has no tissue at all, so a `ps` of
-    such an organ would be dropped without a word.
-
-    Args:
-        definition: the definition.
-
-    Raises:
-        ValueError: naming the substances and organs whose `ps` has no effect.
-    """
-    problems = []
-    for s in definition.substances:
-        dist = s.distribution
-        if dist is None:
-            continue
-        for organ in dist.ps:
-            if parts_for(s, organ, definition.chemistry).tissue in {"merged", "full"}:
-                continue
-            problems.append(
-                f"'{s.sid}.ps' gives the organ '{organ.value}', which has no "
-                "tissue separate from its plasma: the substance is "
-                f"{'perfusion-limited' if dist.mode is Mode.PERFUSION else 'kept out of the organ'}"
-                " there, so the exchange would be dropped"
-            )
-    if problems:
-        raise ValueError(
-            f"Invalid PBPK definition '{definition.sid}': "
-            + "; ".join(problems)
-            + ". Give the organ the full form (a transport of the substance "
-            "there), use a permeability-limited mode, or drop the entry."
-        )
-
-
 def _body(
     definition: PBPKDefinition,
 ) -> tuple[_Top, list[ModelDefinition], list[Submodel], list[ReplacedElement]]:
@@ -716,8 +677,6 @@ def _body(
         if isinstance(component, BodyComponent):
             top.add(component.body_objects(definition))
     top.routes()
-
-    _check_ps_organs(definition)
 
     sids = [s.sid for s in definition.substances]
     of_intestine = [r for r in definition.readouts if r in readout_ids(sids)]
