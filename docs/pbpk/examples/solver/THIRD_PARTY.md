@@ -13,9 +13,9 @@ SUNDIALS is compiled with modifications, all in `crates/csolvers/build.rs`, whic
 
 So `engine.wasm` contains code under BSD-3-Clause next to the MIT code of sbmlsim-core, and so does every build which contains it: the crates `sbmlsim-csolvers`, which compiles SUNDIALS, and `sbmlsim-sparse-lu`, which contains the port of AMD, the crates `sbmlsim-host` and `sbmlsim-cli`, which embed `engine.wasm`, the JavaScript package, whose runtime is `engine.wasm`, and the python wheel, which links the native engine and embeds the modules. A native build which links `sbmlsim-csolvers` (the native engine, its tests) contains both as well, and one which links `sbmlsim-sparse-lu` alone (the C target of a model, `sbmlsim-c`) contains AMD.
 
-`plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures of sbmlsim) contains the crate charton 0.9.2 (Apache-2.0) and permissive crates whose Apache-2.0 or MIT option is used (section Figures below); `sbmlsim-host`, `sbmlsim-cli`, the JavaScript package and the wheel carry it. The python package also links the crate `sbmlsim-plot` natively with its feature `png` (resvg and the crates of the section PNG of the figures, among them tiny-skia under BSD-3-Clause, arrayref under BSD-2-Clause, slotmap, foldhash and zlib-rs under Zlib, yoke, zerofrom and the Unicode data of harfrust under Unicode-3.0) and embeds the fonts Inter, Noto Sans Mono and Noto Sans Math (OFL-1.1); this file, which the wheel carries, has every one of these license texts.
+`plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures of sbmlsim) contains the crate charton 0.10.1 (Apache-2.0) and permissive crates whose Apache-2.0 or MIT option is used (section Figures below); `sbmlsim-host`, `sbmlsim-cli`, the JavaScript package and the wheel carry it. The python package also links the crate `sbmlsim-plot` natively with its feature `png` (resvg and the crates of the section PNG of the figures, among them tiny-skia under BSD-3-Clause, arrayref under BSD-2-Clause, slotmap, foldhash and zlib-rs under Zlib, yoke, zerofrom and the Unicode data of harfrust under Unicode-3.0) and embeds the fonts Inter, Noto Sans Mono and Noto Sans Math (OFL-1.1); this file, which the wheel carries, has every one of these license texts.
 
-Also compiled into the modules, under permissive licenses whose texts are in their sources: the Rust standard library (MIT OR Apache-2.0); in `engine.wasm` the crates serde, serde_json, itoa, rand_core, rand_pcg and thiserror (MIT OR Apache-2.0), memchr (Unlicense OR MIT) and zmij (MIT), and wasi-libc, which the Rust target wasm32-wasip1 links (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, with parts of musl under MIT; the C of the solvers is compiled against the sysroot of wasi-sdk 34); in `mathlib.wasm` the crate libm (MIT); in `plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures in a page, built for wasm32-wasip1) the crate charton 0.9.2 and the crates of its tree without the feature `png` which the section Figures below lists and uses under the Apache License 2.0 (ahash, csscolorparser, deranged, num-conv, powerfmt, time, time-core and web-sys), the crates getrandom, wasm-bindgen, wasm-bindgen-shared, js-sys, futures-core, futures-task, futures-util, pin-project-lite, once_cell, cfg-if, num-traits, serde, serde_core, serde_json, serde_path_to_error, itoa and thiserror (MIT OR Apache-2.0), zerocopy (BSD-2-Clause OR Apache-2.0 OR MIT), memchr (Unlicense OR MIT), libm, zmij and slab (MIT), and wasi-libc as in `engine.wasm`. `model.wasm` contains no third-party code.
+Also compiled into the modules, under permissive licenses whose texts are in their sources: the Rust standard library (MIT OR Apache-2.0); in `engine.wasm` the crates serde, serde_json, itoa, rand_core, rand_pcg and thiserror (MIT OR Apache-2.0), memchr (Unlicense OR MIT) and zmij (MIT), and wasi-libc, which the Rust target wasm32-wasip1 links (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, with parts of musl under MIT; the C of the solvers is compiled against the sysroot of wasi-sdk 35); in `mathlib.wasm` the crate libm (MIT); in `plot.wasm` (the crate `sbmlsim-plot-wasm`, the renderer of the figures in a page, built for wasm32-wasip1) the crate charton 0.10.1 and the crates of its tree without the feature `png` which the section Figures below lists and uses under the Apache License 2.0 (base64, deranged, num-conv, powerfmt, time and time-core), the crates dyn-clone, ref-cast, serde, serde_core, serde_json, serde_path_to_error, itoa and thiserror (MIT OR Apache-2.0), memchr (Unlicense OR MIT), libm, schemars and zmij (MIT), and wasi-libc as in `engine.wasm`. `model.wasm` contains no third-party code.
 
 `mathlib.wasm` and the crate `sbmlsim-mathlib` it is built from (which every native build of the compiler links for constant folding) also contain `exp`, `log` and `pow` of ARM optimized-routines (https://github.com/ARM-software/optimized-routines, commit 20859d3fd9e797dde592c489c8ef7d383f778620: `math/exp.c`, `math/log.c`, `math/pow.c` and their tables), ported to Rust in `crates/mathlib/src/arm`, and written from there as C into the C of a native model (`sbmlsim-c`) and into the solvers (`sbmlsim-csolvers`, its `pow`). optimized-routines is under `MIT OR Apache-2.0 WITH LLVM-exception` and is used here under the MIT License, whose text is below.
 
@@ -27,7 +27,7 @@ The parameter fit (`sbmlsim-fit`, which the command line and the Python extensio
 
 The global sensitivity analysis (`sbmlsim-sensitivity`, which the Python extension links) carries the direction numbers of the Sobol' sequence of Joe and Kuo, the first 2048 dimensions of `new-joe-kuo-6.21201` (https://web.maths.unsw.edu.au/~fkuo/sobol/, `crates/sensitivity/data/new-joe-kuo-6.2048`), under BSD-3-Clause (Copyright (c) 2008, Frances Y. Kuo and Stephen Joe), whose text is below, and links the crate libm (MIT); it is in no wasm module and in no package of the JavaScript host.
 
-The native Wasmtime hosts (`sbmlsim-host` with its feature `wasm-runtime`, and the command line, both built from source; the python extension does not link wasmtime) also link Zstandard 1.6.0 for the persistent compilation cache, through `zstd` 0.14.5, `zstd-safe` 8.4.0 and `zstd-sys` 2.2.0. Zstandard and these Rust wrappers are used under BSD-3-Clause; their license texts are below. The cache of wasmtime 51 finds its directory with `directories` 6.0.0 and `dirs-sys` 0.5.0 (MIT OR Apache-2.0), which link `option-ext` 0.2.0 (MPL-2.0, https://github.com/soc/option-ext, whose source is the published crate). These cache dependencies are in no wheel, no Wasm module and no package of the JavaScript host.
+The native Wasmtime hosts (`sbmlsim-host` with its feature `wasm-runtime`, and the command line, both built from source; the python extension does not link wasmtime) also link Zstandard 1.6.0 for the persistent compilation cache, through `zstd` 0.14.6, `zstd-safe` 8.5.0 and `zstd-sys` 2.2.1. Zstandard and these Rust wrappers are used under BSD-3-Clause; their license texts are below. The cache of wasmtime 52 finds its directory with `directories` 6.0.0 and `dirs-sys` 0.5.0 (MIT OR Apache-2.0), which link `option-ext` 0.2.0 (MPL-2.0, https://github.com/soc/option-ext, whose source is the published crate). These cache dependencies are in no wheel, no Wasm module and no package of the JavaScript host.
 
 The portable equation generator (`compiler.wasm` and the native extension) also links
 MiniJinja and minijinja-contrib (Apache-2.0), roxmltree (MIT OR Apache-2.0),
@@ -297,7 +297,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Zstandard 1.6.0: `zstd/LICENSE` of the crate zstd-sys 2.2.0
+### Zstandard 1.6.0: `zstd/LICENSE` of the crate zstd-sys 2.2.1
 
 ```text
 BSD License
@@ -332,7 +332,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Rust wrappers zstd 0.14.5, zstd-safe 8.4.0 and zstd-sys 2.2.0: `LICENSE`
+### Rust wrappers zstd 0.14.6, zstd-safe 8.5.0 and zstd-sys 2.2.1: `LICENSE`
 
 ```text
 BSD 3-Clause License
@@ -367,24 +367,22 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Figures (`crates/plot`, the crate `sbmlsim-plot`)
 
-The crate `sbmlsim-plot` renders the figures of sbmlsim to SVG on top of the crate charton 0.9.2 (Apache-2.0, Jiawen Wang), which is a dependency of every build of the crate, wasm included. Every crate the lock gained with it which offers the Apache License 2.0 (`MIT OR Apache-2.0`, `Apache-2.0 OR MIT`, `MIT/Apache-2.0`, and with Zlib or 0BSD as a further choice) is used under the Apache License 2.0, whose full text is below, and none of these crates ships a NOTICE file (Apache-2.0 section 4(d) has nothing to reproduce). These crates are ahash 0.8.17, base64 0.23.1, csscolorparser 0.8.4, deranged 0.5.9, num-conv 0.2.2, powerfmt 0.2.1, roxmltree 0.21.3, siphasher 1.0.5, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, uncased 0.9.10 and web-sys 0.3.107, charton itself, and the crates of the table of the feature `png` below. The crates phf, phf_generator, phf_macros and phf_shared 0.13.1 are under MIT only (Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi), with the text of the MIT License below.
+The crate `sbmlsim-plot` renders the figures of sbmlsim to SVG on top of the crate charton 0.10.1 (Apache-2.0, Jiawen Wang), which is a dependency of every build of the crate, wasm included. Every crate the lock gained with it which offers the Apache License 2.0 (`MIT OR Apache-2.0`, `Apache-2.0 OR MIT`, `MIT/Apache-2.0`, and with Zlib or 0BSD as a further choice) is used under the Apache License 2.0, whose full text is below, and none of these crates ships a NOTICE file (Apache-2.0 section 4(d) has nothing to reproduce). These crates are base64 0.23.1, deranged 0.5.9, num-conv 0.2.2, powerfmt 0.2.1, roxmltree 0.21.3, siphasher 1.0.6, time 0.3.55, time-core 0.1.9 and time-macros 0.2.32, charton itself, and the crates of the table of the feature `png` below. The crate schemars 1.2.3, which charton links since 0.9.3, is under MIT only (Copyright (c) 2019 Graham Esau), with the text of the MIT License below.
 
 Every crate compiled into `plot.wasm` (`cargo tree -p sbmlsim-plot-wasm --target wasm32-wasip1 -e normal`, without the procedural macros, which run at build time and are no part of the module):
 
 | Crate | Version | License | Used under |
 |---|---|---|---|
-| charton | 0.9.2 | Apache-2.0 | Apache-2.0, text below |
-| ahash, csscolorparser, deranged, num-conv, powerfmt, time, time-core, web-sys | 0.8.17, 0.8.4, 0.5.9, 0.2.2, 0.2.1, 0.3.55, 0.1.9, 0.3.107 | MIT OR Apache-2.0 | Apache-2.0, text below |
-| cfg-if, futures-core, futures-task, futures-util, getrandom, itoa, js-sys, num-traits, once_cell, serde, serde_core, serde_json, serde_path_to_error, thiserror, wasm-bindgen, wasm-bindgen-shared | 1.0.5, 0.3.34, 0.3.34, 0.3.34, 0.4.4, 1.0.19, 0.3.107, 0.2.19, 1.21.4, 1.0.230, 1.0.230, 1.0.157, 0.1.20, 2.0.21, 0.2.130, 0.2.130 | MIT OR Apache-2.0 | MIT, text in its sources |
-| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | MIT, text in its sources |
-| zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | MIT, text in its sources |
+| charton | 0.10.1 | Apache-2.0 | Apache-2.0, text below |
+| base64, deranged, num-conv, powerfmt, time, time-core | 0.23.1, 0.5.9, 0.2.2, 0.2.1, 0.3.55, 0.1.9 | MIT OR Apache-2.0 | Apache-2.0, text below |
+| dyn-clone, itoa, ref-cast, serde, serde_core, serde_json, serde_path_to_error, thiserror | 1.0.20, 1.0.19, 1.0.27, 1.0.230, 1.0.230, 1.0.157, 0.1.20, 2.0.24 | MIT OR Apache-2.0 | MIT, text in its sources |
 | memchr | 2.8.4 | Unlicense OR MIT | MIT, text in its sources |
-| libm, slab, zmij | 0.2.16, 0.4.12, 1.0.23 | MIT | MIT, text in its sources |
+| libm, schemars, zmij | 0.2.16, 1.2.3, 1.0.23 | MIT | MIT, text in its sources |
 | the Rust standard library, wasi-libc | the toolchain | MIT OR Apache-2.0; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT, as in `engine.wasm` |
 
-The procedural macros of the tree, thiserror-impl 2.0.21, time-macros 0.2.32, serde_derive 1.0.230 and wasm-bindgen-macro 0.2.130 with proc-macro2, quote, syn, unicode-ident, bumpalo and wasm-bindgen-macro-support, generate code at build time and are not compiled into the module.
+The procedural macros of the tree, thiserror-impl 2.0.24, time-macros 0.2.32, serde_derive 1.0.230, schemars_derive 1.2.3 and ref-cast-impl 1.0.27 with proc-macro2, quote, syn, unicode-ident and serde_derive_internals, generate code at build time and are not compiled into the module.
 
-### Apache License 2.0 (charton 0.9.2): `LICENSE` of the crate charton 0.9.2
+### Apache License 2.0 (charton 0.10.1): `LICENSE` of the crate charton 0.10.1
 
 ```text
                                  Apache License
@@ -596,9 +594,9 @@ The feature `png` of the crate `sbmlsim-plot` (native builds only, never in a wa
 
 | Crate | Version | License used | Notice |
 |---|---|---|---|
-| resvg, usvg, kurbo, simplecss, svgtypes, fearless_simd, filtra, filtra_core, filtra_kernels, filtra_types | 0.51.0, 0.51.0, 0.13.1, 0.2.2, 0.16.2, 1.3.0, 0.1.1, 0.1.1, 0.1.1, 0.1.1 | Apache-2.0 (of `Apache-2.0 OR MIT`) | |
-| adler2, arrayvec, base64, bitflags, bytemuck, crc32fast, data-url, fdeflate, flate2, font-types, log, miniz_oxide (0.8.9 and 0.9.1), png, polycool, read-fonts, roxmltree, siphasher, skrifa, smallvec, stable_deref_trait, tinyvec, unicode-bidi, unicode-script, unicode-vo | 2.0.1, 0.7.9, 0.23.1, 2.13.2, 1.25.2, 1.5.6, 0.3.2, 0.3.7, 1.1.11, 0.12.7, 0.4.35, 0.8.9 and 0.9.1, 0.18.1, 0.4.0, 0.47.0, 0.21.3, 1.0.5, 0.50.0, 1.16.6, 1.2.1, 1.13.3, 0.3.18, 0.5.9, 0.1.0 | Apache-2.0 (of a dual or triple license) | |
-| gif, image-webp, quick-error, weezl, zune-core, zune-jpeg | 0.14.2, 0.2.5, 2.0.1, 0.1.12, 0.5.4, 0.5.15 | Apache-2.0 (of a dual or triple license; the raster images of resvg, which draw the PNG of an image element, since 0.34.0) | |
+| resvg, usvg, kurbo, simplecss, svgtypes, fearless_simd, filtra, filtra_core, filtra_kernels, filtra_types | 0.51.0, 0.51.0, 0.13.2, 0.2.2, 0.16.2, 1.4.0, 0.1.1, 0.1.1, 0.1.1, 0.1.1 | Apache-2.0 (of `Apache-2.0 OR MIT`) | |
+| adler2, arrayvec, base64, bitflags, bytemuck, crc32fast, data-url, fdeflate, flate2, font-types, log, miniz_oxide (0.8.9 and 0.9.1), png, polycool, read-fonts, roxmltree, siphasher, skrifa, smallvec, stable_deref_trait, tinyvec, unicode-bidi, unicode-script, unicode-vo | 2.0.1, 0.7.9, 0.23.1, 2.13.2, 1.25.2, 1.5.6, 0.3.2, 0.3.7, 1.1.11, 0.12.7, 0.4.35, 0.8.9 and 0.9.1, 0.18.1, 0.4.0, 0.47.0, 0.21.3, 1.0.6, 0.50.0, 1.16.7, 1.2.1, 1.13.3, 0.3.18, 0.5.9, 0.1.0 | Apache-2.0 (of a dual or triple license) | |
+| gif, image-webp, quick-error, weezl, zune-core, zune-jpeg | 0.14.2, 0.2.5, 2.0.1, 0.1.12, 0.5.6, 0.5.19 | Apache-2.0 (of a dual or triple license; the raster images of resvg, which draw the PNG of an image element, since 0.34.0) | |
 | tiny-skia, tiny-skia-path | 0.12.0 | BSD-3-Clause | Copyright (c) 2011 Google Inc., (c) 2020 Yevhenii Reizner |
 | arrayref | 0.3.9 | BSD-2-Clause | Copyright (c) 2015 David Roundy |
 | byteorder-lite | 0.1.0 | MIT (of `Unlicense OR MIT`) | Copyright (c) 2015 Andrew Gallant |
@@ -614,10 +612,10 @@ The feature `png` of the crate `sbmlsim-plot` (native builds only, never in a wa
 | xmlwriter | 0.1.0 | MIT | Copyright (c) 2019 Reizner Evgeniy |
 | slotmap | 1.1.1 | Zlib | Copyright (c) 2021 Orson Peters |
 | foldhash | 0.2.0 | Zlib | Copyright (c) 2024 Orson Peters, the text of the Zlib License below |
-| zlib-rs | 0.6.9 | Zlib | (C) 2024 Trifecta Tech Foundation, the text of the Zlib License below |
+| zlib-rs | 0.6.10 | Zlib | (C) 2024 Trifecta Tech Foundation, the text of the Zlib License below |
 | yoke, zerofrom | 0.8.4, 0.1.8 | Unicode-3.0 | Copyright (c) 2020-2024 Unicode, Inc. |
 
-The PNG is drawn with the font Inter 4.001, which the binary embeds: `crates/plot/fonts/Inter-Regular.ttf` is the copy of Inter 4.001 which the crate charton 0.9.2 ships (`assets/fonts/Inter-Regular.ttf`) and `crates/plot/fonts/Inter-Bold.ttf` is of the release v4.1 of https://github.com/rsms/inter (font version 4.001). Inter is under the SIL Open Font License 1.1, whose text is `crates/plot/fonts/LICENSE` and is copied below.
+The PNG is drawn with the font Inter 4.001, which the binary embeds: `crates/plot/fonts/Inter-Regular.ttf` is the copy of Inter 4.001 which the crate charton 0.10.1 ships (`assets/fonts/Inter-Regular.ttf`) and `crates/plot/fonts/Inter-Bold.ttf` is of the release v4.1 of https://github.com/rsms/inter (font version 4.001). Inter is under the SIL Open Font License 1.1, whose text is `crates/plot/fonts/LICENSE` and is copied below.
 
 Since 0.31.1 the binary also embeds subsets of Noto Sans Mono 2.006 (Regular and Bold, `crates/plot/fonts/NotoSansMono-Regular.ttf` and `NotoSansMono-Bold.ttf`, the monospace text of a figure) and of Noto Sans Math 2.001 (`crates/plot/fonts/NotoSansMath-Regular.ttf`, the arrows and the mathematical operators Inter has not), written by `crates/plot/fonts/subset.py` from the fonts of https://github.com/notofonts. They are under the SIL Open Font License 1.1 as well, with the notice `crates/plot/fonts/LICENSE-Noto`, copied below.
 
@@ -817,7 +815,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### MIT License (phf and the crates of the table under MIT)
+### MIT License (schemars and the crates of the table under MIT)
 
 The license text is that of resvg (Copyright 2017 the Resvg Authors, the notice of resvg alone), with the copyright line of the crate in place of it.
 
@@ -915,7 +913,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Zlib License (slotmap 1.1.1, foldhash 0.2.0 and zlib-rs 0.6.9): `LICENSE` of the crate slotmap 1.1.1
+### Zlib License (slotmap 1.1.1, foldhash 0.2.0 and zlib-rs 0.6.10): `LICENSE` of the crate slotmap 1.1.1
 
 ```text
 Copyright (c) 2021 Orson Peters <orsonpeters@gmail.com>
