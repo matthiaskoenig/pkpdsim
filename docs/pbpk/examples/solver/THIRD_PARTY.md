@@ -4,7 +4,7 @@ The code of sbmlsim-core is MIT licensed (`LICENSE`), and its packages (the crat
 
 | Library | Version | Source and commit | License |
 |---|---|---|---|
-| SUNDIALS (CVODES, IDA and their vectors, matrices and linear solvers) | 7.9.0 | the submodule `third_party/sundials`, tag v7.9.0, commit 312fc0f3684f27209ca9dc9249d194436eb41a7a | BSD-3-Clause |
+| SUNDIALS (CVODES, IDA and their vectors, matrices and linear solvers) | 7.9.0 | the submodule `crates/csolvers/sundials`, tag v7.9.0, commit 312fc0f3684f27209ca9dc9249d194436eb41a7a | BSD-3-Clause |
 | AMD (SuiteSparse) | 3.3.4 | `crates/sparse-lu/src/amd.rs`, ported to Rust from the files of SuiteSparse tag v7.14.1, commit e202a5bcef55f5a780c26830ebd6ff13af193baf | BSD-3-Clause |
 
 `crates/sparse-lu/src/amd.rs` is a port to Rust of the `int32_t` variant of AMD at that commit (`amd_order`, `amd_valid`, `amd_preprocess`, `amd_aat`, `amd_1`, `amd_2`, `amd_postorder` and `amd_post_tree` of `AMD/Source`, with the default settings of `amd_defaults.c`), which gives the permutations of the C bit for bit. It carries the copyright notice and the license of AMD at its head, and `crates/sparse-lu/LICENSE-AMD` is `AMD/Doc/License.txt` of SuiteSparse at that commit. No file of SuiteSparse is in the repository. The rest of the sparse direct linear solver of the integrators, the crate `sbmlsim-sparse-lu`, is MIT licensed, the license of sbmlsim-core.
@@ -45,7 +45,7 @@ are migration oracles, not runtime dependencies.
 
 The texts below are copied verbatim from the files of the submodule, of the crates or of the repositories named in their headings.
 
-### SUNDIALS: `third_party/sundials/LICENSE`
+### SUNDIALS: `crates/csolvers/sundials/LICENSE`
 
 ```text
 BSD 3-Clause License
@@ -81,7 +81,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### SUNDIALS: `third_party/sundials/NOTICE`
+### SUNDIALS: `crates/csolvers/sundials/NOTICE`
 
 ```text
 This work was produced under the auspices of the U.S. Department of
