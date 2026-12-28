@@ -21,8 +21,6 @@ from pkpdsim.pbpk.adipose import (
     visceral_composition,
     waist_factor,
 )
-from pkpdsim.pbpk.archive import create_archive, sex_definition
-from pkpdsim.pbpk.builder import BuildResult, build, compose
 from pkpdsim.pbpk.cardiovascular import DynamicHeart, PressureFlow
 from pkpdsim.pbpk.chemistry import (
     LINEAR,
@@ -42,18 +40,9 @@ from pkpdsim.pbpk.chemistry import (
 )
 from pkpdsim.pbpk.circadian import Circadian
 from pkpdsim.pbpk.data import Source, cite, load, sources
-from pkpdsim.pbpk.definition import PBPKDefinition, Variants
 from pkpdsim.pbpk.distribution import KCellFloorWarning, interstitial_share
-from pkpdsim.pbpk.figure import model_figure
 from pkpdsim.pbpk.lobes import HABR
 from pkpdsim.pbpk.observers import Observer
-from pkpdsim.pbpk.organ import (
-    Boundary,
-    GutComponent,
-    OrganComponent,
-    OrganContext,
-    StandardOrgan,
-)
 from pkpdsim.pbpk.organs import Organ, Part, Pool
 from pkpdsim.pbpk.parts import Parts, parts_for
 from pkpdsim.pbpk.pd import PDComponent
@@ -73,11 +62,6 @@ from pkpdsim.pbpk.proteins import (
     Inhibition,
     Protein,
     Stabilisation,
-)
-from pkpdsim.pbpk.regional import (
-    derive_regional_absorption,
-    regional_key,
-    release_auc_ratios,
 )
 from pkpdsim.pbpk.remodelling import FlowDriven, PrescribedFlow, PrescribedVolume
 from pkpdsim.pbpk.routes import (
@@ -101,15 +85,6 @@ from pkpdsim.pbpk.substance import (
     ThresholdReabsorption,
 )
 from pkpdsim.pbpk.units import UNIT_LABELS, axis, unit_label
-from pkpdsim.pbpk.variants.intestine import (
-    SegmentedIntestine,
-    SingleLumen,
-    SingleLumenLossWarning,
-)
-from pkpdsim.pbpk.variants.kidney_nephron import NephronKidney
-from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
-from pkpdsim.pbpk.variants.liver_zonated import ZonatedLiver
-from pkpdsim.pbpk.variants.lumen_options import LumenConversion, RegionalAbsorption
 from pkpdsim.pbpk.virtual import (
     VirtualIndividual,
     VirtualPopulation,
@@ -121,6 +96,9 @@ from pkpdsim.sbml.values import Formula, ModelParameter, Q, Value, as_value, fit
 from pkpdsim.species import Species
 
 if TYPE_CHECKING:
+    from pkpdsim.pbpk.archive import create_archive, sex_definition
+    from pkpdsim.pbpk.builder import BuildResult, build, compose
+    from pkpdsim.pbpk.definition import PBPKDefinition, Variants
     from pkpdsim.pbpk.equilibration import Equilibration, equilibrated_simulation
     from pkpdsim.pbpk.experiment import (
         REFERENCE_GFR,
@@ -129,11 +107,57 @@ if TYPE_CHECKING:
         healthy_gfr,
         molecular_weights,
     )
+    from pkpdsim.pbpk.figure import model_figure
     from pkpdsim.pbpk.kidney_validity import KidneyOutflow, kidney_outflow
+    from pkpdsim.pbpk.organ import (
+        Boundary,
+        GutComponent,
+        OrganComponent,
+        OrganContext,
+        StandardOrgan,
+    )
+    from pkpdsim.pbpk.regional import (
+        derive_regional_absorption,
+        regional_key,
+        release_auc_ratios,
+    )
+    from pkpdsim.pbpk.variants.intestine import (
+        SegmentedIntestine,
+        SingleLumen,
+        SingleLumenLossWarning,
+    )
+    from pkpdsim.pbpk.variants.kidney_nephron import NephronKidney
+    from pkpdsim.pbpk.variants.liver_lobes import LobedLiver
+    from pkpdsim.pbpk.variants.liver_zonated import ZonatedLiver
+    from pkpdsim.pbpk.variants.lumen_options import LumenConversion, RegionalAbsorption
 
-#: the names of the modules which import sbmlsim (or draw the figures), imported
-#: on their first access: name -> module of `pkpdsim.pbpk`
+#: Public names resolved on first access, mapped to submodules of `pkpdsim.pbpk`.
 _LAZY_NAMES = {
+    # Model construction and drawing are unnecessary for simulation.
+    "create_archive": "archive",
+    "sex_definition": "archive",
+    "BuildResult": "builder",
+    "build": "builder",
+    "compose": "builder",
+    "PBPKDefinition": "definition",
+    "Variants": "definition",
+    "model_figure": "figure",
+    "Boundary": "organ",
+    "GutComponent": "organ",
+    "OrganComponent": "organ",
+    "OrganContext": "organ",
+    "StandardOrgan": "organ",
+    "derive_regional_absorption": "regional",
+    "regional_key": "regional",
+    "release_auc_ratios": "regional",
+    "SegmentedIntestine": "variants.intestine",
+    "SingleLumen": "variants.intestine",
+    "SingleLumenLossWarning": "variants.intestine",
+    "NephronKidney": "variants.kidney_nephron",
+    "LobedLiver": "variants.liver_lobes",
+    "ZonatedLiver": "variants.liver_zonated",
+    "LumenConversion": "variants.lumen_options",
+    "RegionalAbsorption": "variants.lumen_options",
     "REFERENCE_GFR": "experiment",
     "PBPKSimulationExperiment": "experiment",
     "ScaledRenalMap": "experiment",
@@ -152,7 +176,7 @@ _LAZY_NAMES = {
 
 
 def __getattr__(name: str) -> object:
-    """Import a name of a module which imports sbmlsim on its first access (PEP 562).
+    """Resolve a public name on first access (PEP 562).
 
     Raises:
         AttributeError: for any other name.
