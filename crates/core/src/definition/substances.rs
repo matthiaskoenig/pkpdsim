@@ -308,7 +308,8 @@ pub struct Distribution {
     pub ps_per_volume: bool,
     pub carriers: Vec<String>,
     pub ckd_floor: Vec<(String, String)>,
-    pub carried: Vec<String>,
+    /// The organs with a `Transport` of the substance, which have the full form.
+    pub transported: Vec<String>,
 }
 
 fn sorted<'a>(organs: impl Iterator<Item = &'a String>) -> Vec<String> {
@@ -342,6 +343,17 @@ impl Distribution {
         let both = sorted(self.carriers.iter().filter(|o| has_ps(o)));
         if !both.is_empty() {
             errors.push(format!("{sid}: the organs {} are in carriers and have a ps: the membrane of an organ of carriers has no passive exchange", quoted(&both)));
+        }
+        if self.mode == "perfusion" {
+            let ignored = sorted(
+                self.ps
+                    .iter()
+                    .map(|(o, _)| o)
+                    .filter(|o| !self.transported.contains(o)),
+            );
+            if !ignored.is_empty() {
+                errors.push(format!("{sid}: ps for the organs {} in mode 'perfusion' without a Transport of '{sid}' there: the organ has one species and no exchange between plasma and tissue, so the ps would be ignored", quoted(&ignored)));
+            }
         }
         for (organ, reason) in &self.ckd_floor {
             if reason.trim().is_empty() {
@@ -387,7 +399,11 @@ impl Distribution {
                 check("override", overrides.iter().map(|(o, _)| o).collect());
             }
         }
-        let missing = sorted(self.carriers.iter().filter(|o| !self.carried.contains(o)));
+        let missing = sorted(
+            self.carriers
+                .iter()
+                .filter(|o| !self.transported.contains(o)),
+        );
         if !missing.is_empty() {
             errors.push(format!("{sid}: the organs {} of carriers have no Transport of '{sid}': without a passive exchange nothing would reach the cells", quoted(&missing)));
         }
@@ -510,6 +526,34 @@ mod tests {
         assert!(errors[1].contains("rat does not have"));
         assert!(errors[2].contains("constant blood to plasma ratio"));
         assert_eq!(errors[3], "a: bp must be positive, got -1");
+    }
+
+    #[test]
+    fn perfusion_refuses_a_ps_without_a_transport() {
+        let kp = Coefficients::Method {
+            factor: Quantity::Absent,
+        };
+        let dist = |mode: &str| Distribution {
+            mode: mode.into(),
+            ftissue: number(1.0),
+            ps: vec![("li".into(), number(1.0)), ("ki".into(), number(1.0))],
+            ps_per_volume: true,
+            transported: vec!["ki".into()],
+            ..Default::default()
+        };
+        let mut errors = Vec::new();
+        dist("perfusion").check("a", &kp, &mut errors);
+        assert_eq!(
+            errors,
+            [
+                "a: ps for the organs ['li'] in mode 'perfusion' without a Transport of 'a' there: the organ has one species and no exchange between plasma and tissue, so the ps would be ignored"
+            ]
+        );
+        for mode in ["tissue", "permeability"] {
+            let mut errors = Vec::new();
+            dist(mode).check("a", &kp, &mut errors);
+            assert_eq!(errors, Vec::<String>::new());
+        }
     }
 
     #[test]

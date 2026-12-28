@@ -129,13 +129,14 @@ fn distribution(
     let py = dist.py();
     let organs = dist.getattr("organs")?;
     let carriers = names(&dist.getattr("carriers")?)?;
-    let mut carried = Vec::new();
-    if !carriers.is_empty() {
+    let ps = organ_map(&dist.getattr("ps")?, quantity)?;
+    let mut transported = Vec::new();
+    if !carriers.is_empty() || !ps.is_empty() {
         let transport = py.import("pkpdsim.pbpk.chemistry")?.getattr("Transport")?;
         for process in definition.getattr("chemistry")?.try_iter()? {
             let process = process?;
             if process.is_instance(&transport)? && process.getattr("substance")?.eq(sid)? {
-                carried.push(process.getattr("organ")?.getattr("value")?.extract()?);
+                transported.push(process.getattr("organ")?.getattr("value")?.extract()?);
             }
         }
     }
@@ -148,7 +149,7 @@ fn distribution(
         },
         all_organs: names(&py.import("pkpdsim.pbpk.organs")?.getattr("Organ")?)?,
         ftissue: q(dist, "ftissue")?,
-        ps: organ_map(&dist.getattr("ps")?, quantity)?,
+        ps,
         ps_per_volume: dist.getattr("ps_per_volume")?.is_truthy()?,
         carriers,
         ckd_floor: organ_map(&dist.getattr("ckd_floor")?, |reason| {
@@ -158,7 +159,7 @@ fn distribution(
                 Ok(String::new())
             }
         })?,
-        carried,
+        transported,
     })
 }
 

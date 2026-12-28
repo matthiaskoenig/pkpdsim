@@ -279,6 +279,31 @@ def test_ftissue_for_an_entered_organ_without_ps(mode: Mode) -> None:
         d.validate()
 
 
+def test_a_ps_which_perfusion_would_ignore_is_refused(tmp_path: Path) -> None:
+    """A `ps` of a flow-limited organ is refused, it would not reach the model (#427).
+
+    An organ of a substance in mode `PERFUSION` has one species and no exchange
+    between plasma and tissue, unless a transport of the substance gives the
+    organ the full form: there the `ps` is the exchange of the model.
+    """
+    d = _liver_only(Mode.PERFUSION, frozenset({Organ.LIVER}))
+    d.validate()
+    model = libsbml.readSBMLFromFile(str(build(d, tmp_path).flat_path)).getModel()
+    assert model.getParameter("LI__kps_m").getValue() == 1.0
+
+    without = dataclasses.replace(d, chemistry=[])
+    match = r"m: ps for the organs \['li'\] in mode 'perfusion' without a Transport"
+    with pytest.raises(ValueError, match=match):
+        without.validate()
+    with pytest.raises(ValueError, match=match):
+        build(without, tmp_path)
+    kidney = dataclasses.replace(
+        d, chemistry=[dataclasses.replace(d.chemistry[0], organ=Organ.KIDNEY)]
+    )
+    with pytest.raises(ValueError, match=match):
+        kidney.validate()
+
+
 def test_override_for_organ_not_entered() -> None:
     """An override or exchange of an organ outside `organs` is rejected."""
     s = _api(

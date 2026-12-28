@@ -121,7 +121,9 @@ class _Exchange:
         ps: the exchange of single organs instead of the share of
             `ftissue`, per litre of organ (1/min) by default; a transporter of
             a substance in mode `PERFUSION` gives the organ the full form,
-            which needs `ps={organ: ...}` (or `ftissue`).
+            which needs `ps={organ: ...}` (or `ftissue`). The other organs
+            of a substance in mode `PERFUSION` have no exchange, so a `ps`
+            of one of them is refused by the validation.
         ps_per_volume: the values of `ps` are per litre of organ (the
             default), so an organ has the exchange `kps * V<o>` and follows
             the organ of the individual, as the share of `ftissue` and a
