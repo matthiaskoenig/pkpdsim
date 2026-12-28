@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from pkpdsim_core import build_model, merge_unit_definitions
+from sbmlsim_core.sbml import pretty_xml
 from sbmlutils import native
 from sbmlutils.factory import flatten_sbml_doc
 from sbmlutils.io import read_sbml, validate_sbml, write_sbml
@@ -21,7 +22,13 @@ def validate_model(
 
 
 def flatten_model(path: Path) -> str:
-    """Build flat SBML in memory and retain the archive writer's formatting."""
+    """Build flat SBML in memory, laid out with one element per line.
+
+    The elements of the submodels keep the indentation of their model
+    definitions when they are merged. The layout of sbmlsim-core indents them
+    again and changes only whitespace without a meaning, so the flat model
+    is not read and written by libsbml once more.
+    """
     comp = path.read_bytes()
     try:
         if has_external_models(comp):
@@ -30,12 +37,8 @@ def flatten_model(path: Path) -> str:
             xml = write_sbml(flat)
             assert xml is not None
             merged = merge_unit_definitions(xml)
-            if merged == xml:
-                return xml
         else:
             merged = build_model(comp.decode("utf-8"))
     except ValueError as exc:
         raise ValueError(f"The comp model '{path}' cannot be flattened: {exc}") from exc
-    result = write_sbml(read_sbml(merged))
-    assert result is not None
-    return result
+    return pretty_xml(merged, indent=2)

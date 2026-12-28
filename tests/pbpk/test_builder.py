@@ -11,6 +11,8 @@ from xml.etree import ElementTree
 import libsbml
 import pytest
 from core_runner import CoreRunner
+from pkpdsim_core import build_model
+from sbmlsim_core.sbml import pretty_xml
 from sbmlutils.factory import (
     Creator,
     Uncertainty,
@@ -18,6 +20,7 @@ from sbmlutils.factory import (
     UncertSpan,
     create_model,
 )
+from sbmlutils.native import RustDocument
 
 from pkpdsim.pbpk import (
     NONNEGATIVE,
@@ -547,6 +550,42 @@ def test_a_wrong_unit_in_an_organ_fails_the_build(
     assert comp.checkConsistencyWithStrictUnits() == 0
     with pytest.raises(ValueError, match=r"_flat\.xml' has \d+ SBML errors"):
         builder.flat_model(comp_path, tmp_path / simple.flat_path.name)
+
+
+def test_the_layout_of_the_flat_model_changes_whitespace_only(
+    simple: BuildResult,
+) -> None:
+    """The flat model is laid out without libsbml and reads as the flattening does.
+
+    libsbml reads the flat model and the flattened text before its layout as
+    the same document, and the layout is a fixed point.
+    """
+    flat = simple.flat_path.read_text(encoding="utf-8")
+    merged = build_model(simple.comp_path.read_text(encoding="utf-8"))
+    assert flat == _flatten(simple.comp_path)
+    assert flat != merged
+    assert pretty_xml(flat, indent=2) == flat
+    assert libsbml.writeSBMLToString(
+        libsbml.readSBMLFromString(flat)
+    ) == libsbml.writeSBMLToString(libsbml.readSBMLFromString(merged))
+
+
+def test_the_comp_model_is_checked_without_its_flat_model(
+    simple: BuildResult, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A build flattens once: the check of the comp model does not flatten it."""
+    checked: list[tuple[bool, bool]] = []
+    validate = builder._validate
+
+    def record(
+        doc: RustDocument, path: Path, options: builder.ValidationOptions
+    ) -> None:
+        checked.append((options.comp_flat_model, options.units_consistency))
+        validate(doc, path, options)
+
+    monkeypatch.setattr(builder, "_validate", record)
+    builder.flat_model(simple.comp_path, tmp_path / simple.flat_path.name)
+    assert checked == [(False, False), (True, True)]
 
 
 def test_covariate_change_propagates(simple: BuildResult) -> None:

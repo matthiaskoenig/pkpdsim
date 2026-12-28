@@ -124,11 +124,10 @@ def test_build_revalidates_after_a_cache_key_change(
         case "version":
             monkeypatch.setattr(cache, "__version__", "future")
         case "settings":
-            fast = builder.ValidationOptions.fast
             monkeypatch.setattr(
-                builder.ValidationOptions,
-                "fast",
-                lambda: replace(fast(), log_errors=False),
+                builder,
+                "_COMP_CHECKS",
+                replace(builder._COMP_CHECKS, log_errors=False),
             )
         case "off":
             monkeypatch.setenv("PKPDSIM_BUILD_CACHE", "off")

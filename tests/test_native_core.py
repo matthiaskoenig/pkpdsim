@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 import pytest
 from pkpdsim_core import ModelTemplate, build_model
-from sbmlutils.io import read_sbml, write_sbml
+from sbmlsim_core.sbml import pretty_xml
 
 DATA = Path(__file__).parent / "pbpk" / "data"
 COMPOSITIONS = sorted(p for p in DATA.glob("*.xml.gz") if "_flat." not in p.name)
@@ -17,7 +17,7 @@ def test_archived_build(path: Path) -> None:
     xml = gzip.decompress(path.read_bytes()).decode()
     reference = path.with_name(path.name.replace(".xml", "_flat.xml"))
     expected = gzip.decompress(reference.read_bytes()).decode()
-    assert write_sbml(read_sbml(build_model(xml))) == expected
+    assert pretty_xml(build_model(xml), indent=2) == expected
 
 
 def test_independent_variants() -> None:

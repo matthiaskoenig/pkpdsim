@@ -1511,7 +1511,7 @@ def build(definition: PBPKDefinition, output_dir: Path) -> BuildResult:
             _flatten_external(comp, output_dir, staged_flat)
             flat = staged_flat.read_bytes()
         else:
-            key = cache_key(comp, ValidationOptions.fast(), ValidationOptions())
+            key = cache_key(comp, _COMP_CHECKS, _FLAT_CHECKS)
             entry = cache_path(key)
             cached = read_cache(entry, key, comp) if entry is not None else None
             if cached is None:
@@ -1538,16 +1538,26 @@ def _flatten_external(comp: bytes, output_dir: Path, flat_path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+#: The checks of the comp model: no units, which are checked across all organs
+#: in the flat model, and no flat model, which `flat_model` builds and checks
+#: itself; the check of the comp model would flatten it a second time.
+_COMP_CHECKS = replace(ValidationOptions.fast(), comp_flat_model=False)
+#: The checks of the flat model, the units included.
+_FLAT_CHECKS = ValidationOptions()
+
+
 def flat_model(comp_path: Path, flat_path: Path) -> None:
     """Validate a comp model and write its flat model.
 
-    Check the comp model without units, then check units across all organs
-    after flattening and merging their repeated definitions.
+    Check the comp model without units, then check the flat model with the
+    units across all organs after flattening and merging their repeated
+    definitions. The model is flattened once: the comp model is checked
+    without its flat model (`_COMP_CHECKS`).
     """
     doc = native.open_document(comp_path)
-    _validate(doc, comp_path, ValidationOptions.fast())
+    _validate(doc, comp_path, _COMP_CHECKS)
     flat = _flatten(comp_path)
-    _validate(native.open_document(flat), flat_path, ValidationOptions())
+    _validate(native.open_document(flat), flat_path, _FLAT_CHECKS)
     flat_path.write_text(flat, encoding="utf-8")
 
 

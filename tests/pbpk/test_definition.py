@@ -1024,9 +1024,12 @@ def test_a_definition_without_parameters_is_unchanged(tmp_path: Path) -> None:
         doc = libsbml.readSBMLFromFile(str(path))
         assert doc.getModel().removeParameter("k_prod") is not None
         # but for the root element, which names the package `distrib` of the
-        # domain of the parameter
+        # domain of the parameter; both through the writer of libsbml, whose
+        # layout is not the one of the flat model
         written = dateless(libsbml.writeSBMLToString(doc))
-        expected = dateless(reference.read_text(encoding="utf-8"))
+        expected = dateless(
+            libsbml.writeSBMLToString(libsbml.readSBMLFromFile(str(reference)))
+        )
         assert written[:1] + written[2:] == expected[:1] + expected[2:]
 
 

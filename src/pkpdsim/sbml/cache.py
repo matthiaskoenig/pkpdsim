@@ -20,7 +20,7 @@ from sbmlutils.validation import ValidationOptions
 from pkpdsim import __version__
 
 # Increment when the flattening or cache protocol changes.
-_SCHEMA = 3
+_SCHEMA = 4
 _HISTORY_DATE = re.compile(
     rb"(<dcterms:(?:created|modified)\b[^>]*>\s*<dcterms:W3CDTF>)"
     rb"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?"
