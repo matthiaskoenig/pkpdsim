@@ -35,7 +35,7 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    "pkpdsim-core>=0.2.2",
+    "pkpdsim-core>=0.2.3",
     "sbmlutils[antimony]>=0.32.0",
     "pymetadata>=0.10.1",
     "sbmlsim[reports]>=0.92.0",
