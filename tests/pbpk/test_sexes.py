@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pytest
 from sbmlsim.experiment import ExperimentRunner
-from sbmlsim.simulation import Simulation
+from sbmlsim.simulation import Scan, Simulation
 from sbmlsim.simulator import Simulator
 
 from pkpdsim import impairment
@@ -195,48 +195,45 @@ def test_the_sexes_of_an_archive_are_checked(
 # ----------------------------------------------------------------------------
 # the experiments
 # ----------------------------------------------------------------------------
+@pytest.fixture
+def checked_models(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Record the model used for each task while running the real kidney check."""
+    paths: list[Path] = []
+    check = pbpk_experiment.invalid_outflow
+
+    def recorded(simulation: Simulation | Scan, path: Path) -> object:
+        paths.append(path)
+        return check(simulation, path)
+
+    monkeypatch.setattr(pbpk_experiment, "invalid_outflow", recorded)
+    return paths
+
+
 def test_a_female_experiment_runs_the_female_model(
-    model: PKPDModel, monkeypatch: pytest.MonkeyPatch
+    model: PKPDModel, checked_models: list[Path]
 ) -> None:
     """The study of women simulates the female build and checks its kidney there."""
-    checked: list[Path] = []
-    outflow = pbpk_experiment.kidney_outflow
-
-    def recorded(path: Path, changes: object = None) -> object:
-        checked.append(Path(path))
-        return outflow(path, changes)  # ty: ignore[invalid-argument-type]
-
-    monkeypatch.setattr(pbpk_experiment, "kidney_outflow", recorded)
     base = _base(model)
     women = _run(_subclass(base, "Women", sex=Sex.FEMALE))
     female_path = model.model_path_of(Sex.FEMALE)
     assert {k: m.source.path for k, m in women._models.items()} == {
         "model": female_path
     }
-    assert checked == [female_path]
+    assert checked_models == [female_path]
     assert _value(women, "task_iv", "BW") == pytest.approx(60.0)
     assert _value(women, "task_iv", ids.GFR_BASE) * 1000 == pytest.approx(
         _ml(healthy_gfr(female_path)), rel=1e-9
     )
 
-    checked.clear()
+    checked_models.clear()
     men = _run(_subclass(base, "Men"))
-    assert checked == [model.model_path]
+    assert checked_models == [model.model_path]
     assert _value(men, "task_iv", "BW") == pytest.approx(73.0)
 
 
 def test_a_study_of_both_sexes_runs_and_checks_each_build(
-    model: PKPDModel, monkeypatch: pytest.MonkeyPatch
+    model: PKPDModel, checked_models: list[Path]
 ) -> None:
-    checked: list[Path] = []
-    outflow = pbpk_experiment.kidney_outflow
-
-    def recorded(path: Path, changes: object = None) -> object:
-        checked.append(Path(path))
-        return outflow(path, changes)  # ty: ignore[invalid-argument-type]
-
-    monkeypatch.setattr(pbpk_experiment, "kidney_outflow", recorded)
-
     def simulations(self: PBPKSimulationExperiment) -> dict[str, Simulation]:
         return {"men": Simulation(end=10), "women": Simulation(end=10)}
 
@@ -247,7 +244,7 @@ def test_a_study_of_both_sexes_runs_and_checks_each_build(
         simulations=simulations,
     )
     groups = _run(groups_cls)
-    assert sorted(checked) == sorted(model.model_paths.values())
+    assert sorted(checked_models) == sorted(model.model_paths.values())
     assert _value(groups, "task_men", "BW") == pytest.approx(73.0)
     assert _value(groups, "task_women", "BW") == pytest.approx(60.0)
 

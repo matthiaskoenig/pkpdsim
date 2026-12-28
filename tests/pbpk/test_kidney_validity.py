@@ -669,3 +669,97 @@ def test_the_individuals_of_simulations_and_scans(built: BuildResult) -> None:
     # a scan over models has no individual of this model
     models = Scan(Simulation(end=10), [Dimension("m", models={"a": path})])
     assert individuals(models) == []
+
+
+def test_projected_individuals_preserve_routing_order_and_units(
+    built: BuildResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No copies for irrelevant columns, repeated points or timed-only targets."""
+    path = built.flat_path
+    sim = Simulation(
+        end=10,
+        presimulation=SteadyState(preinit_changes={"BW": Q(65, "kg")}),
+        preinit_changes=_renal(0.7),
+        changes=[TimedChange(times=1, values={"HCT": 0.5, **_renal(1.0)})],
+    )
+    groups = [
+        Dimension(
+            "size",
+            values={
+                "BW": Q([75, 70, 75], "kg"),
+                ids.iv_dose("pls"): [1, 2, 3],
+                "HCT": [0.4, 0.6, 0.7],
+            },
+        ),
+        Dimension("renal", values={ids.F_RENAL_FUNCTION: [1.5, 0.5, 1.5]}),
+    ]
+    scan = Scan(sim, groups)
+
+    def no_copy(*args: object, **kwargs: object) -> None:
+        raise AssertionError("an initial state must not copy a simulation")
+
+    monkeypatch.setattr(Simulation, "with_values", no_copy)
+    assert simulated_individuals(scan, path) == [
+        {"BW": Q(bw, "kg"), **_renal(factor)}
+        for bw in (75, 70)
+        for factor in (1.5, 0.5)
+    ]
+
+
+def test_only_new_individuals_enter_the_reference_batch(
+    built: BuildResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim.simulation import sampling
+
+    calls: list[int] = []
+
+    def evaluate(
+        model: SBMLModel, targets: Sequence[str], simulations: Sequence[Simulation]
+    ) -> np.ndarray:
+        calls.append(len(simulations))
+        rows = [kidney_validity.references(model, targets, sim) for sim in simulations]
+        return np.array(
+            [[getattr(row[k], "magnitude", row[k]) for k in targets] for row in rows]
+        )
+
+    path = built.flat_path
+    scan = Scan(
+        Simulation(end=1),
+        [
+            Dimension(
+                "renal",
+                values={ids.F_RENAL_FUNCTION: Q([0.3, 0.4, 0.5, 0.4], "dimensionless")},
+            )
+        ],
+    )
+    expected = [kidney_outflow(path, _renal(f)) for f in (0.3, 0.4, 0.5)]
+    monkeypatch.setattr(sampling, "reference_matrix", evaluate, raising=False)
+    kidney_validity._individual_values.cache_clear()
+    kidney_outflow(path, _renal(0.4))
+    for _ in range(2):
+        assert [
+            flows for _, flows in kidney_validity.scan_outflows(scan, path)
+        ] == expected
+    assert calls == [2]
+
+
+def test_first_invalid_point_precedes_a_later_batch_failure(
+    built: BuildResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim.simulation import sampling
+
+    def fail(*args: object) -> None:
+        raise ValueError("later initial state failed")
+
+    high = _experiment(built).renal_function_limits()[1]
+    scan = Scan(
+        Simulation(end=10),
+        [Dimension("renal", values={ids.F_RENAL_FUNCTION: [1.01 * high, 1.0]})],
+    )
+    monkeypatch.setattr(sampling, "reference_matrix", fail, raising=False)
+    kidney_validity._individual_values.cache_clear()
+    violation = kidney_validity.invalid_outflow(scan, built.flat_path)
+    assert violation is not None
+    changes, flow = violation
+    assert changes == {ids.F_RENAL_FUNCTION: 1.01 * high}
+    assert not flow.valid
