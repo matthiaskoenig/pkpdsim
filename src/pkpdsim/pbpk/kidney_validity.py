@@ -43,21 +43,22 @@ lazily, so `import pkpdsim.pbpk` (a factory) imports no simulator.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 from sbmlsim import Q
 from sbmlsim.distrib import UNCERTAINTY_DIMENSION
-from sbmlsim.simulation import Scan, Simulation
+from sbmlsim.simulation import Scan, Simulation, sampling
 from sbmlsim.simulation.definition import Value as Change
 from sbmlsim.simulation.sampling.references import references
-from sbmlsim.simulation.scan import DimensionKind
+from sbmlsim.simulation.scan import Dimension, DimensionKind
 from sbmlsim.units import Quantity
 
 from pkpdsim.pbpk import ids
-from pkpdsim.pbpk.flat_model import flat_model, reference_model
+from pkpdsim.pbpk.flat_model import FlatModel, flat_model, reference_model
 from pkpdsim.pbpk.organs import Organ
 
 __all__ = [
@@ -185,7 +186,10 @@ def kidney_outflow(
     model = flat_model(path)
     if not model.water or not model.filtered:
         return ()
-    values = individual_values(path, changes or {})
+    return _outflows(model, individual_values(path, changes or {}))
+
+
+def _outflows(model: FlatModel, values: IndividualValues) -> tuple[KidneyOutflow, ...]:
     flow = values.ml_per_min(ids.organ_flow(Organ.KIDNEY))
     hct = values.number(ids.HCT)
     gfr = values.ml_per_min(ids.GFR)
@@ -247,7 +251,9 @@ def individual_values(
     mtime = path.stat().st_mtime_ns
     inputs = flat_model(path).inputs
     relevant = {k: v for k, v in _plain(changes).items() if k in inputs}
-    return _individual_values(path, mtime, _frozen(relevant))
+    key = _frozen(relevant)
+    slot = _individual_values(path, mtime, key)
+    return _resolve(path, key, slot)
 
 
 def simulated_individuals(
@@ -271,35 +277,92 @@ def simulated_individuals(
     Returns:
         The changes of every individual.
     """
+    return [_thawed(key) for key in _individual_keys(simulation, model_path)]
+
+
+def _individual_keys(
+    simulation: Simulation | Scan, model_path: Path
+) -> list[tuple[_Frozen, ...]]:
+    """Project the scan onto the inputs of the initial assignments before expansion."""
     scan = Scan.of(simulation)
     if scan.dimension(DimensionKind.MODELS) is not None:
         return []
-    path = Path(model_path)
-    inputs = flat_model(path).inputs
+    inputs = flat_model(Path(model_path)).inputs
     dimensions = [
         d
         for d in scan.dimensions
         if d.kind is DimensionKind.VALUES
         and d.at is None
         and d.id != UNCERTAINTY_DIMENSION
-        and inputs & set(d.values)
+        and not inputs.isdisjoint(d.values)
     ]
-    individuals: dict[tuple[_Frozen, ...], dict[str, Change]] = {}
-    for sim in scan.simulations():
-        for point in itertools.product(*(range(len(d)) for d in dimensions)):
-            values = {
-                target: array[k]
-                for d, k in zip(dimensions, point, strict=True)
-                for target, array in d.values.items()
-            }
-            start = sim.with_values(values) if values else sim
-            changes: dict[str, Change] = {}
-            if start.presimulation is not None:
-                changes.update(_plain(start.presimulation.preinit_changes))
-            changes.update(_plain(start.preinit_changes))
-            relevant = {k: v for k, v in changes.items() if k in inputs}
-            individuals.setdefault(_frozen(relevant), relevant)
-    return list(individuals.values())
+    # More than one simulation can produce the same individual. Preserve the
+    # order of first occurrence across simulations as well as within a scan.
+    return list(
+        dict.fromkeys(
+            key
+            for sim in scan.simulations()
+            for key in _initial_states(sim, dimensions, inputs)
+        )
+    )
+
+
+def _initial_states(
+    sim: Simulation, dimensions: Sequence[Dimension], inputs: frozenset[str]
+) -> Iterator[tuple[_Frozen, ...]]:
+    """Apply the initial-state part of Simulation.with_values without copying the simulation."""
+    baseline = {}
+    if sim.presimulation is not None:
+        baseline.update(_plain(sim.presimulation.preinit_changes))
+    baseline.update(_plain(sim.preinit_changes))
+    # A target that occurs only in a timed change never enters preinit.
+    timed = {name for change in sim.changes for name in change.values}
+    active = inputs.difference(timed.difference(baseline))
+    base = {name: v for name, v in baseline.items() if name in inputs}
+    targets = sorted(
+        set(base).union(name for d in dimensions for name in d.values if name in active)
+    )
+    positions = {name: i for i, name in enumerate(targets)}
+    slots: list[_Frozen] = [(name, 0.0) for name in targets]
+    for entry in _frozen(base):
+        slots[positions[entry[0]]] = entry
+    axes = [_project_dimension(d, active, positions) for d in dimensions]
+    for point in itertools.product(*axes):
+        for overrides in point:
+            for index, entry in overrides:
+                slots[index] = entry
+        yield tuple(slots)
+
+
+def _project_dimension(
+    dimension: Dimension, active: frozenset[str], positions: dict[str, int]
+) -> list[list[tuple[int, _Frozen]]]:
+    """Read unit metadata once per column and retain the first row of each distinct projection."""
+    columns = []
+    fields = []
+    for name, values in dimension.values.items():
+        if name not in active:
+            continue
+        if isinstance(values, Quantity):
+            unit = str(values.units)
+            values = values.magnitude
+        else:
+            unit = None
+        fields.append((positions[name], name, unit))
+        columns.append(values)
+    if not columns:
+        return [[]]
+    # The source columns already contain float64 magnitudes. Only a few of
+    # the rows of a local sensitivity design differ in the selected columns.
+    matrix = np.column_stack(columns)
+    _, first = np.unique(matrix, axis=0, return_index=True)
+    return [
+        [
+            (index, (name, value if unit is None else (value, unit)))
+            for (index, name, unit), value in zip(fields, row, strict=True)
+        ]
+        for row in matrix[np.sort(first)].tolist()
+    ]
 
 
 def changes_text(changes: Mapping[str, Change]) -> str:
@@ -346,22 +409,93 @@ def _thawed(changes: tuple[_Frozen, ...]) -> dict[str, Change]:
     }
 
 
+@dataclass(slots=True)
+class _InitialState:
+    """One entry in the existing LRU, populated by a scalar or batched evaluation."""
+
+    values: IndividualValues | None = None
+
+
 @lru_cache(maxsize=4096)
 def _individual_values(
     model_path: Path, mtime_ns: int, changes: tuple[_Frozen, ...]
+) -> _InitialState:
+    """Reserve a slot before evaluation so only misses go to the engine."""
+    return _InitialState()
+
+
+def _start(key: tuple[_Frozen, ...]) -> Simulation:
+    return Simulation(end=1, time_unit="min", preinit_changes=_thawed(key))
+
+
+def _resolve(
+    model_path: Path, changes: tuple[_Frozen, ...], slot: _InitialState
 ) -> IndividualValues:
-    """Read the kidney values after the individual's pre-initialization."""
+    if slot.values is not None:
+        return slot.values
     quantities = flat_model(model_path).quantities
     model = reference_model(model_path)
-    values = references(
-        model,
-        quantities,
-        Simulation(end=1, time_unit="min", preinit_changes=_thawed(changes)),
-    )
+    values = references(model, quantities, _start(changes))
     numbers = {
         sid: float(value.magnitude) if isinstance(value, Quantity) else value
         for sid, value in values.items()
     }
-    return IndividualValues(
+    slot.values = IndividualValues(
         numbers, {sid: model.uinfo.get(sid, "") or "" for sid in quantities}
     )
+    return slot.values
+
+
+def scan_outflows(
+    simulation: Simulation | Scan, path: Path
+) -> Iterator[tuple[tuple[_Frozen, ...], tuple[KidneyOutflow, ...]]]:
+    """Check distinct starts in order, batching only uncached initial states."""
+    model = flat_model(path)
+    if not model.water or not model.filtered:
+        return
+    mtime = path.stat().st_mtime_ns
+    keys = _individual_keys(simulation, path)
+    # Bound the temporary request and result matrices for large populations.
+    for block in itertools.batched(keys, 256, strict=False):
+        yield from _outflow_block(model, path, mtime, block)
+
+
+def _outflow_block(
+    model: FlatModel, path: Path, mtime: int, keys: tuple[tuple[_Frozen, ...], ...]
+) -> Iterator[tuple[tuple[_Frozen, ...], tuple[KidneyOutflow, ...]]]:
+    slots = [_individual_values(path, mtime, key) for key in keys]
+    pending = [
+        (key, slot)
+        for key, slot in zip(keys, slots, strict=True)
+        if slot.values is None
+    ]
+    evaluate = getattr(sampling, "reference_matrix", None)
+    if evaluate is not None and len(pending) > 1:
+        loaded = reference_model(path)
+        columns = model.quantities
+        units = {sid: loaded.uinfo.get(sid, "") or "" for sid in columns}
+        try:
+            rows = evaluate(loaded, columns, [_start(key) for key, _ in pending])
+        except Exception:
+            # Replay in order: an earlier invalid outflow must be reported
+            # before a later point which the engine cannot initialize.
+            for key, slot in zip(keys, slots, strict=True):
+                yield key, _outflows(model, _resolve(path, key, slot))
+            raise
+        for (_, slot), row in zip(pending, rows, strict=True):
+            slot.values = IndividualValues(
+                dict(zip(columns, row.tolist(), strict=True)), units
+            )
+    for key, slot in zip(keys, slots, strict=True):
+        yield key, _outflows(model, _resolve(path, key, slot))
+
+
+def invalid_outflow(
+    simulation: Simulation | Scan, path: Path
+) -> tuple[dict[str, Change], KidneyOutflow] | None:
+    """Get the first violation in simulation order, expanding only its diagnostic."""
+    for individual, flows in scan_outflows(simulation, path):
+        for flow in flows:
+            if not flow.valid:
+                return _thawed(individual), flow
+    return None

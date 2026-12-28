@@ -63,8 +63,8 @@ from pkpdsim.pbpk.kidney_validity import (
     changes_text,
     covariate_changes,
     individual_values,
+    invalid_outflow,
     kidney_outflow,
-    simulated_individuals,
 )
 from pkpdsim.pbpk.physiology import AGE_REFERENCE, normal_gfr, reference_individual
 from pkpdsim.pbpk.virtual import VirtualPopulation
@@ -654,16 +654,16 @@ class PBPKSimulationExperiment(PKPDSimulationExperiment):
             if path is None:
                 continue
             key = task.simulation_id
-            for changes in simulated_individuals(self._simulations[key], path):
-                for outflow in kidney_outflow(path, changes):
-                    if not outflow.valid:
-                        raise ValueError(
-                            f"The experiment '{self.sid}' simulates in '{key}' an "
-                            "individual outside the validity of the kidney "
-                            f"outflow: {outflow.text()}; the filtered flow must "
-                            "stay below the plasma flow. The changes of the "
-                            f"individual: {changes_text(changes)}."
-                        )
+            violation = invalid_outflow(self._simulations[key], path)
+            if violation is not None:
+                changes, outflow = violation
+                raise ValueError(
+                    f"The experiment '{self.sid}' simulates in '{key}' an "
+                    "individual outside the validity of the kidney "
+                    f"outflow: {outflow.text()}; the filtered flow must "
+                    "stay below the plasma flow. The changes of the "
+                    f"individual: {changes_text(changes)}."
+                )
 
     @classmethod
     def subjects_sex(cls, sex: Sex | None = None, simulation: str | None = None) -> Sex:
