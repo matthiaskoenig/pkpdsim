@@ -161,39 +161,9 @@ from sbmlsim.cgroup import available_cpus
 from sbmlsim.experiment import ExperimentRunError
 from sbmlsim.experiment.draws import UncertaintySettings
 from sbmlsim.experiment.runner import EXPERIMENTS_PER_WORKER
-from sbmlsim.fit import display as fit_display
-from sbmlsim.fit.cli import (
-    ALGORITHMS,
-    STRATEGY_INFO,
-    FitDefinition,
-    FitRun,
-    identifiability_cli,
-    records_context,
-    report_cli,
-    report_context,
-    run_fit,
-)
-from sbmlsim.fit.fisher import FisherInformation
-from sbmlsim.fit.identifiability import IdentifiabilityResult, ProfileSettings
-from sbmlsim.fit.options import (
-    RUN_IN_THE_ENGINE,
-    OptimizationAlgorithmType,
-    OptimizationStrategy,
-    SamplingType,
-)
-from sbmlsim.fit.project_fits import (
-    FIXED_FITS,
-    fixed_values,
-    remainder_problems,
-    start_point,
-    with_start,
-)
-from sbmlsim.fit.records import NotConvergedError, adopt_fit
-from sbmlsim.fit.result import FIT_ID, fit_id, fit_subset
 from sbmlsim.project import Project, collect_figure_files, load_project, resolve
 from sbmlsim.run import ConfigurationError, execute, list_analyses, plan
 from sbmlsim.run.context import RUN_FILE, SPEC_FILE
-from sbmlsim.run.fit_kinds import IDENTIFIABILITY_FILE, RESULT_FILE
 from sbmlsim.run.profiling import (
     PROFILE_DIR,
     PROFILE_OPTION,
@@ -201,8 +171,6 @@ from sbmlsim.run.profiling import (
     record_exit_code,
     run_profiled,
 )
-from sbmlsim.run.slurm import JobSize, fit_job, submit_command
-from sbmlsim.run.slurm_settings import SlurmSettings, load_slurm_settings
 from sbmlsim.utils import paths_text
 from sbmlutils.console import console
 
@@ -210,6 +178,11 @@ from pkpdsim.model import RUN_WORKERS, PKPDModel
 
 if TYPE_CHECKING:
     from sbmlsim.experiment import SimulationExperiment
+    from sbmlsim.fit.cli import FitDefinition, FitRun
+    from sbmlsim.fit.fisher import FisherInformation
+    from sbmlsim.fit.identifiability import IdentifiabilityResult
+    from sbmlsim.run.slurm import JobSize
+    from sbmlsim.run.slurm_settings import SlurmSettings
 
 
 logger = logging.getLogger(__name__)
@@ -1212,6 +1185,10 @@ def fit_parser(
     identifiability arguments are the settings of the profile likelihood which
     follows the fit.
     """
+    from sbmlsim.fit.cli import ALGORITHMS
+    from sbmlsim.fit.identifiability import ProfileSettings
+    from sbmlsim.fit.options import OptimizationStrategy
+
     keys = list(definitions)
     if not keys:
         raise ValueError(
@@ -1411,6 +1388,9 @@ def analyse_identifiability(
     Returns:
         The profiles and the Fisher information, `None` for what was skipped.
     """
+    from sbmlsim.fit import display as fit_display
+    from sbmlsim.fit.identifiability import ProfileSettings
+
     identifiability = run.identifiability(
         profile_settings=ProfileSettings(
             alpha=options.alpha,
@@ -1459,6 +1439,10 @@ def _adopt(
         SystemExit: a usage error for an argument which is no id of a fit,
             exit 1 if the fit is not found or cannot be adopted.
     """
+    from sbmlsim.fit import display as fit_display
+    from sbmlsim.fit.records import NotConvergedError, adopt_fit
+    from sbmlsim.fit.result import FIT_ID
+
     fit_display.section("Adopt fit", icon=fit_display.ICON_FIT)
     if Path(fit_id).name != fit_id or FIT_ID.match(fit_id) is None:
         parser.error(
@@ -1519,6 +1503,8 @@ def _start(model: PKPDModel, start: str | None, output_dir: Path) -> str | None:
     Returns:
         The start of the spec, `None` without.
     """
+    from sbmlsim.fit.result import FIT_ID
+
     if start is None:
         return None
     path = Path(start)
@@ -1534,6 +1520,9 @@ def _show_fit(
     options: argparse.Namespace, opid: str, definition: FitDefinition, output: Path
 ) -> None:
     """Show the settings of a fit before it runs."""
+    from sbmlsim.fit import display as fit_display
+    from sbmlsim.fit.cli import ALGORITHMS, STRATEGY_INFO
+
     algorithm = ALGORITHMS[options.method]
     fit_display.section("Fit", icon=fit_display.ICON_FIT)
     fit_display.key_values(
@@ -1573,6 +1562,8 @@ def _fit(
     Returns:
         The records of the fit by its id.
     """
+    from sbmlsim.fit.result import fit_id
+
     reference = project_reference(model)
     if options.name is not None:
         console.print(
@@ -1640,6 +1631,17 @@ def _fit_each(
     Returns:
         The records of the fits by their ids.
     """
+    from sbmlsim.fit.cli import ALGORITHMS, report_context, run_fit
+    from sbmlsim.fit.options import OptimizationAlgorithmType, SamplingType
+    from sbmlsim.fit.project_fits import (
+        FIXED_FITS,
+        fixed_values,
+        remainder_problems,
+        start_point,
+        with_start,
+    )
+    from sbmlsim.fit.result import fit_id
+
     algorithm = ALGORITHMS[options.method]
     # the start of least squares: every run starts from the point (the sampling
     # START of sbmlsim), the global optimizer draws its population itself
@@ -1743,6 +1745,8 @@ def fit_command(model: PKPDModel, args: Sequence[str] | None = None) -> dict[str
         The records of the finished fits by their ids, none for `--adopt` and
         `--cross-validation`.
     """
+    from sbmlsim.fit.options import OptimizationStrategy
+
     definitions = model.load_fit_definitions()
     parser = fit_parser(model, definitions)
     options = parser.parse_args(args)
@@ -1822,6 +1826,10 @@ def fit_slurm_jobs(
             adopts in the checkout of the model, not in a job, and for the
             cross-validation of a fit which is not adopted.
     """
+    from sbmlsim.fit.options import OptimizationStrategy
+    from sbmlsim.fit.result import fit_subset
+    from sbmlsim.run.slurm import JobSize, fit_job
+
     definitions = model.load_fit_definitions()
     parser = fit_parser(model, definitions)
     # an abbreviation, e.g. `--all` of `--all-subsets`, would reach the job as
@@ -1916,6 +1924,9 @@ def _newest_fit(
     Returns:
         The records, `None` without a fit of the problem.
     """
+    from sbmlsim.fit.result import FIT_ID, fit_subset
+    from sbmlsim.run.fit_kinds import IDENTIFIABILITY_FILE, RESULT_FILE
+
     candidates = [model.fits_dir / adopted[subset]] if subset in adopted else []
     if options.output_dir.is_dir():
         candidates += [
@@ -1952,6 +1963,8 @@ def _whole_fit(path: Path, method: str) -> bool:
 
 def _in_the_engine(path: Path, key: str) -> bool:
     """Say whether a record of a fit was computed in the engine of sbmlsim-core."""
+    from sbmlsim.fit.options import RUN_IN_THE_ENGINE
+
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
@@ -1965,6 +1978,7 @@ def _cross_validate(model: PKPDModel, options: argparse.Namespace) -> None:
         CROSS_VALIDATION_FILE,
         cross_validate,
     )
+    from sbmlsim.fit import display as fit_display
 
     try:
         result = cross_validate(
@@ -2078,6 +2092,8 @@ def _adopted_reports(model: PKPDModel, args: Sequence[str]) -> Path:
     Returns:
         The directory of the reports.
     """
+    from sbmlsim.fit.result import fit_subset
+
     p = argparse.ArgumentParser(
         prog=f"run_report {model.package}",
         description="Report of every adopted fit of the model, from its record.",
@@ -2192,6 +2208,8 @@ def report_command(model: PKPDModel, args: Sequence[str] | None = None) -> Path:
         The directory of the report, with `--adopted` the directory of the
         reports.
     """
+    from sbmlsim.fit.cli import records_context, report_cli
+
     arguments = sys.argv[1:] if args is None else list(args)
     if "--model" in arguments:
         return _model_report(model, arguments)
@@ -2238,6 +2256,8 @@ def identifiability_parser(
 
     The options of `sbmlsim.fit.cli.identifiability_cli`.
     """
+    from sbmlsim.fit.identifiability import ProfileSettings
+
     defaults = ProfileSettings()
     p = argparse.ArgumentParser(
         prog=f"run_identifiability {model.package}",
@@ -2340,6 +2360,8 @@ def identifiability_command(
     Returns:
         The directory of the report.
     """
+    from sbmlsim.fit.cli import identifiability_cli
+
     arguments = sys.argv[1:] if args is None else list(args)
     definitions = model.load_fit_definitions()
     p = identifiability_parser(model, definitions)
@@ -3396,6 +3418,9 @@ def _submit_to_slurm(
     `command` of the settings. The logs are in `slurm/` of the results of the
     model.
     """
+    from sbmlsim.run.slurm import JobSize, submit_command
+    from sbmlsim.run.slurm_settings import load_slurm_settings
+
     try:
         settings = load_slurm_settings()
     except ConfigurationError as err:
