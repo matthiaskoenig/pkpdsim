@@ -3,20 +3,20 @@ revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
-    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.15' and sys_platform == 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version < '3.15' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
 [[package]]
 name = "annotated-types"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5f/56/a8120250d128bed162cd73c76d45f6ef9991f3e068f62a8ee060afa3104a/annotated_types-0.8.0.tar.gz", hash = "sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7", size = 15893, upload-time = "2026-07-23T20:16:13.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/03/54b10bdbc876e04212438dcc5701ed3f5baa5c4ad0ab0af981ffb2479754/annotated_types-0.9.0.tar.gz", hash = "sha256:11f17b0eb9a5cfd57c449c85cc6e642cd0f741ed77b0f9edd66b90d1b693aeb4", size = 30692, upload-time = "2026-12-28T01:24:27.302Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl", hash = "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0", size = 13427, upload-time = "2026-07-23T20:16:12.938Z" },
+    { url = "https://files.pythonhosted.org/packages/55/0d/2169574afa94e34f477ceba1e739ae508ddc920b8a54c9e8fa6427054fda/annotated_types-0.9.0-py3-none-any.whl", hash = "sha256:aaec44242fa1ca64010f6ee8b9f5c19108ad9d0ffed1bdf51a6676c639261ed0", size = 13501, upload-time = "2026-12-28T01:24:25.694Z" },
 ]
 
 [[package]]
@@ -1109,8 +1109,8 @@ requires-dist = [
     { name = "sbmlsim", extras = ["pdf"], marker = "extra == 'pdf'", specifier = ">=0.90.0" },
     { name = "sbmlsim", extras = ["reports"], specifier = ">=0.90.0" },
     { name = "sbmlsim-core", specifier = ">=0.108.2" },
-    { name = "sbmlutils", extras = ["antimony"], specifier = ">=0.31.1" },
-    { name = "sbmlutils", extras = ["libsbml"], marker = "extra == 'build'", specifier = ">=0.31.1" },
+    { name = "sbmlutils", extras = ["antimony"], specifier = ">=0.31.2" },
+    { name = "sbmlutils", extras = ["libsbml"], marker = "extra == 'build'", specifier = ">=0.31.2" },
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "tox", marker = "extra == 'dev'", specifier = ">=4.65.0,!=4.67.5" },
     { name = "tox-uv", marker = "extra == 'dev'", specifier = ">=1.35.0" },
@@ -1700,7 +1700,7 @@ wheels = [
 
 [[package]]
 name = "sbmlutils"
-version = "0.31.1"
+version = "0.31.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "defusedxml" },
@@ -1711,9 +1711,9 @@ dependencies = [
     { name = "sbml4humans" },
     { name = "sbmlsim-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/f7/a99e1a49378dbf63349a84a4df948a01f5d799dae4afc8f3deb556166973/sbmlutils-0.31.1.tar.gz", hash = "sha256:806762242d0e9b64bac2fb284e74fcf6f015f32a9f1373763a90ae299075a92c", size = 3613360, upload-time = "2026-12-27T21:36:26.054Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/8a/cd63a92386bfe2c265438f287869a6afb7ecf36a92c99a1f8fc73b8f11c2/sbmlutils-0.31.2.tar.gz", hash = "sha256:5c6c788ad82343d7160efcaee3b77e92f7ce99797256eebe4e14c88ca7a8ab83", size = 3615863, upload-time = "2026-12-28T01:34:53.824Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/23/c0/a796644361a0583aa9d98ea86ed845956b573401ecb9175288438e74823c/sbmlutils-0.31.1-py3-none-any.whl", hash = "sha256:875e4b4010d7111276685c5c209c8712b1e6dd17b937e881d0742073a969f6a8", size = 3417634, upload-time = "2026-12-27T21:36:24.464Z" },
+    { url = "https://files.pythonhosted.org/packages/95/8e/eb81de3c324a1eb76f1cd2e120699cc71ca3388e3d90de44c2a0d0745b45/sbmlutils-0.31.2-py3-none-any.whl", hash = "sha256:94bb020e1260c8b9d2b32d35339906914aec7900a58204235bc67b46202c335e", size = 3418381, upload-time = "2026-12-28T01:34:52.125Z" },
 ]
 
 [package.optional-dependencies]
