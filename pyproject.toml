@@ -36,7 +36,7 @@ keywords = [
 ]
 dependencies = [
     "pkpdsim-core>=0.2.1",
-    "sbmlutils[antimony]>=0.31.1",
+    "sbmlutils[antimony]>=0.31.2",
     "pymetadata>=0.10.0",
     "sbmlsim[reports]>=0.90.0",
     "sbmlsim-core>=0.108.2",
@@ -50,7 +50,7 @@ dependencies = [
 
 [project.optional-dependencies]
 build = [
-    "sbmlutils[libsbml]>=0.31.1",
+    "sbmlutils[libsbml]>=0.31.2",
 ]
 pkdb = [
     "pkdb>=0.12.23",
