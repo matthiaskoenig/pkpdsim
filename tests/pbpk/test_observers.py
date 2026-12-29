@@ -378,6 +378,35 @@ _REABSORPTION = CustomReaction(
 """A reabsorption of half the filtrate, a custom reaction from the urine of the kidney."""
 
 
+def test_an_observer_reads_the_flux_of_a_reaction_of_an_organ(tmp_path: Path) -> None:
+    """An observer sums the fluxes of two reactions of the kidney by their flat ids.
+
+    A substance which reaches the urine by the filtration and by the tubular
+    secretion has no single reaction of its urinary flux; an observer of the
+    definition names the two (`ids.organ_flux` exposes a reaction of an organ).
+    The sum is the urinary excretion rate of the kidney.
+    """
+    gfr = ids.flat(Organ.KIDNEY, ids.filtration_reaction(S))
+    sec = ids.flat(Organ.KIDNEY, "SEC")
+    sid = f"J_urine_{S}"
+    path = _build(
+        tmp_path,
+        chemistry=[_SECRETION],
+        observers=[
+            Observer(
+                sid=sid,
+                formula=f"{gfr} + {sec}",
+                unit=U.mmole_per_min,
+                name="urinary flux of the drug [mmole/min]",
+            )
+        ],
+    )
+    s = _urine_run(path, [sid, ids.urine_rate(S), gfr, sec])
+    assert np.all(s[1:, 1] > 0)
+    np.testing.assert_allclose(s[:, 1], s[:, 3] + s[:, 4], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(s[:, 1], s[:, 2], rtol=1e-12, atol=0)
+
+
 def test_urine_rate_is_net_of_a_reaction_from_the_urine(tmp_path: Path) -> None:
     """A custom reaction which takes from the urine is subtracted from `Rurine_<s>`.
 
