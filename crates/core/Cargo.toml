@@ -7,7 +7,7 @@ repository.workspace = true
 description = "Portable PBPK model construction for pkpdsim"
 
 [dependencies]
-sbmlsim-sbml = "0.110.0"
+sbmlsim-sbml = "0.111.0"
 roxmltree = "0.21.3"
 thiserror.workspace = true
 serde.workspace = true

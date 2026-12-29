@@ -43,7 +43,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "pkpdsim-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "roxmltree",
  "sbmlsim-sbml",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "pkpdsim-python"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "pkpdsim-core",
  "pyo3",
@@ -62,7 +62,7 @@ dependencies = [
 
 [[package]]
 name = "pkpdsim-wasm"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "pkpdsim-core",
  "serde_json",
@@ -167,9 +167,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.110.0"
+version = "0.111.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d39a1786c77f1f78d015d6f752947c1c3c4fb36baefd76bf308a0bfb15f4ef50"
+checksum = "de6756935d1666b4f15aed52bc6cd425ad077797e952728cadfc8c5d441ac380"
 dependencies = [
  "roxmltree",
  "thiserror",

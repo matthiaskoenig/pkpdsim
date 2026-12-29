@@ -679,6 +679,12 @@ def assert_reference_sbml(result: BuildResult) -> None:
     as the same document, and they simulate the same numbers within the
     tolerances of the integrator (the order of the products differs, so not
     bit by bit). The comp references are unchanged.
+    All twelve were rewritten for sbmlutils 0.32.0, whose Rust writer writes
+    these models in place of libsbml: a number has all its digits (17 where
+    libsbml wrote 15, `0.24677200000000005` for `0.246772`), the uncertainties
+    of an element come before its `comp` lists, the attributes have another
+    order and the comp references no indentation. Read as trees, with the
+    numbers within 1e-13, they are the former references.
     """
     for path in (result.comp_path, result.flat_path):
         reference = gzip.decompress((REFERENCE / f"{path.name}.gz").read_bytes())

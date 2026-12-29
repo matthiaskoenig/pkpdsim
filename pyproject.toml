@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pkpdsim"
-version = "0.85.1"
+version = "0.86.0"
 description = "A library for physiologically based pharmacokinetic and pharmacodynamic (PBPK/PD) models in SBML."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -35,12 +35,12 @@ keywords = [
     "simulation",
 ]
 dependencies = [
-    "pkpdsim-core>=0.2.2",
-    "sbmlutils[antimony]>=0.31.2",
-    "pymetadata>=0.10.0",
-    "sbmlsim[reports]>=0.91.0",
-    "sbmlsim-core>=0.110.0",
-    "pkpdutils>=2.1.1",
+    "pkpdsim-core>=0.2.3",
+    "sbmlutils[antimony]>=0.32.0",
+    "pymetadata>=0.10.1",
+    "sbmlsim[reports]>=0.92.0",
+    "sbmlsim-core>=0.111.0",
+    "pkpdutils>=2.2.0",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
     "scipy>=1.18.1",
@@ -50,17 +50,17 @@ dependencies = [
 
 [project.optional-dependencies]
 build = [
-    "sbmlutils[libsbml]>=0.31.2",
+    "sbmlutils[libsbml]>=0.32.0",
 ]
 pkdb = [
     "pkdb>=0.12.23",
 ]
 io = [
-    "sbmlsim[io]>=0.91.0",
+    "sbmlsim[io]>=0.92.0",
 ]
 pdf = [
     "cairosvg>=2.8.2",
-    "sbmlsim[pdf]>=0.91.0",
+    "sbmlsim[pdf]>=0.92.0",
 ]
 dev = [
     "pkpdsim[io,pdf,pkdb]",

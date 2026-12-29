@@ -61,7 +61,13 @@ def _plain(value: Any) -> Any:  # noqa: ANN401
 
 
 def describe(obj: object) -> dict[str, object]:
-    """Describe an object by all its public attributes."""
+    """Describe an object by all its public attributes.
+
+    The metadata lists of an object are read first: sbmlutils allocates an empty
+    one on its first access, so `vars` misses a list nothing has read yet.
+    """
+    for name in ("annotations", "keyValuePairs", "uncertainties"):
+        getattr(obj, name, None)
     return {
         name: _plain(attribute)
         for name, attribute in sorted(vars(obj).items())
